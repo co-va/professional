@@ -10,6 +10,8 @@ import {
   saveCommunicationGroup,
   sendBroadcast,
 } from '../core/communications/broadcasts.js';
+import { getPlatformSupportSummary, getPlatformSupportMessages, sendPlatformSupportMessage, markPlatformSupportRead } from '../core/communications/platform-support.js';
+import { getAuthToken } from '../core/auth.js';
 import { getAllPeople, getPeople } from '../core/people/data.js';
 import { phonesMatch } from '../core/phone/index.js';
 import {
@@ -34,6 +36,22 @@ import { OPERATIONS_MENU_ICON } from '../ui/buttons/index.js';
 import { v2BackIcon } from '../ui/v2/z-affordance.js';
 import { settingsPanel } from '../ui/settings/index.js';
 import { formView } from '../ui/forms/index.js';
+
+const PLATFORM_SUPPORT = Symbol('platform-support');
+const isSupportThread = thread => Boolean(thread?.[PLATFORM_SUPPORT]);
+function supportThread(summary, unavailable=false) {
+  return {
+    [PLATFORM_SUPPORT]:true, title:'Поддержка', channel:'IN_APP',
+    body:summary?.body|| (unavailable?'Не удалось подключиться':'Связь с платформой'),
+    createdAt:summary?.lastMessageAt||null, unreadCount:summary?.unreadCount||0,
+    emptyContact:!summary?.lastMessageAt,
+  };
+}
+
+function stopChatUpdates(state) {
+  state.stopUpdates?.();
+  state.stopUpdates=null;
+}
 
 const DIRECT_CHANNEL_LABELS = Object.freeze({
   PUSH: 'Чат',
@@ -66,6 +84,7 @@ function threadPerson(thread = {}) {
 }
 
 function threadTitle(thread = {}) {
+  if(isSupportThread(thread))return 'Поддержка';
   const local=threadPerson(thread);
   if(local)return personName(local);
   return String(thread.display||thread.personPhone||(thread.externalThreadId?'Telegram':'Человек'));
@@ -178,6 +197,7 @@ async function chooseTemplate(input) {
 }
 
 async function renderCompose(root, state, recipient) {
+  stopChatUpdates(state);
   const request = ++state.request;
   state.view = 'compose';
   state.recipient = recipient;
@@ -360,15 +380,15 @@ function targetIsAmbiguous(thread, phone, uei) {
   return owners.length>1;
 }
 
-function bindThreadSearch(root, load) {
+function bindThreadSearch(root, load, { viewer='profile', preserveScroll=false, onHistoryVisible=()=>{} }={}) {
   const toggle=root.querySelector('[data-chat-find]');
   const wrapper=root.querySelector('[data-chat-thread-search]');
   const input=wrapper?.querySelector('input');
   const log=root.querySelector('[data-chat-log]');
   if(!toggle||!input||!log)return;
   let initial=log.innerHTML,originalIds=new Set([...log.querySelectorAll('[data-message-id]')].map(el=>el.dataset.messageId));
-  let revision=0,timer=0,scroll=log.scrollTop;
-  const restore=()=>{log.innerHTML=initial;log.scrollTop=scroll===Infinity?log.scrollHeight:scroll;};
+  let revision=0,timer=0,scroll=log.scrollTop,historyLoaded=false;
+  const restore=()=>{log.innerHTML=initial;log.scrollTop=scroll===Infinity?log.scrollHeight:scroll;onHistoryVisible();};
   const close=(id='')=>{
     if(wrapper.hidden)return;
     wrapper.hidden=true;toggle.setAttribute('aria-expanded','false');
@@ -400,24 +420,30 @@ function bindThreadSearch(root, load) {
       try{
         const rows=normalizeChatMessages(await load(q));
         if(!log.isConnected||version!==revision)return;
-        log.innerHTML=rows.length?messageThread(rows,{viewer:'profile'}):emptyState('Ничего не найдено','Попробуйте другой запрос.');
+        log.innerHTML=rows.length?messageThread(rows,{viewer}):emptyState('Ничего не найдено','Попробуйте другой запрос.');
         log.scrollTop=log.scrollHeight;
       }catch(error){
         if(log.isConnected&&version===revision)log.innerHTML=emptyState('Поиск недоступен',error instanceof Error?error.message:'Не удалось выполнить поиск');
       }
     },250);
   });
-  return (messages,error=null)=>{
+  const updateHistory=(messages,error=null)=>{
     const rows=normalizeChatMessages(messages);
-    initial=rows.length?messageThread(rows,{viewer:'profile'}):error?emptyState('Переписка недоступна','Откройте диалог ещё раз.'):emptyState('Сообщений пока нет','Напишите первое сообщение.');
+    const before=log.scrollTop,nearBottom=log.scrollHeight-log.clientHeight-before<40;
+    initial=rows.length?messageThread(rows,{viewer}):error?emptyState('Переписка недоступна','Откройте диалог ещё раз.'):emptyState('Сообщений пока нет','Напишите первое сообщение.');
     originalIds=new Set(rows.map(row=>String(row.id||'')));
     log.setAttribute('aria-busy','false');
-    scroll=Infinity;
+    if(!preserveScroll||!historyLoaded||nearBottom)scroll=Infinity;
+    else if(!input.value.trim())scroll=before;
+    historyLoaded=true;
     if(!input.value.trim())restore();
   };
+  updateHistory.isShowingHistory=()=>!input.value.trim();
+  return updateHistory;
 }
 
 async function openThread(root, state, thread, previousMessages=[]) {
+  stopChatUpdates(state);
   const request = ++state.request;
   state.view = 'thread';
   state.thread = thread;
@@ -461,44 +487,110 @@ async function openThread(root, state, thread, previousMessages=[]) {
   ]);
 }
 
-async function renderThreads(root, state) {
-  const request = ++state.request;
-  state.view = 'threads';
-  state.thread = null;
-  renderChatSurface(root, {
-    title: 'Чат',
-    body: emptyState('Загрузка', 'Получаем диалоги.'),
+async function openSupportThread(root,state,previousMessages=[]) {
+  stopChatUpdates(state);
+  const request=++state.request;
+  state.view='support';state.thread=supportThread(state.supportSummary);
+  const token=getAuthToken(),valid=()=>root.isConnected&&request===state.request&&getAuthToken()===token;
+  let messages=previousMessages,pendingSend=null,readBusy=false,refreshBusy=false,ready=false,timer;
+  const acknowledged=new Set();
+  const {setChannels}=mountChatThread(root,{
+    title:'Поддержка',messages,viewer:'account',pending:true,showChannelHeader:false,
+    surface:surface=>renderChatSurface(root,{...surface,a:{kind:'search',data:'data-chat-find',aria:'Поиск по переписке'}}),
+    onSend:async({body,attachments})=>{
+      const signature=JSON.stringify({body,attachments});
+      if(!pendingSend||pendingSend.signature!==signature)pendingSend={signature,id:crypto.randomUUID()};
+      const sent=await sendPlatformSupportMessage({body,attachments,clientMessageId:pendingSend.id});
+      pendingSend=null;
+      if(valid())void openSupportThread(root,state,[...messages.filter(row=>row.id!==sent.id),sent]);
+    },
   });
+  const acknowledgeObserved=async()=>{
+    if(!valid()||document.hidden||readBusy||!updateHistory?.isShowingHistory())return;
+    // Acknowledge only IDs in the ordinary rendered support history, never a
+    // summary, search result, unseen page, or another account's messages.
+    const ids=messages.filter(row=>row.direction!=='inbound'&&!row.readAt&&!acknowledged.has(row.id)).map(row=>row.id);
+    if(!ids.length)return;
+    readBusy=true;
+    try{
+      const result=await markPlatformSupportRead(ids);
+      if(!valid()||!result)return;
+      ids.forEach(id=>acknowledged.add(id));
+      window.dispatchEvent(new CustomEvent('va-tools:chat-unread-refresh'));
+    }catch{
+      // Keep the indicator until the server confirms the exact receipt.
+    }finally{readBusy=false;}
+  };
+  const updateHistory=bindThreadSearch(root,q=>getPlatformSupportMessages({q,limit:1000}),{
+    viewer:'account',preserveScroll:true,onHistoryVisible:()=>void acknowledgeObserved(),
+  });
+  const signature=rows=>JSON.stringify(rows.map(row=>[row.id,row.status,row.readAt,row.deliveredAt,row.createdAt]));
+  const refresh=async()=>{
+    if(!valid()||document.hidden||refreshBusy)return;
+    refreshBusy=true;
+    try{
+      const rows=await getPlatformSupportMessages();
+      if(!valid())return;
+      const changed=!ready||signature(rows)!==signature(messages);
+      messages=rows;
+      if(changed)updateHistory?.(rows);
+      if(!ready){setChannels([{value:'CHAT',label:'Чат'}],'CHAT');ready=true;}
+      void acknowledgeObserved();
+    }catch(error){
+      if(valid()&&!ready){updateHistory?.(messages,error);setChannels([],'');}
+    }finally{refreshBusy=false;}
+  };
+  const onVisible=()=>{if(!document.hidden)void refresh();};
+  const onPush=event=>{if(event.data?.type==='va-tools:push-unread')onVisible();};
+  window.addEventListener('focus',onVisible);
+  document.addEventListener('visibilitychange',onVisible);
+  navigator.serviceWorker?.addEventListener?.('message',onPush);
+  timer=window.setInterval(onVisible,15_000);
+  state.stopUpdates=()=>{
+    window.clearInterval(timer);
+    window.removeEventListener('focus',onVisible);
+    document.removeEventListener('visibilitychange',onVisible);
+    navigator.serviceWorker?.removeEventListener?.('message',onPush);
+  };
+  await refresh();
+}
 
-  try {
-    const threads = await getCommunicationThreads();
-    if (!root.isConnected || request !== state.request) return;
-    mountChatList(root, {
-      title: 'Чат',
-      threads: mergeContactThreads(threads),
-      query: state.listQuery ||= {},
-      surface: (surface) => renderChatSurface(root, surface),
-      onSettings: () => openProfileChatSettings(root, state),
-      onOpenThread: (thread) => void openThread(root, state, thread),
-      threadTitle: (thread) => threadTitle(thread),
-      threadSubtitle: (thread) => thread.emptyContact ? 'Нет переписки' : thread.body || (Array.isArray(thread.attachments) && thread.attachments.length ? 'Медиа' : 'Открыть диалог'),
-      threadTime: (thread) => thread.emptyContact ? '' : messageTime(thread.createdAt),
-      emptyTitle: 'Чат пока пуст',
-      emptyText: 'Сообщения и системные уведомления людей появятся здесь.',
-    });
-  } catch (error) {
-    renderChatSurface(root, {
-      title: 'Чат',
-      body: emptyState('Чат недоступен', 'Не удалось загрузить диалоги.'),
-    });
-    root.querySelector('[data-chat-settings]')?.addEventListener('click', () => openProfileChatSettings(root, state));
-    openNotice({
-      title: 'Чат недоступен',
-      message: error instanceof Error && error.message ? error.message : 'Не удалось загрузить диалоги',
-      action: 'Закрыть',
-      variant: 'technical',
-    });
-  }
+async function renderThreads(root,state) {
+  stopChatUpdates(state);
+  const request=++state.request;
+  state.view='threads';state.thread=null;
+  let normalThreads=state.normalThreads||[],normalLoaded=Boolean(state.normalThreads),normalFailed=false,supportFailed=false;
+  const valid=()=>root.isConnected&&request===state.request;
+  const rows=()=>[supportThread(state.supportSummary,supportFailed),...mergeContactThreads(normalThreads)];
+  const list=mountChatList(root,{
+    title:'Чат',threads:rows(),query:state.listQuery||={},
+    surface:surface=>renderChatSurface(root,surface),
+    onSettings:()=>openProfileChatSettings(root,state),
+    onOpenThread:thread=>isSupportThread(thread)?void openSupportThread(root,state):void openThread(root,state,thread),
+    threadPinned:isSupportThread,
+    threadTitle,
+    threadSubtitle:thread=>isSupportThread(thread)?thread.body:thread.emptyContact
+      ?normalLoaded?'Нет переписки':normalFailed?'Переписка не загружена':''
+      :thread.body||(Array.isArray(thread.attachments)&&thread.attachments.length?'Медиа':'Открыть диалог'),
+    threadTime:thread=>thread.createdAt?messageTime(thread.createdAt):'',
+  });
+  const redraw=()=>{if(valid())list.setThreads(rows());};
+  const setSummary=summary=>{
+    if(!valid())return;
+    const before=state.supportSummary;
+    if(before&&summary&&before.body===summary.body&&before.lastMessageAt===summary.lastMessageAt&&before.unreadCount===summary.unreadCount&&!supportFailed)return;
+    state.supportSummary=summary;supportFailed=!summary;redraw();
+  };
+  const onSummary=event=>setSummary(event.detail);
+  window.addEventListener('va-tools:platform-support-summary',onSummary);
+  state.stopUpdates=()=>window.removeEventListener('va-tools:platform-support-summary',onSummary);
+  await Promise.all([
+    getCommunicationThreads().then(threads=>{
+      if(!valid())return;
+      normalThreads=Array.isArray(threads)?threads:[];state.normalThreads=normalThreads;normalLoaded=true;redraw();
+    }).catch(()=>{if(valid()){normalFailed=true;redraw();}}),
+    getPlatformSupportSummary().then(setSummary).catch(()=>{if(valid()){supportFailed=true;redraw();}}),
+  ]);
 }
 
 export function closeChatScreen(app) {
@@ -506,10 +598,11 @@ export function closeChatScreen(app) {
   root?.chatClose?.();
 }
 
-export function openChatScreen(app, { personKey = '', personKeys = [] } = {}) {
+export function openChatScreen(app, { personKey = '', personKeys = [], supportOnly = false } = {}) {
   closeChatScreen(app);
-  const workspace = app.querySelector(':scope > [data-v2-app].v2-app--workspace');
-  if (!workspace) return;
+  if(supportOnly&&!getAuthToken())return false;
+  const workspace = app.querySelector(':scope > [data-v2-app].v2-app--workspace') || (supportOnly?app.firstElementChild:null);
+  if (!workspace) return false;
   const wasInert = workspace.inert;
   const root = document.createElement('section');
   root.className = 'v2-app professional-chat-screen';
@@ -519,11 +612,12 @@ export function openChatScreen(app, { personKey = '', personKeys = [] } = {}) {
   app.append(root);
   workspace.inert = true;
   const state = { view: 'threads', thread: null, recipient: null, request: 0 };
-  const keys = normalizedPersonKeys(personKeys);
-  const person = personByKey(personKey || keys[0]);
-  const direct = keys.length > 1 || Boolean(person);
+  const keys = supportOnly?[]:normalizedPersonKeys(personKeys);
+  const person = supportOnly?null:personByKey(personKey || keys[0]);
+  const direct = supportOnly||keys.length > 1 || Boolean(person);
   root.chatClose = () => {
     ++state.request;
+    stopChatUpdates(state);
     [...root.querySelectorAll('[data-v2-layer]')].reverse().forEach((layer) => layer.v2Close?.());
     root.remove();
     workspace.inert = wasInert;
@@ -532,7 +626,15 @@ export function openChatScreen(app, { personKey = '', personKeys = [] } = {}) {
     if (state.view === 'threads' || direct) root.chatClose();
     else void renderThreads(root, state);
   };
-  if (keys.length > 1) void renderCompose(root, state, { mode: 'many', personKeys: keys });
+  if(supportOnly)void openSupportThread(root,state);
+  else if (keys.length > 1) void renderCompose(root, state, { mode: 'many', personKeys: keys });
   else if (person) void openThread(root, state, contactThread(person));
   else void renderThreads(root, state);
+  return true;
+}
+
+export function openPlatformSupportScreen(app,{consumeLink=false}={}) {
+  if(!getAuthToken()||!openChatScreen(app,{supportOnly:true}))return false;
+  if(consumeLink){const url=new URL(location.href);url.searchParams.delete('support');history.replaceState(history.state,'',url.pathname+url.search+url.hash);}
+  return true;
 }
