@@ -11,6 +11,7 @@ import {
   sendBroadcast,
 } from '../core/communications/broadcasts.js';
 import { getPlatformSupportSummary, getPlatformSupportMessages, sendPlatformSupportMessage, markPlatformSupportRead } from '../core/communications/platform-support.js';
+import { canUseCapability } from '../core/access.js';
 import { getAuthToken } from '../core/auth.js';
 import { getAllPeople, getPeople } from '../core/people/data.js';
 import { phonesMatch } from '../core/phone/index.js';
@@ -137,7 +138,7 @@ function renderChatSurface(root, {
     ${photo?`<img class="professional-chat-avatar" src="${escapeHtml(photo)}" alt="">`:'' }<h1>${escapeHtml(title)}</h1>${action(a, a?.kind==='search' ? CHAT_SEARCH_ICON : OPERATIONS_MENU_ICON)}
   </header><div data-chat-channel-header></div>
   ${a?.kind==='search'?'<div data-chat-thread-search hidden><input type="search" class="professional-chat-search" placeholder="Поиск по переписке" aria-label="Поиск по переписке"></div>':''}
-  <main class="professional-chat-body${mode === 'thread' ? ' professional-chat-body--thread' : ''}">${body}</main>`;
+  <main class="professional-chat-body${mode ? ' professional-chat-body--'+mode : ''}">${body}</main>`;
   root.querySelector('[data-chat-back]')?.addEventListener('click', root.chatBack);
   initMessageComposer(root);
 }
@@ -369,7 +370,19 @@ function openProfileChatSettings(root, state) {
     { label: 'Рассылка', data: 'data-chat-new-message', action: () => recipientOptions(root, state) },
     { label: 'Группы людей', data: 'data-chat-groups', action: () => void manageGroups() },
     { label: 'Шаблоны сообщений', data: 'data-chat-templates', action: () => void manageTemplates() },
+    ...(canUseCapability('notifications.access')?[{label:'Уведомления',data:'data-chat-notifications-open',action:()=>void renderNotifications(root,state)}]:[]),
   ], item=>item.action());
+}
+
+async function renderNotifications(root,state) {
+  if(!canUseCapability('notifications.access'))return;
+  leaveSupport(root);stopChatUpdates(state);
+  const request=++state.request;
+  state.view='notifications';
+  renderChatSurface(root,{title:'Уведомления',a:null,mode:'notifications',body:'<div data-chat-notifications></div>'});
+  const host=root.querySelector('[data-chat-notifications]');
+  const {renderChatNotificationSettings}=await import('../settings/notifications/notifications.js');
+  if(root.isConnected&&request===state.request&&canUseCapability('notifications.access'))renderChatNotificationSettings(host);
 }
 
 function targetIsAmbiguous(thread, phone, uei) {
@@ -607,8 +620,9 @@ export function closeChatScreen(app) {
   root?.chatClose?.();
 }
 
-export function openChatScreen(app, { personKey = '', personKeys = [], supportOnly = false, onClose = null } = {}) {
-  if(supportOnly&&!getAuthToken())return false;
+export function openChatScreen(app, { personKey = '', personKeys = [], supportOnly = false, notificationsOnly = false, onClose = null } = {}) {
+  if((supportOnly||notificationsOnly)&&!getAuthToken())return false;
+  if(notificationsOnly&&!canUseCapability('notifications.access'))return false;
   closeChatScreen(app);
   const workspace = app.querySelector(':scope > [data-v2-app].v2-app--workspace') || (supportOnly?app.firstElementChild:null);
   if (!workspace) return false;
@@ -623,7 +637,7 @@ export function openChatScreen(app, { personKey = '', personKeys = [], supportOn
   const state = { view: 'threads', thread: null, recipient: null, request: 0 };
   const keys = supportOnly?[]:normalizedPersonKeys(personKeys);
   const person = supportOnly?null:personByKey(personKey || keys[0]);
-  const direct = supportOnly||keys.length > 1 || Boolean(person);
+  const direct = supportOnly||notificationsOnly||keys.length > 1 || Boolean(person);
   root.chatClose = () => {
     ++state.request;
     stopChatUpdates(state);
@@ -637,7 +651,8 @@ export function openChatScreen(app, { personKey = '', personKeys = [], supportOn
     if (state.view === 'threads' || direct) root.chatClose();
     else void renderThreads(root, state);
   };
-  if(supportOnly)void openSupportThread(root,state);
+  if(notificationsOnly)void renderNotifications(root,state);
+  else if(supportOnly)void openSupportThread(root,state);
   else if (keys.length > 1) void renderCompose(root, state, { mode: 'many', personKeys: keys });
   else if (person) void openThread(root, state, contactThread(person));
   else void renderThreads(root, state);
@@ -648,4 +663,8 @@ export function openPlatformSupportScreen(app,{consumeLink=false,onClose=null}={
   if(!getAuthToken()||!openChatScreen(app,{supportOnly:true,onClose}))return false;
   if(consumeLink){const url=new URL(location.href);url.searchParams.delete('support');history.replaceState(history.state,'',url.pathname+url.search+url.hash);}
   return true;
+}
+
+export function openChatNotificationsScreen(app) {
+  return openChatScreen(app,{notificationsOnly:true});
 }
