@@ -294,19 +294,16 @@
   background:var(--desktop-table-header-bg,#E0D6D6);color:var(--desktop-table-header-ink,#41484F);
 }
 .settings-notification-grouped tr[data-table-group-level] .inventory-editor-summary{
-  display:list-item;color:inherit;font-size:clamp(12px,3.6vw,15px);font-weight:700;line-height:calc(var(--h-list-group-row,30px) - 1px);cursor:pointer;white-space:nowrap;
+  display:list-item;color:inherit;font-size:clamp(12px,3.6vw,15px);font-weight:700;text-transform:uppercase;line-height:calc(var(--h-list-group-row,30px) - 1px);cursor:pointer;white-space:nowrap;
 }
 .settings-notification-grouped .notification-group-count{float:right;margin-inline:6px var(--v2-surface-header-spacing,12px);font-variant-numeric:tabular-nums}
 .settings-notification-grouped td[data-table-column="event"]{padding:0;min-width:0}
 .settings-notification-grouped .notification-desktop-entry.list-entry{
-  display:block;box-sizing:border-box;height:var(--h-list-row,44px);min-height:var(--h-list-row,44px);max-height:var(--h-list-row,44px);overflow:hidden;transform:none;
+  display:block;box-sizing:border-box;height:auto;min-height:var(--h-list-row,44px);max-height:none;overflow:hidden;transform:none;
 }
 .settings-notification-grouped .notification-desktop-entry .list-entry__content{
-  box-sizing:border-box;height:100%;min-height:0;max-height:100%;padding:3px 0;overflow:hidden;
+  box-sizing:border-box;height:auto;min-height:var(--h-list-row,44px);max-height:none;padding:3px 0;
 }
-.settings-notification-grouped .notification-desktop-entry .list-entry__main{flex:1;min-width:0;max-width:100%;overflow:hidden}
-.settings-notification-grouped .notification-desktop-entry .list-entry__text{min-width:0;gap:1px}
-.settings-notification-grouped .notification-desktop-entry .list-entry__main :is(strong,small){display:block;min-width:0;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.settings-notification-grouped .notification-desktop-entry .list-entry__main strong{font-size:14px;line-height:17px}
-.settings-notification-grouped .notification-desktop-entry .list-entry__main small{font-size:12px;line-height:14px}
+.settings-notification-grouped .notification-desktop-entry .list-entry__main{flex:1;min-width:0;max-width:100%}
+.settings-notification-grouped .notification-desktop-entry .list-entry__text{gap:1px}
 .settings-notification-grouped .notification-editor-heading>strong{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:clamp(13px,3.8vw,16px)}

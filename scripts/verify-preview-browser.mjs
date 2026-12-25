@@ -8599,7 +8599,7 @@ try {
     const row=node.querySelector('.notification-desktop-row').getBoundingClientRect();
     return [...node.querySelectorAll('.list-entry__main strong,.list-entry__main small')].every(el=>{
       const rect=el.getBoundingClientRect();
-      return getComputedStyle(el).whiteSpace==='nowrap'&&rect.top>=row.top&&rect.bottom<=row.bottom&&rect.right<=row.right;
+      return rect.top>=row.top&&rect.bottom<=row.bottom&&rect.right<=row.right;
     });
   }),'Long notification title and description are contained within the row');
   await longNotice.locator('[data-notification-open]').click();
