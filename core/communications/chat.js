@@ -6,14 +6,18 @@ export async function getCommunicationThreads(limit = 200) {
   return jsonResponse(await apiRequest(`/communications/chat/threads?${query}`), 'Не удалось загрузить чаты');
 }
 
-export async function getCommunicationThread({ phone = '', uei = '', externalThreadId = '', limit = 300 } = {}) {
+export async function getCommunicationThread({ phone = '', uei = '', externalThreadId = '', limit = 300, q = '' } = {}) {
   const query = new URLSearchParams({
     phone: String(phone || ''),
     uei: String(uei || ''),
     externalThreadId: String(externalThreadId || ''),
     limit: String(limit),
   });
-  return jsonResponse(await apiRequest(`/communications/chat/thread?${query}`), 'Не удалось загрузить переписку');
+  if (q) query.set('q', String(q).trim());
+  const result = await jsonResponse(await apiRequest(`/communications/chat/thread?${query}`), q ? 'Не удалось выполнить поиск' : 'Не удалось загрузить переписку');
+  if (!q) return result;
+  if (result?.query !== String(q).trim() || !Array.isArray(result.messages)) throw new Error('Поиск по истории будет доступен после обновления сервера.');
+  return result.messages;
 }
 
 export async function getCommunicationChannels({ phone = '', uei = '', externalThreadId = '' } = {}) {
