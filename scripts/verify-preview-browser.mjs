@@ -8553,6 +8553,8 @@ try {
   assert.equal(await notificationCard.locator('.settings-inline-heading').count(),1,'One heading in the single expandable card');
   const noticeTable=settingsNotice.locator('table');
   await noticeTable.waitFor({state:'visible'});
+  await notificationCard.locator('[data-notification-delivery-form]').waitFor({state:'visible'});
+  await settingsPhone.screenshot({path:'notification-h-phone.png',animations:'disabled'});
   assert.equal(await noticeTable.count(),1);
   assert.equal(await noticeTable.locator('tr[data-table-group-level]').count(),4);
   assert.equal(await noticeTable.locator('caption').textContent(),'Уведомления');
