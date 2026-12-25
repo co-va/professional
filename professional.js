@@ -19,6 +19,7 @@ async function enterWorkspace(account) {
   // Show the already-created payment state after direct tariff registration,
   // without sending a second order or forcing DEMO.
   const entryUrl = new URL(location.href);
+  if(entryUrl.searchParams.get('support')==='1'&&await openSupport(account,true))return;
   if (entryUrl.searchParams.get('tariff-payment') === 'pending') {
     entryUrl.searchParams.delete('tariff-payment');
     history.replaceState(history.state, '', entryUrl.pathname + entryUrl.search + entryUrl.hash);
@@ -32,6 +33,14 @@ async function enterWorkspace(account) {
     .catch(() => undefined);
 }
 
+async function openSupport(account,consumeLink=false) {
+  if(!account)return false;
+  try{
+    const {openPlatformSupportScreen}=await import('./chat/chat.js');
+    return openPlatformSupportScreen(app,{consumeLink});
+  }catch{return false;}
+}
+
 function renderWorkspaceUnavailable(account, cause) {
   setThemeColor('#F5F5F3');
   app.classList.remove('app-shell--booking');
@@ -40,6 +49,7 @@ function renderWorkspaceUnavailable(account, cause) {
     title: 'Кабинет временно недоступен',
     body: '<p>Вход выполнен или сохранён. Не удалось открыть рабочий экран. Повторно вводить пароль не требуется.</p>'
       + '<p class="auth-error" data-workspace-load-error role="alert"></p>'
+      + (account?'<button type="button" class="v2-sticker-link" data-workspace-support>Поддержка</button>':'')
       + '<button type="button" class="v2-sticker-link" data-workspace-logout>Выйти из Кабинета</button>',
     action: '<button type="button" class="ui-button" data-workspace-retry>Повторить</button>',
     className: 'v2-sticker-screen--auth',
@@ -47,6 +57,11 @@ function renderWorkspaceUnavailable(account, cause) {
   app.querySelector('[data-workspace-load-error]').textContent =
     cause instanceof Error ? cause.message : 'Не удалось загрузить рабочий экран';
   app.querySelector('[data-workspace-logout]')?.addEventListener('click', logout);
+  const support=app.querySelector('[data-workspace-support]');
+  support?.addEventListener('click',async()=>{
+    if(!await openSupport(account)&&support.isConnected)app.querySelector('[data-workspace-load-error]').textContent='Не удалось открыть поддержку';
+  });
+  if(account&&new URL(location.href).searchParams.get('support')==='1')void openSupport(account,true);
   app.querySelector('[data-workspace-retry]')?.addEventListener('click', (event) => {
     event.currentTarget.disabled = true;
     // After deployment the cached shell can reference missing old asset URLs.
