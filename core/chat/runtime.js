@@ -1,18 +1,16 @@
 import { chatTime } from '../../ui/utils/date-time.js';
 import {
-  button,
   compactButton,
   emptyState,
   field,
   initSegmentControls,
-  modal,
-  mountModal,
   openNotice,
   segmentControl,
   setV2ZHeaderRows,
   v2ListEntries,
   v2ListEntry,
 } from '../../ui/ui.js';
+import { openActionDropdown } from '../../ui/selectors/action-dropdown.js';
 import { bindMessageActivation, bindMessageAttachments, initMessageComposer, messageComposer, messageThread } from '../../ui/chat/index.js';
 
 
@@ -58,21 +56,16 @@ export function normalizeChatMessages(messages = []) {
     .map((message) => ({ ...message, time: message?.time || chatTime(message?.createdAt) }));
 }
 
-// Use the application's existing anchored action-menu/portal, not a second chat modal.
-export function openChatDropdown(anchor, title, items, onSelect) {
-  if (!anchor) return null;
-  anchor.dataset.v2AnchorWidth = '240';
-  const layer = mountModal(anchor, modal(
-    `<div class="desktop-q-action-menu" data-chat-dropdown>${items.map((item, index) =>
-      button(item.label, { variant: 'secondary', data: `data-chat-menu-choice="${index}" ${item.data||''}${item.checked == null ? '' : ` aria-pressed="${item.checked}"`}` })).join('')}</div>`,
-    { title, variant: 'x', xRole: 'picker', className: 'desktop-q-action-popup' }
-  ));
-  layer?.querySelectorAll('[data-chat-menu-choice]').forEach(node => node.addEventListener('click', () => {
-    const item = items[Number(node.dataset.chatMenuChoice)];
-    layer.v2Close?.();
-    if (item) onSelect(item);
-  }));
-  return layer;
+// Shared selectors own the anchored menu and keyboard/outside-dismiss behavior.
+export function openChatDropdown(anchor,title,items,onSelect) {
+  return openActionDropdown(anchor,{label:title,options:items.map(item=>({
+    label:item.label,
+    attributes:{
+      ...(item.data?{[item.data]:''}:{}),
+      ...(item.checked==null?{}:{role:'menuitemradio','aria-checked':String(item.checked),class:'ui-selector__option'+(item.checked?' is-current':'')}),
+    },
+    action:()=>onSelect(item),
+  }))});
 }
 
 const CHAT_FILTERS = {
@@ -125,8 +118,8 @@ export function mountChatList(root, {
   const standalone = root.hasAttribute('data-professional-chat-screen');
   const search = standalone ? `<div class="professional-chat-toolbar">
     <input class="professional-chat-search" type="search" name="chatThreadSearch" placeholder="Поиск по имени или коду" aria-label="Поиск диалогов">
-    ${compactButton({kind:'filter',data:'data-chat-filter aria-haspopup="dialog" aria-pressed="false"'})}
-    ${compactButton({kind:'sort',data:'data-chat-sort aria-haspopup="dialog" aria-pressed="false"'})}
+    ${compactButton({kind:'filter',data:'data-chat-filter aria-haspopup="menu" aria-pressed="false"'})}
+    ${compactButton({kind:'sort',data:'data-chat-sort aria-haspopup="menu" aria-pressed="false"'})}
   </div>` : values.length > 1
     ? `<div data-chat-thread-search>${field({ label: 'Поиск', name: 'chatThreadSearch', placeholder: 'Найти диалог', autocomplete: 'off' })}</div>`
     : '';

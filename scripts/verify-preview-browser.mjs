@@ -8821,17 +8821,17 @@ try {
   }));
   for(const control of ['[data-chat-back]','[data-chat-settings]','[data-chat-filter]','[data-chat-sort]'])
     assert.equal(await chatScreen.locator(control).evaluate(el=>getComputedStyle(el).color),'rgb(224, 214, 214)');
-  const chatMenu=chatScreen.locator('.v2-layer-portal.is-anchored [data-chat-dropdown]');
+  const chatMenu=chatPhone.locator('.ui-action-dropdown[role="menu"]');
   const pick=async (control,label)=>{
     await chatScreen.locator(control).click();
     await chatMenu.waitFor({state:'visible'});
-    await chatMenu.getByRole('button',{name:label,exact:true}).click();
+    await chatMenu.getByText(label,{exact:true}).click();
     await chatMenu.waitFor({state:'detached'});
   };
   await chatScreen.locator('[data-chat-settings]').click();
   await chatMenu.waitFor({state:'visible'});
-  assert.deepEqual(await chatMenu.getByRole('button').allTextContents(),['Рассылка','Группы людей','Шаблоны сообщений']);
-  await chatMenu.getByRole('button',{name:'Рассылка'}).click();
+  assert.deepEqual(await chatMenu.getByRole('menuitem').allTextContents(),['Рассылка','Группы людей','Шаблоны сообщений']);
+  await chatMenu.getByRole('menuitem',{name:'Рассылка'}).click();
   await chatScreen.locator('[data-recipient-many]').waitFor({state:'visible'});
   assert.equal(await chatScreen.locator('[data-recipient-one]').count(),0);
   await chatScreen.locator('[data-v2-layer]').evaluate(el=>el.v2Close());
@@ -8898,7 +8898,7 @@ try {
     return search.right<=filter.left&&filter.right<=sort.left&&Math.abs(search.top-sort.top)<2;
   }));
   await wideChat.locator('[data-chat-settings]').click();
-  await wideChat.locator('.v2-layer-portal.is-anchored [data-chat-dropdown]').waitFor({state:'visible'});
+  await chatDesktop.locator('.ui-action-dropdown[role="menu"]').waitFor({state:'visible'});
   await chatDesktop.close();
   console.log('PASS: Messenger all known contacts, no plus, pink search/filter/sort controls, connected filters and anchored menu on both widths');
   assert.equal(errors.length,0,errors.join('\n'));

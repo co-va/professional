@@ -425,8 +425,8 @@
   .v2-app--workspace>.v2-layer-portal>.v2-layer-backdrop>.v2-layer--bottom{top:50%;left:50%;right:auto;bottom:auto;width:min(440px,90%);height:auto;max-height:85%;min-height:0;translate:-50% -50%;border-radius:14px;animation:none}
 
 }
-:is(.v2-app--workspace,.professional-chat-screen)>.v2-layer-portal.is-anchored>.v2-layer-backdrop>.v2-layer--bottom{top:var(--v2-anchor-top,auto);left:var(--v2-anchor-left);right:auto;bottom:var(--v2-anchor-bottom,auto);width:var(--v2-anchor-width);height:auto;max-height:var(--v2-anchor-max-height);min-height:0;translate:none;padding:12px;animation:none;box-shadow:0 12px 32px rgba(0,0,0,.20)}
-  :is(.v2-app--workspace,.professional-chat-screen)>.v2-layer-portal.is-anchored .v2-layer__gesture-zone{display:none}
+.v2-app--workspace>.v2-layer-portal.is-anchored>.v2-layer-backdrop>.v2-layer--bottom{top:var(--v2-anchor-top,auto);left:var(--v2-anchor-left);right:auto;bottom:var(--v2-anchor-bottom,auto);width:var(--v2-anchor-width);height:auto;max-height:var(--v2-anchor-max-height);min-height:0;translate:none;padding:12px;animation:none;box-shadow:0 12px 32px rgba(0,0,0,.20)}
+  .v2-app--workspace>.v2-layer-portal.is-anchored .v2-layer__gesture-zone{display:none}
 
 
 .v2-desktop-list-actions{display:none}
@@ -650,7 +650,7 @@
  .people-desktop-actions .people-desktop-add{background:#E0D6D6;border-color:#E0D6D6}
 
 }
-:is(.v2-app--workspace,.professional-chat-screen)>.v2-layer-portal.is-anchored>.v2-layer-backdrop>.v2-layer--bottom:is(.people-action-popup,.desktop-q-action-popup){
+.v2-app--workspace>.v2-layer-portal.is-anchored>.v2-layer-backdrop>.v2-layer--bottom:is(.people-action-popup,.desktop-q-action-popup){
    border-radius:14px;background:var(--white);padding:8px;overflow:auto;
  }
  :is(.people-action-menu,.desktop-q-action-menu){display:grid;gap:0}
@@ -1812,7 +1812,7 @@
 }
 
 @media (max-width:767px), (max-height:599px){
- :is(.v2-app--workspace,.professional-chat-screen)>.v2-layer-portal.is-anchored>.v2-layer-backdrop>.v2-layer--bottom{border-radius:14px;background:var(--white);transform:none;overscroll-behavior:contain}
+ .v2-app--workspace>.v2-layer-portal.is-anchored>.v2-layer-backdrop>.v2-layer--bottom{border-radius:14px;background:var(--white);transform:none;overscroll-behavior:contain}
 }
 
 /* Contacts mobile: V2 is a three-line projection; the existing editors and checkbox
