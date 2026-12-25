@@ -220,6 +220,7 @@ export function mountChatThread(root, {
   channel = '',
   pending = false,
   showChannelHeader = true,
+  supportImages = false,
 } = {}) {
   if (typeof surface !== 'function') throw new Error('Chat surface owner is required');
   if (typeof onSend !== 'function') throw new Error('Chat send owner is required');
@@ -230,7 +231,7 @@ export function mountChatThread(root, {
   const d = standalone ? null : { kind: 'attachment', data: 'data-chat-attachment', aria: 'Вложения' };
   const composer = standalone && !pending && !channelOptions.length
     ? '<p role="status">Нет доступных каналов связи.</p>'
-    : messageComposer({ attachments: true, attachmentTrigger: standalone ? 'composer' : 'external' });
+    : messageComposer({ attachments: true, attachmentTrigger: standalone ? 'composer' : 'external', supportImages });
   const log = normalized.length ? messageThread(normalized, { viewer }) : pending ? '' : emptyState('Сообщений пока нет', 'Напишите первое сообщение.');
   const body = standalone ? `<div data-chat-log role="log" aria-busy="${pending}">${log}</div>${pending?'<p role="status" data-chat-channel-status hidden></p>':''}${composer}` : `${log}${composer}`;
   surface({
@@ -270,7 +271,7 @@ export function mountChatThread(root, {
     }
     form?.querySelector('[data-message-attachment]')?.click();
   });
-  const getAttachments = bindMessageAttachments(form);
+  const getAttachments = bindMessageAttachments(form,{supportImages});
 
   let replyTo = null;
   const setReply = (message = null) => {
