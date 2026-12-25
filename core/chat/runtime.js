@@ -204,6 +204,7 @@ export function mountChatThread(root, {
   sendErrorMessage = 'Не удалось отправить сообщение',
   channelOptions = [],
   channel = '',
+  pending = false,
 } = {}) {
   if (typeof surface !== 'function') throw new Error('Chat surface owner is required');
   if (typeof onSend !== 'function') throw new Error('Chat send owner is required');
@@ -212,11 +213,11 @@ export function mountChatThread(root, {
   const c = onContacts ? { kind: 'contacts', data: 'data-chat-contacts', aria: 'Контакты' } : null;
   const standalone = root.hasAttribute('data-professional-chat-screen');
   const d = standalone ? null : { kind: 'attachment', data: 'data-chat-attachment', aria: 'Вложения' };
-  const composer = standalone && !channelOptions.length
+  const composer = standalone && !pending && !channelOptions.length
     ? '<p role="status">Нет доступных каналов связи.</p>'
     : messageComposer({ attachments: true, attachmentTrigger: standalone ? 'composer' : 'external' });
-  const log = normalized.length ? messageThread(normalized, { viewer }) : emptyState('Сообщений пока нет', 'Напишите первое сообщение.');
-  const body = standalone ? `<div data-chat-log role="log">${log}</div>${composer}` : `${log}${composer}`;
+  const log = normalized.length ? messageThread(normalized, { viewer }) : pending ? '' : emptyState('Сообщений пока нет', 'Напишите первое сообщение.');
+  const body = standalone ? `<div data-chat-log role="log" aria-busy="${pending}">${log}</div>${pending?'<p role="status" data-chat-channel-status hidden></p>':''}${composer}` : `${log}${composer}`;
   surface({
     mode: 'thread',
     title,
@@ -226,12 +227,22 @@ export function mountChatThread(root, {
     body,
   });
 
-  const selectedChannel = mountChatChannelHeader(root, { channelOptions, channel: channel || 'CHAT' });
+  let selectedChannel = mountChatChannelHeader(root, { channelOptions, channel: channel || 'CHAT' });
+  let channelReady=!standalone||channelOptions.length>0;
   root.querySelector('[data-chat-settings]')?.addEventListener('click', () => onSettings?.());
   root.querySelector('[data-chat-contacts]')?.addEventListener('click', () => onContacts?.());
 
   initMessageComposer(root);
   const form = root.querySelector('[data-message-composer]');
+  const setChannels=(options, selected, resolved=true)=>{
+    if(!form?.isConnected)return;
+    selectedChannel=mountChatChannelHeader(root,{channelOptions:options,channel:selected});
+    channelReady=options.length>0;
+    for(const node of form.querySelectorAll('button[type="submit"],[data-message-attachment]'))node.disabled=!channelReady;
+    const status=root.querySelector('[data-chat-channel-status]');
+    if(status){status.hidden=!resolved||channelReady;status.textContent=status.hidden?'':'Нет доступных каналов связи.';}
+  };
+  if(pending)setChannels(channelOptions,channel,false);
   root.querySelector('[data-chat-attachment]')?.addEventListener('click', (event) => {
     if (document.querySelector('[data-v2-app].is-deck-open')) {
       event.preventDefault();
@@ -293,7 +304,7 @@ export function mountChatThread(root, {
     const input = form.querySelector('[name="message"]');
     const bodyValue = String(input?.value || '').trim();
     const attachments = getAttachments();
-    if (!bodyValue && !attachments.length) return;
+    if (!channelReady || (!bodyValue && !attachments.length)) return;
     const submit = form.querySelector('button[type="submit"]');
     if (submit) submit.disabled = true;
     try {
@@ -318,4 +329,5 @@ export function mountChatThread(root, {
     const z = root.querySelector('[data-chat-log], [data-v2-z]') || root.closest?.('[data-v2-z]');
     if (z) z.scrollTop = z.scrollHeight;
   });
+  return {setChannels};
 }
