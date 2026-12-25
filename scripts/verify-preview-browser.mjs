@@ -14,12 +14,12 @@ import { dataTable, initTableTotalsAlignment, createTableGroupDisclosure, syncTa
 const target=process.argv[2];
 if(!target) throw Error('Preview URL required');
 const local=process.argv.includes('--local');
-const previewDockerOrigin = 'http://professional-volokovykh.msk1.amvera.tech:3000';
+const previewDockerOrigin = 'http://professional-volokovykh.msk1.amvera.dev:3000';
 // The Docker-only fixture maps this exact HTTP origin to loopback. Mirror
 // the deployed HTTPS context so real client UUID generation is exercised.
 if(local&&new URL(target).origin!==previewDockerOrigin)throw Error('Local preview must use the loopback fixture host');
 const browser=await chromium.launch({headless:true,args:local?[
-  '--host-resolver-rules=MAP professional-volokovykh.msk1.amvera.tech 127.0.0.1',
+  '--host-resolver-rules=MAP professional-volokovykh.msk1.amvera.dev 127.0.0.1',
   '--no-proxy-server',
   '--unsafely-treat-insecure-origin-as-secure='+previewDockerOrigin,
 ]:[]});
@@ -5942,7 +5942,7 @@ try {
   await assignment.waitFor({state:'visible'});
   assert.match((await assignment.locator('[data-record-payment-correction-summary]').innerText()).replace(/\s/g,''), /^1000₽$/);
   assert.equal(await assignment.locator('.list-entry').count(),0,'No oversized list cards inside payment correction');
-  const isStagingPreview=new URL(target).hostname==='professional-volokovykh.msk1.amvera.tech';
+  const isStagingPreview=new URL(target).hostname==='professional-volokovykh.msk1.amvera.dev';
   if(isStagingPreview){
     const disabledPurpose=assignment.locator('[data-record-payment-purpose-preview-only]');
     assert.equal(await disabledPurpose.getAttribute('aria-disabled'),'true','Preview-only selector cannot write without available real destinations');
