@@ -719,7 +719,8 @@ function renderWorkspace() {
   const renderVersion = ++workspaceRenderVersion;
 
   bindDesktopHeader(surface);
-  app.querySelector('[data-v2-workspace-chat]')?.addEventListener('click', () => navigate('chat', { navigationOpen: false }));
+  const chatControl = app.querySelector('[data-v2-workspace-chat]');
+  if (chatControl) chatControl.onclick = () => navigate('chat', { navigationOpen: false });
 
   if (shell) disposers.push(initTableTotalsAlignment(shell));
   if (shell) disposers.push(initV2WorkspaceInteraction(shell, {

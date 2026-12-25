@@ -8776,6 +8776,61 @@ try {
   await desktopDocumentEditor.evaluate(node=>node.v2Close());
   console.log('PASS: document Save and existing tag Edit use the header at both widths');
   await desktopSettingsPage.close();
+
+  // Messenger uses its own H surface and keeps the originating workspace/card alive.
+  const chatPhone=await browser.newPage({serviceWorkers:'block',viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  await installLocalUuid(chatPhone);
+  await chatPhone.addInitScript(()=>localStorage.setItem('va-tools.auth.token','preview-smoke-synthetic-token'));
+  chatPhone.on('pageerror',e=>errors.push(e.message));
+  const chatPerson={key:'smoke-chat-person',name:'Тестовый контакт',uei:'CHAT01',phones:['+79995550999']};
+  const chatMessage={id:'smoke-chat-message',personPhone:chatPerson.phones[0],uei:chatPerson.uei,display:chatPerson.name,channel:'CHAT',direction:'inbound',body:'Длинное сообщение для проверки однострочного превью. '.repeat(5),createdAt:'2026-01-05T11:00:00Z',unreadCount:2};
+  await chatPhone.route('**/*',async r=>{
+    const url=new URL(r.request().url());
+    const path=url.pathname;
+    if(isApi(url.href)){
+      if(path.endsWith('/saas-access/me'))return r.fulfill({status:200,json:{tenantId:'preview-smoke',status:'ACTIVE',commercialMode:'LIVE',capabilities:['profile.access','journal.day.access','people.access','chat.access'].map(key=>({key,valueType:'BOOLEAN',enabled:true}))}});
+      if(path.endsWith('/business-state')||path.endsWith('/business-state/journal'))return r.fulfill({status:200,json:{people:[chatPerson],uei:journalRegistry(),records:[],recordEvents:[],events:[],notes:[]}});
+      if(path.endsWith('/communications/chat/threads'))return r.fulfill({status:200,json:[chatMessage]});
+      if(path.endsWith('/communications/chat/thread'))return r.fulfill({status:200,json:[chatMessage]});
+      if(path.endsWith('/communications/chat/channels'))return r.fulfill({status:200,json:{channels:['CHAT','EMAIL','TELEGRAM']}});
+      if(path.endsWith('/communications/chat/messages'))throw new Error('Messenger UI smoke must not send a message');
+    }
+    return routeFixture(r);
+  });
+  await chatPhone.goto(target,{waitUntil:'domcontentloaded'});
+  await chatPhone.locator('[data-journal-view]').first().waitFor({state:'visible',timeout:20000});
+  const chatWorkspace=chatPhone.locator('.v2-app--workspace');
+  const chatScreen=chatPhone.locator('[data-professional-chat-screen]');
+  await chatWorkspace.locator('[data-v2-workspace-chat]').click();
+  await chatScreen.locator('[data-chat-thread]').waitFor({state:'visible'});
+  assert.equal(await chatScreen.locator('[data-v2-z], [data-v2-z-layer]').count(),0);
+  assert.equal(await chatScreen.locator('h1').textContent(),'Чат');
+  assert.equal(await chatWorkspace.evaluate(node=>node.inert),true);
+  assert.ok(await chatScreen.locator('[data-chat-thread] .list-entry__text small').evaluate(node=>{
+    const style=getComputedStyle(node);return style.whiteSpace==='nowrap'&&style.textOverflow==='ellipsis';
+  }),'List preview occupies one line');
+  await chatScreen.locator('[data-chat-thread]').click();
+  await chatScreen.locator('[data-message-composer]').waitFor({state:'visible'});
+  assert.equal(await chatScreen.locator('[name="messageChannel"]').inputValue(),'PUSH');
+  await chatScreen.locator('[data-chat-back]').click();
+  await chatScreen.locator('[data-chat-thread]').waitFor({state:'visible'});
+  await chatScreen.locator('[data-chat-back]').click();
+  await chatScreen.waitFor({state:'detached'});
+  assert.equal(await chatWorkspace.evaluate(node=>node.inert),false);
+  await chatPhone.evaluate(()=>{location.hash='people';});
+  const contact=chatWorkspace.locator('[data-person="smoke-chat-person"]');
+  await contact.waitFor({state:'visible'});
+  await contact.click();
+  const contactCard=chatWorkspace.locator('[data-person-overview-modal]');
+  await contactCard.waitFor({state:'visible'});
+  await chatWorkspace.locator('[data-v2-workspace-chat]').click();
+  await chatScreen.locator('[data-message-composer]').waitFor({state:'visible'});
+  await chatScreen.locator('[data-chat-back]').click();
+  await chatScreen.waitFor({state:'detached'});
+  await contactCard.waitFor({state:'visible'});
+  assert.equal(await chatWorkspace.evaluate(node=>node.inert),false);
+  console.log('PASS: Professional messenger H list, one-line preview, channel selection and direct-contact Back preserve the original surface');
+  await chatPhone.close();
   assert.equal(errors.length,0,errors.join('\n'));
 } finally {await browser.close();}
 

@@ -68,3 +68,5 @@
 .professional-chat-screen .message-composer__attach{background:transparent}
 .professional-chat-screen .message-composer .message-composer__send{border-radius:10px;background:#2f3338;color:white}
 .professional-chat-screen [hidden]{display:none!important}
+.professional-chat-screen [data-chat-thread] .list-entry__text{min-width:0;overflow:hidden}
+.professional-chat-screen [data-chat-thread] .list-entry__text small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
