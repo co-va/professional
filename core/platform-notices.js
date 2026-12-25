@@ -174,8 +174,8 @@ function pushSetupModal(initialStatus = '') {
     <p>Включите уведомления, чтобы получать важные сообщения, даже когда приложение закрыто.</p>
   </div>
   <div class="modal-actions">
+    ${button('Не сейчас', { data: 'data-platform-push-later', variant: 'secondary' })}
     ${button('Включить', { data: 'data-platform-push-enable' })}
-    ${button('Не сейчас', { data: 'data-platform-push-later' })}
   </div>
   <div class="muted" data-platform-push-status aria-live="polite">${escapeHtml(initialStatus)}</div>`;
 }
