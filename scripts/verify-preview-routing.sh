@@ -4,7 +4,7 @@ tmp="$(mktemp -d)"
 cid=""
 cleanup() { if [ -n "$cid" ]; then docker rm -f "$cid" >/dev/null 2>&1 || true; fi; sudo rm -rf "$tmp"; }
 trap cleanup EXIT
-preview='professional-volokovykh.msk1.amvera.tech'
+preview='professional-volokovykh.msk1.amvera.dev'
 base='http://127.0.0.1:3000'
 git clone --quiet --bare . "$tmp/fixture.git"
 git --git-dir="$tmp/fixture.git" update-ref refs/heads/staging HEAD

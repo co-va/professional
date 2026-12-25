@@ -40,7 +40,7 @@ function defaultReadTimeout(path) {
 // under the original request deadline. Never retry financial mutations.
 function shouldRetryPreviewRead(path, method) {
   return typeof location !== 'undefined'
-    && location.hostname === 'professional-volokovykh.msk1.amvera.tech'
+    && location.hostname === 'professional-volokovykh.msk1.amvera.dev'
     && API_BASE === '/api'
     && method === 'GET'
     && (path === '/auth/me' || path === '/loyalty/personal-accounts');

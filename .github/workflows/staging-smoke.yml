@@ -59,7 +59,7 @@ jobs:
           tmp="$(mktemp -d)"
           trap 'rm -rf "$tmp"' EXIT
           prod='https://prof.va-tools.ru'
-          preview='https://professional-volokovykh.msk1.amvera.tech'
+          preview='https://professional-volokovykh.msk1.amvera.dev'
           fetch() {
             curl --silent --show-error --location --retry 4 --retry-all-errors --retry-delay 3 --retry-max-time 75 --connect-timeout 10 --max-time 20 "$@"
           }
@@ -108,4 +108,4 @@ jobs:
           npx playwright install chromium
           node scripts/verify-dds-table-browser.mjs
           node scripts/verify-notification-report-browser.mjs
-          node scripts/verify-preview-browser.mjs https://professional-volokovykh.msk1.amvera.tech/
+          node scripts/verify-preview-browser.mjs https://professional-volokovykh.msk1.amvera.dev/

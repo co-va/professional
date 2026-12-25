@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
-Object.defineProperty(globalThis, 'location', { configurable: true, value: { hostname: 'professional-volokovykh.msk1.amvera.tech' } });
+Object.defineProperty(globalThis, 'location', { configurable: true, value: { hostname: 'professional-volokovykh.msk1.amvera.dev' } });
 const store = new Map([['va-tools.auth.token', 'synthetic-token']]);
 Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
   getItem: key => store.get(key) ?? null,
   setItem: (key, value) => store.set(key, value),
   removeItem: key => store.delete(key),
 } });
-const { apiRequest, getCurrentAccount, getAuthToken } = await import('../../core/auth.js');
+const { apiRequest, getCurrentAccount, getAuthToken, login } = await import('../../core/auth.js');
 const { loadPersonalAccounts } = await import('../../core/loyalty/personal-account/data.js');
 let calls = [], statuses = [], result = {};
 globalThis.fetch = async (url, options) => {
@@ -18,6 +18,11 @@ globalThis.fetch = async (url, options) => {
   });
 };
 function setup(sequence, value = {}) { calls = []; statuses = [...sequence]; result = value; }
+setup([200], { accessToken: 'synthetic-token' });
+await login('synthetic@example.invalid', 'synthetic-password');
+assert.equal(calls.length, 1);
+assert.equal(calls[0].url, '/api/auth/login', 'New Amvera preview must send login to the Core proxy');
+assert.equal(calls[0].options.method, 'POST');
 setup([500, 503, 200], { account: { id: 'synthetic-account' } });
 assert.equal((await getCurrentAccount()).account.id, 'synthetic-account');
 assert.equal(calls.length, 3);
