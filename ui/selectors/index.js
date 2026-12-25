@@ -52,10 +52,10 @@ function commitSelectorValue(surface, value, label, meta = '', indicatorColor = 
 }
 
 function filterSelector(surface, query) {
-  const needle = String(query || '').trim().toLocaleLowerCase('ru');
+  const words = String(query || '').trim().toLocaleLowerCase('ru').replaceAll('ё','е').split(/\s+/).filter(Boolean);
   surface.querySelectorAll('[data-ui-select-option]').forEach((option) => {
-    const text = `${option.dataset.value || ''} ${option.textContent || ''}`.toLocaleLowerCase('ru');
-    option.hidden = Boolean(needle) && !text.includes(needle);
+    const text = `${option.dataset.value || ''} ${option.textContent || ''}`.toLocaleLowerCase('ru').replaceAll('ё','е');
+    option.hidden = !words.every(word=>text.includes(word));
   });
 }
 
@@ -125,7 +125,7 @@ function openSelector(trigger) {
       <span class="ui-selector__option-indicator"${option.indicatorColor ? ` style="--ui-select-indicator:${escapeHtml(option.indicatorColor)}"` : ' hidden'} aria-hidden="true"></span>
       <span class="ui-selector__option-main"><span class="ui-selector__option-label">${escapeHtml(option.label)}</span>${option.meta ? `<small>${escapeHtml(option.meta)}</small>` : ''}</span>
     </button>`).join('');
-  const searchable = trigger.dataset.searchable === 'true';
+  const searchable = trigger.dataset.searchable === 'true' || (options.length > 6 && Boolean(trigger.closest('.people-filter-popup')));
   const allowCustom = trigger.dataset.allowCustom === 'true';
   const placeholder = trigger.dataset.placeholder || 'Начните вводить';
 

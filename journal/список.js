@@ -14,7 +14,7 @@ import { getPeople } from '../core/people/data.js';
 import { getProfile } from '../core/profile/data.js';
 import { indexCreationPeople, recordCreationDetails } from './record-origin.js';
 import { isRecordCompletedSide, recordActivityTime, recordAppointmentTime, recordListStatusClass } from '../core/record/index.js';
-import { recordCriteria } from './record-criteria.js';
+import { recordCriteria, journalClientKey } from './record-criteria.js';
 
 let recordViewModulePromise = null;
 function loadRecordViewModule() {
@@ -277,6 +277,10 @@ function renderItems(root, items, workplaces, { desktop, mode, focusCurrent, rer
   if (mode === 'time' || descending) {
     ordered = items.slice().sort((a, b) => (a.from - b.from) * (descending ? -1 : 1));
     if (focusCurrent && !descending) focused = ordered.find(item => item.to > now);
+  } else if(mode!=='flow') {
+    const [key,dir]=mode.split('-');
+    const value=item=>key==='amount'?item.payment?.total:key==='service'?(item.value.procedures||[]).map(p=>p.name||p.title).join(', '):key==='code'?(item.kind==='record'?recordPersonDisplay(item.value).uei:''):(item.kind==='record'?recordPersonDisplay(item.value).name:eventTitle(item.value));
+    ordered=items.slice().sort((a,b)=>{const x=value(a),y=value(b);return (key==='amount'?(Number(x)||0)-(Number(y)||0):String(x||'').localeCompare(String(y||''),'ru',{numeric:true}))*(dir==='desc'?-1:1)||a.from-b.from;});
   } else {
     const completed = [];
     const pending = [];
@@ -338,6 +342,7 @@ function matchesSearch(record, query) {
     client.firstName, client.surname, client.uei, person.phone, phone, person.email,
     record.date, shortDate(record.date),
     ...(Array.isArray(record.procedures) ? record.procedures : []).map(item => item.name || item.title),
+    ...(Array.isArray(record.products) ? record.products : []).map(item=>item.name||item.title),
   ].join(' '));
   return words.every(word => searchable.includes(word)
     || (/^[+\d().-]+$/.test(word) && /\d/.test(word) && phone.includes(word.replace(/\D/g, ''))));
@@ -372,18 +377,22 @@ export function renderJournalList(root, { mode = 'flow', combined = false, workp
     root.innerHTML = '<p role="status">Выберите рабочие пространства в домике.</p>';
     return;
   }
-  const { kind, action, visit, payment, from, to } = filters;
+  const { kind, action, visit, payment, client, procedure, product, workplace, amountMin='', amountMax='', from, to } = filters;
   const allTime = filters.period === 'all';
   const records = kind === 'event' ? [] : getJournalListRecords({ workplaceId, from, to, allTime }).filter(record => {
-    if (!inScope(record.workplaceId) || !matchesSearch(record, query)) return false;
+    if (!inScope(record.workplaceId) || (workplace&&String(record.workplaceId)!==workplace) || !matchesSearch(record, query)) return false;
+    if(client&&journalClientKey(record)!==client)return false;
+    if(procedure&&!(record.procedures||[]).some(item=>String(item.id||'')===procedure))return false;
+    if(product&&!(record.products||[]).some(item=>String(item.id||item.productId||'')===product))return false;
+    if(amountMin!==''||amountMax!==''){const total=paymentFor(record).total;if(total==null||!Number.isFinite(Number(total))||amountMin!==''&&Number(total)<Number(amountMin)||amountMax!==''&&Number(total)>Number(amountMax))return false;}
     if (!action && !visit && !payment) return true;
     const status = recordCriteria(record);
     return (!action || status.action === action) && (!visit || status.visit === visit) && (!payment || status.payment === payment);
   });
   onRecords(records);
   const period = listPeriod({ from, to, allTime });
-  const events = kind === 'record' || action || visit || payment ? [] : getEvents().filter(event =>
-    event.date && inScope(event.workplaceId) && (workplaceId === ALL_WORKPLACES_ID || event.workplaceId === workplaceId)
+  const events = kind === 'record' || action || visit || payment || client || procedure || product || amountMin!=='' || amountMax!=='' ? [] : getEvents().filter(event =>
+    event.date && inScope(event.workplaceId) && (!workplace||String(event.workplaceId)===workplace) && (workplaceId === ALL_WORKPLACES_ID || event.workplaceId === workplaceId)
     && (!period.from || event.date >= period.from) && (!period.to || event.date <= period.to)
     && eventMatchesSearch(event, query));
   const narrowed = Boolean(query.trim() || Object.values(filters).some(Boolean));

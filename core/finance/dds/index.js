@@ -21,7 +21,7 @@ import {
   v2ZLayer,
   workspaceHeaderContext,
 } from '../../../ui/ui.js';
-import { financeDesktop, financeZSave, financeTableContact, openFinanceReceiptX } from '../desktop.js';
+import { financeDesktop, financeZSave, financeTableContact, financeTablePersonFilter, openFinanceReceiptX } from '../desktop.js';
 import { financeReceipt } from '../receipt.js';
 import { paymentMethods, initPaymentMethods } from '../../../ui/payment/index.js';
 import { readOnlyReceipt } from '../../../ui/receipt/index.js';
@@ -435,6 +435,7 @@ function openArticles(root) {
 function renderDDS(root) {
   const movements = [...getLedgerEntries()].reverse();
   const people = getAllPeople();
+  const knownKeys=new Set(people.map(person=>String(person.key||'')));
   const desktop = financeDesktop(root);
   const catalog=getFinanceArticles(),canonical=getFinanceArticleCatalog();
   const documents=desktopDocuments(readFinanceState().operations,movements);
@@ -456,7 +457,7 @@ function renderDDS(root) {
     const bonus=facts?(facts.bonus===null?'Не определено':facts.bonus!==0?(facts.bonus>0?'+':'−')+new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2}).format(Math.abs(facts.bonus)):'—'):'—';
     return { id:String(first.operationId), date:operationMoment(first), occurredAt:String(first.occurredAt||first.refundedAt||first.paidAt||''),
       localDate:localDate(first.occurredAt||first.refundedAt||first.paidAt||''), title, displayTitle:first.operationStatus==='cancelled'?title+' · Отменена':title, operationLabel:operationName(first), ...contact,
-      personFilter:[contact.code,contact.person].filter(Boolean).join(' · '), personKey:String(first.person?.key||first.person?.personKey||first.personKey||''), workplace:String(first.workplace||''), workplaceKey:String(first.workplaceKey||''),
+      ...financeTablePersonFilter(first,contact,knownKeys), personKey:String(first.person?.key||first.person?.personKey||first.personKey||''), workplace:String(first.workplace||''), workplaceKey:String(first.workplaceKey||''),
       wallets:sourceNames, wallet:transfer?operationListSubtitle(entries):sourceNames.join(' + '), articles, article:articles.join(', '),
       direction, status:first.operationStatus==='cancelled'?'Отменена':'Активна',
       value:facts?(facts.cash||facts.principal||facts.personal||0):(direction==='out'?-operationTotal(entries):operationTotal(entries)), amount, bonus, bonusValue:facts?.bonus??0, item:first };

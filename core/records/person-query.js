@@ -4,18 +4,18 @@ import { personDisplay } from '../people/presentation.js';
 const filters = [['all', 'Все клиенты'], ['code', 'С кодом'], ['no-code', 'Без кода'], ['phone', 'С телефоном'], ['no-phone', 'Без телефона']];
 const sorts = [['default', 'Исходный порядок'], ['name', 'По имени: А–Я'], ['name-desc', 'По имени: Я–А'], ['code', 'По коду']];
 const compare = new Intl.Collator('ru', { numeric: true, sensitivity: 'base' }).compare;
-const lower = value => String(value || '').toLocaleLowerCase('ru');
+const lower = value => String(value || '').toLocaleLowerCase('ru').replace(/ё/g,'е');
 
 export const newPersonQuery = () => ({ text: '', filter: 'all', sort: 'default' });
 
 export function queryPeople(people, { text, filter, sort }) {
-  const query = lower(text.trim());
-  const digits = query.replace(/\D/g, '');
+  const query = lower(String(text||'').trim());
+  const words=query.split(/\s+/).filter(Boolean);
   const rows = people.map(person => ({ person, ...personDisplay(person) })).filter(({name, uei, phone}) => {
     if ((filter === 'code' && !uei) || (filter === 'no-code' && uei)
       || (filter === 'phone' && !phone) || (filter === 'no-phone' && phone)) return false;
-    return lower(name).includes(query) || lower(phone).includes(query) || lower(uei).includes(query)
-      || (/^[+\d().\s-]+$/.test(query) && digits && phone.replace(/\D/g, '').includes(digits));
+    const haystack=lower([name,phone,uei].join(' '));
+    return words.every(word=>haystack.includes(word)||(/^[+\d().-]+$/.test(word)&&word.replace(/\D/g,'')&&phone.replace(/\D/g,'').includes(word.replace(/\D/g,''))));
   });
   if (sort === 'name' || sort === 'name-desc') {
     rows.sort((a, b) => (sort === 'name' ? 1 : -1) * compare(a.name, b.name));

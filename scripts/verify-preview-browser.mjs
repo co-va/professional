@@ -14,12 +14,12 @@ import { dataTable, initTableTotalsAlignment, createTableGroupDisclosure, syncTa
 const target=process.argv[2];
 if(!target) throw Error('Preview URL required');
 const local=process.argv.includes('--local');
-const previewDockerOrigin = 'http://professional-volokovykh.msk1.amvera.tech:3000';
+const previewDockerOrigin = 'http://professional-volokovykh.msk1.amvera.dev:3000';
 // The Docker-only fixture maps this exact HTTP origin to loopback. Mirror
 // the deployed HTTPS context so real client UUID generation is exercised.
 if(local&&new URL(target).origin!==previewDockerOrigin)throw Error('Local preview must use the loopback fixture host');
 const browser=await chromium.launch({headless:true,args:local?[
-  '--host-resolver-rules=MAP professional-volokovykh.msk1.amvera.tech 127.0.0.1',
+  '--host-resolver-rules=MAP professional-volokovykh.msk1.amvera.dev 127.0.0.1',
   '--no-proxy-server',
   '--unsafely-treat-insecure-origin-as-secure='+previewDockerOrigin,
 ]:[]});
@@ -2873,7 +2873,7 @@ try {
   await addSearch.waitFor({state:'visible'});
   await desktopPicker.locator('[data-order-stock-filter]').click();
   const pickerFilter=desktopPage.locator('.people-filter-popup').last();
-  await pickerFilter.locator('[data-ui-select-trigger]').click();
+  await pickerFilter.locator('[name="manufacturer"]').locator('..').locator('[data-ui-select-trigger]').click();
   await desktopPage.locator('[data-ui-select-option]:not([data-value=""]):visible').first().click();
   const pickerReset=pickerFilter.locator('[data-inventory-filter-clear]');
   await pickerReset.waitFor({state:'visible'});
@@ -3179,6 +3179,28 @@ try {
   await supplierGroup.locator('summary').click();
   assert.equal(await supplierGroup.evaluate(node=>node.open),false,'Manufacturer collapses in place');
   await supplierGroup.locator('summary').click();
+  const verifySupplierCriteria=async catalogLayer=>{
+    const ids=()=>catalogLayer.locator('[data-company-product-check]').evaluateAll(nodes=>nodes.map(node=>node.dataset.companyProductCheck).sort());
+    await catalogLayer.locator('[data-stock-supplier-filter]').click();
+    const fields=page.locator('[data-inventory-filter-fields]');
+    const choose=async(key,value)=>{
+      await fields.locator('[name="'+key+'"]').locator('..').locator('[data-ui-select-trigger]').click();
+      await page.locator('[data-ui-selector] [data-ui-select-option][data-value="'+value+'"]').click();
+    };
+    await choose('manufacturer','Марка А');
+    assert.deepEqual(await ids(),['smoke-catalog-a','smoke-catalog-b']);
+    await choose('productType','Гель для ухода');
+    assert.deepEqual(await ids(),['smoke-catalog-b']);
+    await fields.locator('[name="priceMin"]').fill('99999');
+    await fields.locator('[name="priceMin"]').dispatchEvent('change');
+    assert.deepEqual(await ids(),[]);
+    await page.locator('[data-inventory-filter-clear]').click();
+    assert.equal((await ids()).length,3);
+    await fields.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+    await fields.waitFor({state:'detached'});
+    console.log('PASS supplier exact manufacturer, item type, price, combination and reset '+(await page.viewportSize()).width);
+  };
+  await verifySupplierCriteria(mobileCatalog);
   await mobileCatalogSearch.fill('Гель');
   const mobileCatalogRow=mobileCatalog.locator('tbody tr:not([data-table-group-level]):visible');
   await mobileCatalogRow.waitFor({state:'visible',timeout:5000}).catch(async cause=>{
@@ -3417,6 +3439,7 @@ try {
   }
   assert.equal(await catalog.locator('[data-stock-supplier-products] table').count(),1);
   assert.equal(await catalog.locator('[data-company-product-check]').count(),3);
+  await verifySupplierCriteria(catalog);
   assert.deepEqual(await catalog.locator('tr[data-table-group-level="system"] summary').allTextContents(),['Марка А','Марка Б']);
   assert.deepEqual(await catalog.locator('tr[data-table-group-level="group"] summary').allTextContents(),['Красители','Уход','Красители']);
   assert.deepEqual(await catalog.locator('tr[data-table-group-level="value"] summary').allTextContents(),['Гель для ухода']);
@@ -3972,6 +3995,45 @@ try {
   await workingSearch.fill('Перемещение');
   assert.equal(await movementRegister.locator('[data-inventory-movement]').count(),0,'Search cannot resurrect hidden allocations');
   await workingSearch.fill('');
+  const verifyMovementFilters=async mobile=>{
+    const ids=()=>page.locator('[data-inventory-movement-register] [data-inventory-movement]').evaluateAll(nodes=>nodes.map(node=>node.dataset.inventoryMovement));
+    const filter=page.locator('[data-inventory-movement-filter]');
+    await filter.click();
+    const fields=page.locator('[data-inventory-filter-fields]');
+    const open=key=>fields.locator('[name="'+key+'"]').locator('..').locator('[data-ui-select-trigger]').click();
+    const picker=page.locator('[data-ui-selector]');
+    await open('client');
+    await picker.locator('[data-ui-selector-search]').fill('T003');
+    const chosen=picker.locator('[data-ui-select-option]:visible');
+    assert.equal(await chosen.count(),1,'Client search by exact code');
+    await picker.locator('[data-ui-selector-search]').fill('клиент тестовый');
+    assert.equal(await chosen.count(),1,'Client search by words in either order');
+    await chosen.click();
+    assert.deepEqual(await ids(),['smoke-record-movement']);
+    await open('procedure');
+    await picker.locator('[data-ui-selector-search]').fill('Стрижка');
+    await picker.locator('[data-ui-select-option]:visible').click();
+    assert.deepEqual(await ids(),['smoke-record-movement'],'Nested procedure stays in one business document');
+    for(const [key,value] of [['status','Запись'],['item','smoke-stock-a'],['count','3'],['store','Не распределено']]){
+      await open(key);
+      await picker.locator('[data-ui-select-option][data-value="'+value+'"]').click();
+      assert.deepEqual(await ids(),['smoke-record-movement'],key+' combines with the exact client');
+    }
+    await open('kind');
+    await picker.locator('[data-ui-select-option][data-value="Приход"]').click();
+    assert.deepEqual(await ids(),[],'Independent criteria combine');
+    await page.locator('[data-inventory-filter-clear]').click();
+    assert.equal((await ids()).length,5);
+    await fields.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+    await fields.waitFor({state:'detached'});
+    await page.locator('[data-inventory-movement-sort]').click();
+    await page.locator('[data-inventory-sort-choice="count"]').click();
+    assert.equal((await ids())[0],'smoke-record-movement','Sort by real position count');
+    await page.locator('[data-inventory-movement-sort]').click();
+    await page.locator('[data-inventory-sort-choice="recent"]').click();
+    console.log('PASS: movement client code/name, nested procedure, combined filter, reset and sort '+(mobile?'mobile':'desktop'));
+  };
+  await verifyMovementFilters(false);
   assert.ok(smokeStock.movements.some(m=>m.movementId==='smoke-manual-transfer'&&m.kind==='TRANSFER'),'Ledger facts are untouched');
   console.log('PASS: working register hides internal transfer documents while period export remains available');
   const auditRow=id=>movementRegister.locator('tbody tr').filter({has:page.locator('[data-inventory-movement="'+id+'"]')});
@@ -4117,6 +4179,7 @@ try {
   assert.ok(await page.locator('.list-entry [data-inventory-movement]').count()<5);
   await journalSearch.fill('');
   assert.equal(await page.locator('.list-entry [data-inventory-movement]').count(),5);
+  await verifyMovementFilters(true);
   await page.locator('[data-inventory-add-movement]').click();
   await page.locator('[data-movement-operation="WRITE_OFF"]').waitFor({state:'visible'});
   assert.equal(await page.locator('[data-movement-operation="RETURN"]').count(),0,'No standalone stock return on mobile');
@@ -5113,6 +5176,8 @@ try {
   const personOrder=()=>directRecord.locator('[data-records-person]').evaluateAll(nodes=>nodes.map(node=>node.dataset.recordsPerson));
   await personSearch.fill('R002');
   assert.deepEqual(await personOrder(),['smoke-picker-b']);
+  await personSearch.fill('Борис R002');
+  assert.deepEqual(await personOrder(),['smoke-picker-b']);
   await personSearch.fill('');
   await personFilter.click();
   const personChoice=value=>page.locator(`[data-records-person-query-choice="${value}"]`);
@@ -5754,9 +5819,23 @@ try {
       assert.ok(await dot.isVisible());
     }
   };
-  await checkCoverage();
+  const verifyHistoryFilters=async()=>{
+    await personHistoryQ.locator('[data-person-history-filter]').click();
+    const fields=page.locator('[data-person-history-filter-fields]');
+    await fields.locator('[name="coverage"]').locator('..').locator('[data-ui-select-trigger]').click();
+    await page.locator('[data-ui-selector] [data-ui-select-option][data-value="partial"]').click();
+    assert.equal(await coverageRows.count(),1);
+    assert.equal(await personHistoryQ.locator('[data-record-consumption-coverage="partial"]').count(),1);
+    await page.locator('[data-person-history-filter-reset]').click();
+    assert.equal(await coverageRows.count(),3);
+    await fields.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+    await fields.waitFor({state:'detached'});
+    console.log('PASS person history actual consumption filter and reset '+(await page.viewportSize()).width);
+  };
+  await page.setViewportSize({width:1280,height:900});
+  await checkCoverage();await verifyHistoryFilters();
   await page.setViewportSize({width:390,height:844});
-  await checkCoverage();
+  await checkCoverage();await verifyHistoryFilters();
   assert.deepEqual([costReads,quoteReads],readsBeforeCoverage,'History coverage does not request expense prices');
   console.log('PASS: one shared gray/orange/green visit history indicator on Desktop and iPhone width; independent of price, posting and norms');
   // Reproduce the owner's exact stale unpaid Finance snapshot on a fresh synthetic visit.
@@ -5863,7 +5942,7 @@ try {
   await assignment.waitFor({state:'visible'});
   assert.match((await assignment.locator('[data-record-payment-correction-summary]').innerText()).replace(/\s/g,''), /^1000₽$/);
   assert.equal(await assignment.locator('.list-entry').count(),0,'No oversized list cards inside payment correction');
-  const isStagingPreview=new URL(target).hostname==='professional-volokovykh.msk1.amvera.tech';
+  const isStagingPreview=new URL(target).hostname==='professional-volokovykh.msk1.amvera.dev';
   if(isStagingPreview){
     const disabledPurpose=assignment.locator('[data-record-payment-purpose-preview-only]');
     assert.equal(await disabledPurpose.getAttribute('aria-disabled'),'true','Preview-only selector cannot write without available real destinations');
@@ -6548,12 +6627,22 @@ try {
   assert.equal(await listFilter.getAttribute('aria-pressed'),'true');
   await page.locator('[data-journal-list-filter-reset]').click();
   await assertListRecords(['smoke-journal-record-b1', 'smoke-journal-record-b2']);
+  await listFilterFields.locator('[name="procedure"]').locator('..').locator('[data-ui-select-trigger]').click();
+  await page.locator('[data-ui-selector] [data-ui-select-option][data-value="smoke-journal-service"]').click();
+  await assertListRecords(['smoke-journal-record-b1','smoke-journal-record-b2']);
+  await listFilterFields.locator('[name="amountMin"]').fill('999999');
+  await listFilterFields.locator('[name="amountMin"]').dispatchEvent('change');
+  await assertListRecords([]);
+  await page.locator('[data-journal-list-filter-reset]').click();
+  await assertListRecords(['smoke-journal-record-b1','smoke-journal-record-b2']);
+  console.log('PASS Journal combined actual service/amount criteria and reset');
   await listFilterFields.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await listFilterFields.waitFor({state:'detached'});
   const listSortChoice = page.locator('[data-journal-list-sort-choice]');
   const rowOrder = async () => page.locator('[data-journal-list-record]').evaluateAll(nodes=>nodes.map(node=>node.dataset.journalListRecord));
   await listSort.click();
-  assert.equal(await listSortChoice.count(),3);
+  assert.ok(await listSortChoice.count()>=3);
+  for(const key of ['flow','time','time-desc','name-asc','code-asc','service-asc','amount-asc'])assert.equal(await listSortChoice.and(page.locator('[data-journal-list-sort-choice="'+key+'"]')).count(),1);
   await listSortChoice.and(page.locator('[data-journal-list-sort-choice="time-desc"]')).click();
   await listSortChoice.first().waitFor({state:'detached'});
   assert.deepEqual(await rowOrder(),['smoke-journal-record-b2','smoke-journal-record-b1']);
@@ -7933,6 +8022,28 @@ try {
   await shell.locator('[data-v2-root-item="people"]').click();
   const desktopEdit=page.locator('[data-people-row-edit="desktop-journal-person"]');
   await desktopEdit.waitFor({state:'visible'});
+  const verifyContactCriteria=async mobile=>{
+    const search=page.locator('[data-people-search]');
+    await search.waitFor({state:'visible'});
+    await search.fill('Клиент '+desktopClientCode);
+    const rows=page.locator('[data-people-list-host] [data-people-select]');
+    assert.equal(await rows.count(),1);
+    assert.equal(await rows.first().getAttribute('data-people-select'),'desktop-journal-person');
+    await search.fill('');
+    await page.locator('[data-people-desktop-filter]').click();
+    const fields=page.locator('[data-people-filter-fields]');
+    const range=fields.locator('[name="peopleMetric-visitCountMin"]');
+    await range.fill('9999');await range.dispatchEvent('change');
+    if(mobile)await page.locator('[data-people-filter-action]').click();
+    await page.waitForFunction(()=>document.querySelectorAll('[data-people-list-host] [data-people-select]').length===0);
+    if(mobile)await page.locator('[data-people-desktop-filter]').click();
+    await page.locator('[data-people-filter-action]').click();
+    await page.locator('[data-people-select="desktop-journal-person"]').waitFor({state:'attached'});
+    if(await fields.count())await fields.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+    await fields.waitFor({state:'detached'});
+    console.log('PASS Contacts exact code/name search, visit range, combined state and reset '+(mobile?'mobile':'desktop'));
+  };
+  await verifyContactCriteria(false);
   await desktopEdit.click();
   const clientEditQ=page.locator('.people-edit-q');
   const clientEditForm=clientEditQ.locator('[data-person-edit-form]');
@@ -7993,6 +8104,7 @@ try {
   await clientEditQ.waitFor({state:'detached'});
   await clientCard.evaluate(node=>node.closest('.people-overview-layer[data-v2-z-layer]').v2Close());
   await clientCard.waitFor({state:'detached'});
+  await verifyContactCriteria(true);
   const profilePhoto=page.locator('[data-workspace-profile-photo]');
   const profileSurface=page.locator('[data-v2-workspace-surface]');
   async function checkProfileExit(trigger) {
@@ -8251,6 +8363,22 @@ try {
     }
     await select.click();
     assert.equal(await count.textContent(),before);
+    await page.locator('[data-service-filter]').click();
+    const filters=page.locator('[data-people-filter-fields]');
+    const metric=async value=>{
+      await filters.locator('[name="rangeMetric"]').locator('..').locator('[data-ui-select-trigger]').click();
+      await page.locator('[data-ui-selector] [data-ui-select-option][data-value="'+value+'"]').click();
+    };
+    await metric('price');
+    await filters.locator('[name="range_min"]').fill('999999999');
+    assert.equal(await count.textContent(),'0');
+    await metric('workplaces');
+    assert.equal(await count.textContent(),'0','Changing metric must not discard the active price filter');
+    await page.locator('[data-people-filter-action]').click();
+    assert.equal(await count.textContent(),before);
+    await filters.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+    await filters.waitFor({state:'detached'});
+    console.log('PASS Service multiple numeric ranges and reset '+viewport.width);
     await procedureRow.click();
     await page.locator('[data-procedure-open-editor]').click();
     await checkServiceEditor(page.locator('.service-procedure-editor-layer'),'[name="procedureName"]','[data-procedure-editor-primary]',viewport.width<768);
@@ -8268,6 +8396,7 @@ try {
   }
   quickSaleUiFixture=false;
   console.log('PASS: Service and retail item editors share title with Back and conditional H Save on both widths');
+
 
 
   smokeCriteria=[{id:'manufacturer',legacyField:'manufacturer',name:'Производитель',position:0,values:[{id:'maker-a',name:'Тест'}]},

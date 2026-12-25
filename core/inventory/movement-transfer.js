@@ -12,6 +12,7 @@ import { bindDesktopQStickyCatalog, moveDesktopQTool } from '../../ui/v2/z-layou
 
 import { mobileCatalogTable, mobileCatalogRow, groupMobileCatalogRows, mountStockDocumentQuery, stockDocumentMeasureHeading } from './catalog-ui.js';
 import { inventoryCriterionGroups } from './classification.js';
+import { stockIdentitySearchValues } from './stock-identity.js';
 import { stockOperationItems, stockOperationLevels } from './stock-catalog.js';
 import { stockTableBalanceValues, stockTableCanonicalUnit } from './stock-table-values.js';
 import { stocktakeBalanceLabel, stocktakeUnits, stockTransferMeasure } from './stocktake-units.js';
@@ -149,7 +150,7 @@ export function openInventoryTransfer(onSaved = () => {}, {
   const chosen=new Set(),drafts=new Map(),expanded=new Map();
   const criteria=inventoryCriterionGroups(),levels=stockOperationLevels(criteria,manufacturer);
   let membership=new Map();
-  let filters={unit:'',category:'',productType:''},sort='original',query='';
+  let filters={unit:'',category:'',productType:'',manufacturer:'',item:''},sort='original',query='';
   const token=getInventorySupplierAuthToken();
   const liveItem=row=>stockOperationItems([getInventoryItem(row.itemId)].filter(Boolean),manufacturer)[0];
   const filterOptions=key=>[...new Set(sourceRows().map(({item})=>String(item[key]||'')).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ru'));
@@ -157,9 +158,10 @@ export function openInventoryTransfer(onSaved = () => {}, {
   let fromSource=()=>fromDefault;
   // The initial selection is the pool, never permission to transfer from another warehouse.
   const sourceRows=()=>selected.map((row,index)=>({item:liveItem(row),index})).filter(({item})=>item&&matchesSource(item));
+  const cleanQuery=v=>String(v??'').toLocaleLowerCase('ru').replace(/ё/g,'е');
+  const matchesQuery=item=>cleanQuery(query).trim().split(/\s+/).filter(Boolean).every(word=>cleanQuery([item.name,...stockIdentitySearchValues(item),item.manufacturer,item.category,item.productType].join(' ')).includes(word));
   const visibleRows=()=>{
-    const needle=query.trim().toLocaleLowerCase('ru');
-    const rows=sourceRows().filter(({item})=>(!needle||[item.name,item.sku,item.barcode,item.manufacturer,item.category,item.productType].some(v=>String(v||'').toLocaleLowerCase('ru').includes(needle)))&&(!filters.unit||displayUnit(item.unit)===filters.unit)&&(!filters.category||item.category===filters.category)&&(!filters.productType||item.productType===filters.productType));
+    const rows=sourceRows().filter(({item})=>matchesQuery(item)&&(!filters.unit||displayUnit(item.unit)===filters.unit)&&(!filters.category||item.category===filters.category)&&(!filters.productType||item.productType===filters.productType)&&(!filters.manufacturer||item.manufacturer===filters.manufacturer)&&(!filters.item||String(item.itemId)===filters.item));
     if(sort==='name-asc'||sort==='name-desc')rows.sort((a,b)=>a.item.name.localeCompare(b.item.name,'ru',{numeric:true})*(sort==='name-asc'?1:-1));
     if(sort==='balance-asc'||sort==='balance-desc')rows.sort((a,b)=>(stockAt(a.item,fromSource())-stockAt(b.item,fromSource()))*(sort==='balance-asc'?1:-1));
     return rows;
@@ -289,7 +291,7 @@ export function openInventoryTransfer(onSaved = () => {}, {
         const needle=query.trim().toLocaleLowerCase('ru');
         const noStockMatch=selected.some(original=>{
           const item=liveItem(original);
-          return item&&!matchesSource(item)&&(!needle||[item.name,item.sku,item.barcode,item.manufacturer,item.category,item.productType].some(value=>String(value||'').toLocaleLowerCase('ru').includes(needle)));
+          return item&&!matchesSource(item)&&matchesQuery(item);
         });
         missing.hidden=!(noStockMatch&&(needle||!visible.length));
         missing.textContent=missing.hidden?'':(visible.length?'Часть найденных позиций отсутствует на исходном складе. '+transferRecountHint:transferMissingHint);
@@ -383,7 +385,9 @@ export function openInventoryTransfer(onSaved = () => {}, {
     filterButton?.addEventListener('click',()=>inventoryDesktopFilter(filterButton,filters,state=>
       choice('unit','Единица',[...new Set(filterOptions('unit').map(displayUnit))].map(value=>({value,label:value})),state.unit)+
       choice('category','Группа',filterOptions('category').map(value=>({value,label:value})),state.category)+
-      choice('productType','Значение',filterOptions('productType').map(value=>({value,label:value})),state.productType),
+      choice('productType','Значение',filterOptions('productType').map(value=>({value,label:value})),state.productType)+
+      choice('manufacturer','Производитель',filterOptions('manufacturer').map(value=>({value,label:value})),state.manufacturer)+
+      select({name:'item',label:'Позиция',value:state.item,options:[{value:'',label:'Все'},...sourceRows().map(({item})=>({value:String(item.itemId),label:[item.name,item.code,item.sku].filter(Boolean).join(' · ')}))],searchable:true}),
       value=>{filters=value;refresh();}));
   }
   form.addEventListener('change',onChange);

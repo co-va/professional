@@ -221,14 +221,21 @@ function sortOrderCatalogRows(items,mode){
   });
 }
 
+function orderRegisterFilters(root){
+  return {ordersZ1Status:root.dataset.inventoryOrdersStatus||'',ordersZ1Supplier:root.dataset.inventoryOrdersSupplier||'',number:root.dataset.inventoryOrdersNumber||'',count:root.dataset.inventoryOrdersCount||'',note:root.dataset.inventoryOrdersNote||'',from:root.dataset.inventoryOrdersFrom||'',to:root.dataset.inventoryOrdersTo||'',min:root.dataset.inventoryOrdersMin||'',max:root.dataset.inventoryOrdersMax||''};
+}
 function visibleOrderEntries(root) {
   const status = String(root.dataset.inventoryOrdersStatus || '');
   const supplier = String(root.dataset.inventoryOrdersSupplier || '');
-  const sorting = String(root.dataset.inventoryOrdersSort || 'recent');
-  const query=String(root.dataset.inventoryOrdersQuery||'').trim().toLocaleLowerCase('ru');
+  const filters=orderRegisterFilters(root);
+  const words=String(root.dataset.inventoryOrdersQuery||'').trim().toLocaleLowerCase('ru').replaceAll('ё','е').split(/\s+/).filter(Boolean);
   return getInventoryOrders().flatMap(order=>orderListEntries(order,orderNumber(order.orderId)))
     .filter(row => matchesOrderListStatus(row,status) && (!supplier || row.supplier === supplier)
-      &&(!query||[row.number,row.supplier,row.note,statusLabel(row.status),row.status==='formed'?'Не оплачено':''].join(' ').toLocaleLowerCase('ru').includes(query)));
+      &&(!filters.number||row.number===filters.number)&&(!filters.count||String(row.count)===filters.count)
+      &&(!filters.note||(filters.note==='yes'?Boolean(row.note):!row.note))
+      &&(!filters.from||String(row.createdAt||'').slice(0,10)>=filters.from)&&(!filters.to||String(row.createdAt||'').slice(0,10)<=filters.to)
+      &&(!filters.min||(row.total!=null&&Number(row.total)>=Number(filters.min)))&&(!filters.max||(row.total!=null&&Number(row.total)<=Number(filters.max)))
+      &&words.every(word=>[row.number,row.supplier,row.note,statusLabel(row.status),row.status==='formed'?'Не оплачено':'',dateLabel(row.createdAt),row.createdAt,row.count,row.total,...orderListRows(getInventoryOrder(row.orderId),getInventoryOrder(row.orderId)?.lines,row.stage).flatMap(({line})=>[line.name,line.sku,line.barcode])].join(' ').toLocaleLowerCase('ru').replaceAll('ё','е').includes(word)));
 }
 
 function orderListMarkup(root, desktop = false) {
@@ -240,7 +247,9 @@ function orderListMarkup(root, desktop = false) {
   );
   const stamp=order=>Date.parse(order.createdAt)||0;
   if (sorting === 'oldest') orders.sort((a, b) => stamp(a) - stamp(b));
-  else if (sorting === 'price') orders.sort((a, b) => Number(b.total) - Number(a.total));
+  else if (sorting === 'price' || sorting === 'price-asc') orders.sort((a,b)=>(Number(b.total)-Number(a.total))*(sorting==='price'?1:-1));
+  else if (['count-asc','count-desc'].includes(sorting)) orders.sort((a,b)=>(a.count-b.count)*(sorting.endsWith('desc')?-1:1));
+  else if (['number','supplier','status','note'].some(key=>sorting.startsWith(key+'-'))) {const [key,dir]=sorting.split('-');orders.sort((a,b)=>String(key==='status'?statusLabel(a.status):a[key]||'').localeCompare(String(key==='status'?statusLabel(b.status):b[key]||''),'ru',{numeric:true})*(dir==='desc'?-1:1));}
   else orders.sort((a, b) => stamp(b) - stamp(a));
   const openData=row=>'data-inventory-order="'+escapeHtml(row.orderId)+'" data-order-list-stage="'+row.stage+'"';
   if(desktop)return inventoryTable(orders,[
@@ -1441,7 +1450,7 @@ function openOrderStockTable({desktop,lines,replaceIndex=null,onChoose}) {
   const occupied=new Set(lines.filter((_,index)=>index!==replaceIndex).map(line=>String(line.itemId)));
   const candidates=getInventoryItems().filter(item=>!occupied.has(String(item.itemId))&&String(item.itemId)!==String(replacing?.itemId||''));
   const companies=[...new Set(candidates.map(manufacturer))].sort((a,b)=>a.localeCompare(b,'ru'));
-  let sort='position-asc',brand='';
+  let sort='position-asc',filters={manufacturer:'',category:'',productType:'',unit:''};
   const title=replacing?'Заменить '+replacing.name:'Добавить позицию';
   const popup=mountModal(document.body,modal('<div data-order-stock-picker>'+
     '<div class="ui-header-query">'+headSearch('data-order-stock-search')+
@@ -1453,7 +1462,7 @@ function openOrderStockTable({desktop,lines,replaceIndex=null,onChoose}) {
   const search=popup.querySelector('[data-order-stock-search]'),host=popup.querySelector('[data-order-stock-options]');
   const draw=()=>{
     const term=String(search.value||'').trim().toLocaleLowerCase('ru-RU');
-    const visible=sortOrderCatalogRows(candidates.filter(item=>(!brand||manufacturer(item)===brand)&&
+    const visible=sortOrderCatalogRows(candidates.filter(item=>(!filters.manufacturer||manufacturer(item)===filters.manufacturer)&&Object.entries(filters).every(([key,value])=>key==='manufacturer'||!value||String(item[key]||'')===value)&&
       (!term||searchText(item).includes(term)||String(item.shortName||'').toLocaleLowerCase('ru-RU').includes(term))),sort);
     host.innerHTML=visible.length?inventoryTable(visible,[
       {key:'name',label:'Наименование',render:item=>inventoryRowButton(item.shortName||item.name,'data-order-stock-choice',item.itemId)},
@@ -1469,9 +1478,9 @@ function openOrderStockTable({desktop,lines,replaceIndex=null,onChoose}) {
   popup.querySelector('[data-order-stock-sort]').addEventListener('click',event=>
     inventoryDesktopSort(event.currentTarget,ORDER_CATALOG_SORT_OPTIONS,sort,value=>{sort=value;draw();}));
   popup.querySelector('[data-order-stock-filter]').addEventListener('click',event=>
-    inventoryDesktopFilter(event.currentTarget,{manufacturer:brand},value=>select({label:'Производитель',name:'manufacturer',
-      value:value.manufacturer,options:[{label:'Все',value:''},...companies.map(label=>({label,value:label}))]}),
-    value=>{brand=value.manufacturer;draw();}));
+    inventoryDesktopFilter(event.currentTarget,filters,value=>'<div class="form-grid">'+select({label:'Производитель',name:'manufacturer',
+      value:value.manufacturer,options:[{label:'Все',value:''},...companies.map(label=>({label,value:label}))],searchable:true})+[['category','Группа'],['productType','Значение'],['unit','Единица']].map(([key,label])=>select({label,name:key,value:value[key],options:[{value:'',label:'Все'},...[...new Set(candidates.map(item=>String(item[key]||'')).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ru')).map(value=>({value,label:value}))]})).join('')+'</div>',
+    value=>{filters=value;draw();}));
   draw();
 }
 
@@ -2605,14 +2614,20 @@ export async function renderInventoryOrders(root) {
     const suppliers = [...new Set(getInventoryOrders().map(order => order.supplier).filter(Boolean))]
       .sort((a, b) => a.localeCompare(b, 'ru'));
     if(kind==='filter'){
-      inventoryDesktopFilter(anchor,{ordersZ1Status:root.dataset.inventoryOrdersStatus||'',ordersZ1Supplier:root.dataset.inventoryOrdersSupplier||''},state=>'<div class="form-grid">'+
+      const entries=getInventoryOrders().flatMap(order=>orderListEntries(order,orderNumber(order.orderId)));
+      const choices=key=>[{value:'',label:'Все'},...[...new Set(entries.map(row=>String(row[key]??'')).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ru',{numeric:true})).map(value=>({value,label:value}))];
+      inventoryDesktopFilter(anchor,orderRegisterFilters(root),state=>'<div class="form-grid">'+
         select({label:'Статус',name:'ordersZ1Status',value:state.ordersZ1Status,options:[{value:'',label:'Все'},{value:'unpaid',label:'Не оплачено'},{value:'formed',label:'Сформирован'},{value:'paid',label:'Оплачен'},{value:'received',label:'Получен'}]})+
-        select({label:'Поставщик',name:'ordersZ1Supplier',value:state.ordersZ1Supplier,options:[{value:'',label:'Все'},...suppliers.map(value=>({value,label:value}))]})+'</div>',state=>{
-        root.dataset.inventoryOrdersStatus=state.ordersZ1Status;root.dataset.inventoryOrdersSupplier=state.ordersZ1Supplier;refreshOrderList(root);
+        select({label:'Поставщик',name:'ordersZ1Supplier',value:state.ordersZ1Supplier,options:[{value:'',label:'Все'},...suppliers.map(value=>({value,label:value}))],searchable:true})+
+        select({label:'Номер заказа',name:'number',value:state.number,options:choices('number'),searchable:true})+select({label:'Позиций',name:'count',value:state.count,options:choices('count')})+
+        select({label:'Примечание',name:'note',value:state.note,options:[{value:'',label:'Все'},{value:'yes',label:'Есть'},{value:'no',label:'Нет'}]})+
+        '<div class="form-grid form-grid--two">'+datePicker({name:'from',value:state.from,placeholder:'С даты',anchored:true,allowClear:true,modalSurface:'app'})+datePicker({name:'to',value:state.to,placeholder:'По дату',anchored:true,allowClear:true,modalSurface:'app'})+'</div>'+
+        '<div class="form-grid form-grid--two">'+field({name:'min',label:'Сумма от',type:'number',min:0,value:state.min})+field({name:'max',label:'Сумма до',type:'number',min:0,value:state.max})+'</div></div>',state=>{
+        for(const [key,value] of Object.entries(state))root.dataset['inventoryOrders'+({ordersZ1Status:'Status',ordersZ1Supplier:'Supplier'}[key]||key[0].toUpperCase()+key.slice(1))]=value;refreshOrderList(root);
       });return;
     }
     if(kind==='sort'){
-      inventoryDesktopSort(anchor,[{value:'recent',label:'Сначала новые'},{value:'oldest',label:'Сначала старые'},{value:'price',label:'По сумме'}],root.dataset.inventoryOrdersSort||'recent',value=>{root.dataset.inventoryOrdersSort=value;refreshOrderList(root);});return;
+      inventoryDesktopSort(anchor,[{value:'recent',label:'Сначала новые'},{value:'oldest',label:'Сначала старые'},{value:'price',label:'Сумма: по убыванию'},{value:'price-asc',label:'Сумма: по возрастанию'},...['number','supplier','status','note','count'].flatMap((key,i)=>['asc','desc'].map(dir=>({value:key+'-'+dir,label:['Номер','Поставщик','Статус','Примечание','Позиций'][i]+(dir==='asc'?': по возрастанию':': по убыванию')})))],root.dataset.inventoryOrdersSort||'recent',value=>{root.dataset.inventoryOrdersSort=value;refreshOrderList(root);});return;
     }
 
   };
@@ -2626,7 +2641,7 @@ export async function renderInventoryOrders(root) {
     refreshOrderList(root);if(createdOrderId)openInventoryOrderZ(root,createdOrderId);
   });
   (header?.querySelector('[data-inventory-add-order]')||root.querySelector('[data-inventory-add-order]'))?.addEventListener('click',createOrder);
-  header?.querySelector('[data-inventory-orders-filter]')?.setAttribute('aria-pressed',String(Boolean(root.dataset.inventoryOrdersStatus||root.dataset.inventoryOrdersSupplier)));
+  header?.querySelector('[data-inventory-orders-filter]')?.setAttribute('aria-pressed',String(Object.values(orderRegisterFilters(root)).some(Boolean)));
   refreshOrderList(root);
 
 }

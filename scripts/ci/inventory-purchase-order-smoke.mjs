@@ -1,4 +1,4 @@
-import { orderListEntries, matchesOrderListStatus } from '../../core/inventory/order-list-formation.js';
+import { orderListEntries, matchesOrderListStatus, orderListRows } from '../../core/inventory/order-list-formation.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
@@ -62,12 +62,12 @@ assert.deepEqual(data.getInventoryOrders(), []);
 
 // Z1 must be a list of persisted order documents, not the automatic
 // replenishment suggestions from InventoryItem. Test the rendered result.
-const listStart = orderSource.indexOf('function visibleOrderEntries(');
+const listStart = orderSource.indexOf('function orderRegisterFilters(');
 const listEnd = orderSource.indexOf('function refreshOrderList(', listStart);
 assert.ok(listStart >= 0 && listEnd > listStart, 'Missing Orders Z1 document list');
 const makeOrderList = (orders) => new Function(
   'getInventoryOrders', 'emptyState', 'v2ListEntries', 'v2ListEntry',
-  'dateLabel', 'statusLabel', 'orderNumber', 'escapeHtml', 'inventoryTable', 'inventoryRowButton', 'rubles', 'orderListEntries', 'matchesOrderListStatus',
+  'dateLabel', 'statusLabel', 'orderNumber', 'escapeHtml', 'inventoryTable', 'inventoryRowButton', 'rubles', 'orderListEntries', 'matchesOrderListStatus', 'getInventoryOrder', 'orderListRows',
   orderSource.slice(listStart, listEnd) + '\nreturn orderListMarkup;',
 )(
   () => orders,
@@ -81,19 +81,21 @@ const makeOrderList = (orders) => new Function(
   (rows,columns)=>rows.map(row=>columns.map(col=>col.render?col.render(row):row[col.key]).join('|')).join('\n'),
   (label,data,id)=>[label,data,id].join(':'),
   value=>value+' ₽',
-  orderListEntries, matchesOrderListStatus,
+  orderListEntries, matchesOrderListStatus,id=>orders.find(order=>order.orderId===id),orderListRows,
 );
 const emptyOrderList = makeOrderList([])({dataset:{}});
 assert.match(emptyOrderList, /Заказов пока нет/);
 assert.doesNotMatch(emptyOrderList, /Осталось|Жид–8C|Купить/);
 const orderRows=[{
   orderId:'test-order-1',supplier:'Поставщик',status:'formed',
-  createdAt:'2026-11-15T10:00:00Z',lines:[{itemId:'colour-1'}],total:2500,
+  createdAt:'2026-11-15T10:00:00Z',lines:[{itemId:'colour-1',name:'Краситель',sku:'11N'}],total:2500,
 }];
 const orderDocument=makeOrderList(orderRows)({dataset:{}});
 assert.match(makeOrderList(orderRows)({dataset:{}},true),/2500 ₽/);
 assert.match(makeOrderList(orderRows)({dataset:{inventoryOrdersStatus:'paid'}}),/Заказы не найдены/);
 assert.match(makeOrderList(orderRows)({dataset:{inventoryOrdersQuery:'поставщик'}}),/TESTORDER1/);
+assert.match(makeOrderList(orderRows)({dataset:{inventoryOrdersQuery:'11n',inventoryOrdersFrom:'2026-11-15',inventoryOrdersMin:'2000',inventoryOrdersCount:'1'}}),/TESTORDER1/);
+assert.match(makeOrderList(orderRows)({dataset:{inventoryOrdersQuery:'11n',inventoryOrdersMax:'2000'}}),/Заказы не найдены/);
 assert.match(orderDocument, /Поставщик/);
 assert.match(orderDocument, /Сформирован/);
 assert.match(orderDocument, /Заказ № TESTORDER1/);

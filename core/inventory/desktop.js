@@ -1,6 +1,6 @@
 import {createTableGroupDisclosure,syncTableGroupVisibility} from '../../ui/page/page.js';
 // Inventory Desktop presentation only; existing shared UI owns geometry.
-import {button,compactButton,dataTable,escapeHtml,modal,mountModal,setV2ZHeaderRows} from '../../ui/ui.js';
+import {button,compactButton,dataTable,escapeHtml,initDatePickers,modal,mountModal,setV2ZHeaderRows} from '../../ui/ui.js';
 import {isV2DesktopWorkspace} from '../../ui/v2/geometry.js';
 import {compactCheck,sortGroupingSection} from '../../ui/selection/check-list.js';
 import {stockGroupTree,sortedStockChildren,stockCriterionLevel,stockCriterionColor,stockColorStyle} from './grouping.js';
@@ -29,18 +29,21 @@ export function inventoryDesktopSort(anchor,options,value,onChange,grouping=null
 export function inventoryDesktopFilter(anchor,values,fields,onChange){
  const initial=Object.fromEntries(Object.keys(values).map(k=>[k,'']));
  let state={...values};
- const markup='<div data-inventory-filter-fields>'+fields(state)+'</div><div class="ui-header-actions" data-inventory-filter-reset'+(Object.values(state).some(Boolean)?'':' hidden')+'>'+button('Сбросить',{variant:'secondary',className:'ui-button--content-width',data:'data-inventory-filter-clear'})+'</div>';
+ const markup='<div data-inventory-filter-fields>'+fields(state)+'</div><p class="form-error" data-inventory-filter-error hidden></p><div class="ui-header-actions" data-inventory-filter-reset'+(Object.values(state).some(Boolean)?'':' hidden')+'>'+button('Сбросить',{variant:'secondary',className:'ui-button--content-width',data:'data-inventory-filter-clear'})+'</div>';
  const popup=mountModal(anchor,modal(markup,{variant:'x',title:'Фильтр',surface:'app',className:'people-action-popup people-filter-popup'}));
  if(!popup)return;
  const reset=popup.querySelector('[data-inventory-filter-reset]');
- const sync=()=>{reset.hidden=!Object.values(state).some(Boolean);anchor.setAttribute('aria-pressed',String(!reset.hidden));onChange({...state});};
+ const host=popup.querySelector('[data-inventory-filter-fields]');
+ initDatePickers(host);
+ const error=popup.querySelector('[data-inventory-filter-error]');
+ const sync=()=>{reset.hidden=!Object.values(state).some(Boolean);const invalidDate=Boolean(state.from&&state.to&&state.from>state.to);const invalidRange=[['priceMin','priceMax'],['amountMin','amountMax'],['min','max']].some(([lo,hi])=>state[lo]!=null&&state[lo]!==''&&state[hi]!=null&&state[hi]!==''&&Number(state[lo])>Number(state[hi]));const invalid=invalidDate||invalidRange;error.hidden=!invalid;error.textContent=invalidDate?'Начальная дата позже конечной.':invalidRange?'Минимальное значение больше максимального.':'';if(invalid)return;anchor.setAttribute('aria-pressed',String(!reset.hidden));onChange({...state});};
  popup.addEventListener('change',event=>{
   const key=event.target?.name;
   if(!Object.prototype.hasOwnProperty.call(state,key))return;
   state[key]=String(event.target.value||'');sync();
  });
  popup.querySelector('[data-inventory-filter-clear]')?.addEventListener('click',()=>{
-  state={...initial};popup.querySelector('[data-inventory-filter-fields]').innerHTML=fields(state);sync();
+  state={...initial};host.innerHTML=fields(state);initDatePickers(host);sync();
  });
 }
 export function inventoryTable(rows,columns,caption,{columnLayout=false,headerless=false}={}){

@@ -11,6 +11,7 @@ import { inventoryCriterionGroups } from '../../inventory/classification.js';
 import { stockRootCriterion, stockNestedCriteria } from '../../inventory/stock-catalog.js';
 import { stockGroupValue } from '../../inventory/grouping.js';
 import { tableGroupSection as catalogDisclosure } from '../../../ui/page/page.js';
+import { stockIdentitySearchValues } from '../../inventory/stock-identity.js';
 import { stockFilterOptions } from '../../inventory/stock-filters.js';
 import { stockTableStockUnitCost, stockTablePricingUnitFactor, stockTablePackPriceConflict } from '../../inventory/stock-table-values.js';
 import { loadConsumptionGroups } from '../../inventory/consumption-groups.js';
@@ -203,10 +204,10 @@ export function openConsumablePicker(selected, onPick, { anchor = null, multiple
     id: String(item.itemId), title: item.name || 'Позиция',
     secondary: [item.manufacturer, item.sku].filter(Boolean).join(' · '),
     payload: { itemId: String(item.itemId), quantity: null, unit: procedureConsumableUnit(item) },
-    search: [item.name, item.manufacturer, item.sku, ...levels.map(level => stockGroupValue(item, level))], source: item,
+    search: [item.name, item.manufacturer,...stockIdentitySearchValues(item),item.category,item.productType,item.unit, ...levels.map(level => stockGroupValue(item, level))], source: item,
   }));
   const filterDefinitions = (groupMode ? [['unit', 'Единица']] : [
-    ['manufacturer', 'Производитель'], ['category', 'Группа'], ['productType', 'Значение'], ['unit', 'Единица'],
+    ['manufacturer', 'Производитель'], ['category', 'Группа'], ['productType', 'Значение'], ['unit', 'Единица'], ['sku','Артикул'],['barcode','Штрихкод'],
   ]).map(([key, label]) => ({
     key, label, options: [{ value: '', label: 'Все' }, ...stockFilterOptions(
       choices().filter(row => !selected.has(row.id)), row => row.source[key]
@@ -244,9 +245,10 @@ export function openConsumablePicker(selected, onPick, { anchor = null, multiple
     onPick(result);
   });
   const render = () => {
-    const needle = String(search?.value || '').trim().toLocaleLowerCase('ru-RU');
+    const clean=v=>String(v??'').toLocaleLowerCase('ru').replace(/ё/g,'е');
+    const words=clean(search?.value).trim().split(/\s+/).filter(Boolean);
     const items = choices().filter(item => !selected.has(item.id) &&
-      item.search.some(value => String(value || '').toLocaleLowerCase('ru-RU').includes(needle)) &&
+      words.every(word => item.search.some(value => clean(value).includes(word))) &&
       Object.entries(filters).every(([key, value]) => !value || String(item.source[key] ?? '').trim() === value));
     if (sort !== 'manual') items.sort((a, b) =>
       a.title.localeCompare(b.title, 'ru', { numeric: true, sensitivity: 'base' }) * (sort === 'name-desc' ? -1 : 1));
@@ -285,7 +287,7 @@ export function openConsumablePicker(selected, onPick, { anchor = null, multiple
       if (grouped && visible.length) membership = applyInventoryTableHierarchy(
         host, visible.map(row => row.source), levels, expanded, chosen,
         { rowSelector: '[data-consumable-check]', rowId: control => control.dataset.consumableCheck,
-          groupAttribute: 'data-consumable-stock-group', openAll: Boolean(needle) });
+          groupAttribute: 'data-consumable-stock-group', openAll: words.length>0 });
       host.querySelectorAll('[data-consumable-stock-group]').forEach(control =>
         control.addEventListener('change', () => {
           const ids = membership.get(control.dataset.consumableStockGroup) || [];

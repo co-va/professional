@@ -1,13 +1,17 @@
 import { button, compactButton, datePicker, field, initDatePickers, modal, mountModal, select } from '../ui/ui.js';
-import { actionLabels, visitLabels, paymentLabels } from './record-criteria.js';
+import { actionLabels, visitLabels, paymentLabels, journalClientKey } from './record-criteria.js';
+import { getRecords } from '../core/record/index.js';
+import { recordPersonDisplay } from '../core/people/presentation.js';
+import { getWorkplaces } from '../core/profile/workplaces/data.js';
 
 const sortOptions = [
   ['flow', 'Поток'],
   ['time', 'По времени: сначала ранние'],
   ['time-desc', 'По времени: сначала поздние'],
+  ['name-asc','Клиент / событие: А–Я'],['name-desc','Клиент / событие: Я–А'],['code-asc','Код: по возрастанию'],['code-desc','Код: по убыванию'],['service-asc','Услуга: А–Я'],['service-desc','Услуга: Я–А'],['amount-asc','Сумма: по возрастанию'],['amount-desc','Сумма: по убыванию'],
 ];
 
-const emptyFilters = () => ({ kind: '', action: '', visit: '', payment: '', period: '', from: '', to: '' });
+const emptyFilters = () => ({ kind: '', action: '', visit: '', payment: '', client:'', procedure:'', product:'', workplace:'',amountMin:'',amountMax:'', period: '', from: '', to: '' });
 export const newJournalListView = () => ({ query: '', filters: emptyFilters(), sort: 'flow', combined: false });
 
 export function journalListQuery(view, { desktop = false } = {}) {
@@ -29,14 +33,26 @@ function filterOptions(entries) {
   return [{ value: '', label: 'Все' }, ...entries.map(([value, label]) => ({ value, label }))];
 }
 
-function filterFields({ kind, action, visit, payment, period, from, to }) {
+function filterFields({ kind, action, visit, payment, client, procedure, product, workplace, amountMin, amountMax, period, from, to }) {
+  const clients=new Map(),procedures=new Map(),products=new Map();
+  for(const record of getRecords()){
+    const key=journalClientKey(record),display=recordPersonDisplay(record);
+    if(key&&!clients.has(key))clients.set(key,display.title);
+    for(const [rows,map] of [[record.procedures,procedures],[record.products,products]])for(const item of rows||[]){const id=String(item.id||item.productId||''),label=String(item.name||item.title||'');if(id&&label)map.set(id,label);}
+  }
+  const choices=map=>filterOptions([...map].sort((a,b)=>a[1].localeCompare(b[1],'ru',{numeric:true})));
   return '<div class="form-grid">'
     + select({ label: 'Тип', name: 'kind', value: kind, options: filterOptions([['record', 'Записи'], ['event', 'События']]) })
     + '<div class="form-grid" data-journal-record-only-filters' + (kind === 'event' ? ' hidden' : '') + '>'
     + select({ label: 'Запись', name: 'action', value: action, options: filterOptions(Object.entries(actionLabels)) })
     + select({ label: 'Посещение', name: 'visit', value: visit, options: filterOptions(Object.entries(visitLabels)) })
     + select({ label: 'Оплата', name: 'payment', value: payment, options: filterOptions(paymentLabels.map(value => [value, value])) })
+    + select({label:'Клиент',name:'client',value:client,options:choices(clients),searchable:true,placeholder:'Имя или код'})
+    + select({label:'Услуга',name:'procedure',value:procedure,options:choices(procedures),searchable:true})
+    + select({label:'Товар',name:'product',value:product,options:choices(products),searchable:true})
+    + '<div class="form-grid form-grid--two">'+field({name:'amountMin',value:amountMin,label:'Сумма от',type:'number',min:0})+field({name:'amountMax',value:amountMax,label:'Сумма до',type:'number',min:0})+'</div>'
     + '</div>'
+    + select({label:'Рабочее пространство',name:'workplace',value:workplace,options:filterOptions(getWorkplaces().map(w=>[String(w.key||w.id),String(w.name||'')])),searchable:true})
     + select({ label:'Период', name:'period', value:period, options:[
       {value:'',label:'Последние 30 дней и будущие'},
       {value:'range',label:'Выбрать даты'},
@@ -68,7 +84,7 @@ function openFilters(anchor, view, update) {
     draft[key] = String(event.target.value || '');
     if (key === 'kind') {
       if (draft.kind === 'event') {
-        draft.action = draft.visit = draft.payment = '';
+        draft.action = draft.visit = draft.payment = draft.client = draft.procedure = draft.product = draft.amountMin = draft.amountMax = '';
         host.innerHTML = filterFields(draft);
         initDatePickers(host);
       } else {
@@ -81,9 +97,11 @@ function openFilters(anchor, view, update) {
       initDatePickers(host);
     }
     actions.hidden = !Object.values(draft).some(Boolean);
-    const invalid = Boolean(draft.from && draft.to && draft.from > draft.to);
-    error.hidden = !invalid;
-    error.textContent = invalid ? 'Начальная дата позже конечной.' : '';
+    const invalidPeriod=Boolean(draft.from&&draft.to&&draft.from>draft.to);
+    const invalidAmount=Boolean(draft.amountMin!==''&&draft.amountMax!==''&&Number(draft.amountMin)>Number(draft.amountMax));
+    const invalid=invalidPeriod||invalidAmount;
+    error.hidden=!invalid;
+    error.textContent=invalidPeriod?'Начальная дата позже конечной.':invalidAmount?'Минимальная сумма больше максимальной.':'';
     if (invalid) return;
     view.filters = { ...draft };
     update();

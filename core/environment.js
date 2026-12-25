@@ -14,7 +14,7 @@ const PRODUCTION_HOSTS = new Set([
   new URL(PRODUCTION_API_BASE).hostname,
 ]);
 const CODESPACES_SUFFIX = '.app.github.dev';
-const AMVERA_SUFFIX = '.amvera.tech';
+const AMVERA_SUFFIX = '.amvera.dev';
 
 function normalizedBase(value) {
   return String(value || '').trim().replace(/\/$/, '');

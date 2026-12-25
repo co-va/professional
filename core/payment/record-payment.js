@@ -532,7 +532,7 @@ function createPaymentCorrectionBlock(host, record, payment, { wallets, deposits
   const currentPurpose = payment.paymentTiming === 'prepayment' ? 'Предоплата' : 'Оплата';
   // The hosted staging shell can update before its shared API does.
   // Show the actual control in position, but never offer an unbacked destination.
-  const layoutOnly = !creditChoices.length && globalThis.location?.hostname === 'professional-volokovykh.msk1.amvera.tech';
+  const layoutOnly = !creditChoices.length && globalThis.location?.hostname === 'professional-volokovykh.msk1.amvera.dev';
   const purposeSelect = (creditChoices.length || layoutOnly) ? select({
     label: 'Назначение', name: 'recordPaymentPurpose', value: '',
     options: [{ value: '', label: currentPurpose }, ...creditChoices],
