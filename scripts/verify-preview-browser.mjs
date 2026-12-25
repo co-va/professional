@@ -8539,8 +8539,8 @@ try {
     return style.backgroundColor==='rgba(0, 0, 0, 0)'&&style.color==='rgb(224, 214, 214)';
   }));
   assert.equal(await settingsH.locator('[data-settings-section-owner="notifications"]').count(),0);
-  await settingsBack.click();
-  await settingsPhone.locator('[data-v2-workspace-chat]').click();
+  await settingsPhone.evaluate(()=>{location.hash='journal';});
+  await settingsPhone.locator('[data-v2-workspace-support]').click();
   const notificationScreen=settingsPhone.locator('[data-professional-chat-screen]');
   await notificationScreen.locator('[data-chat-settings]').click();
   await settingsPhone.getByRole('menuitem',{name:'Уведомления',exact:true}).click();
@@ -8885,7 +8885,7 @@ try {
   assert.equal(await chatScreen.locator('[data-chat-settings] svg circle').count(),3,'Shared ellipsis, not account settings');
   await chatScreen.locator('[data-chat-settings]').click();
   await chatMenu.waitFor({state:'visible'});
-  assert.deepEqual(await chatMenu.getByRole('menuitem').allTextContents(),['Рассылка','Группы людей','Шаблоны сообщений','Уведомления']);
+  assert.deepEqual(await chatMenu.getByRole('menuitem').allTextContents(),['Рассылка','Группы людей','Шаблоны сообщений']);
   await chatMenu.getByRole('menuitem',{name:'Рассылка'}).click();
   await chatScreen.locator('[data-recipient-many]').waitFor({state:'visible'});
   assert.equal(await chatScreen.locator('[data-recipient-one]').count(),0);
@@ -8971,6 +8971,7 @@ try {
   await chatScreen.locator('[data-message-composer] textarea').fill('Снимок ошибки платформы');
   await chatScreen.locator('[data-message-composer] textarea').click();
   await threadSearch.waitFor({state:'hidden'});
+  assert.equal(await chatScreen.locator('[data-message-attachment-input]').getAttribute('accept'),'image/png,image/jpeg,image/webp,image/gif,application/pdf,video/mp4,video/quicktime,video/webm');
   const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0c0AAAAASUVORK5CYII=','base64');
   await chatScreen.locator('[data-message-attachment-input]').setInputFiles({name:'error.png',mimeType:'image/png',buffer:png});
   await chatScreen.getByText('error.png',{exact:true}).waitFor();
@@ -9007,6 +9008,7 @@ try {
   console.log('PASS: Professional messenger H list, one-line preview, channel selection and direct-contact Back preserve the original surface');
   await chatPhone.close();
 
+  chatRows.push(...Array.from({length:40},(_,i)=>({id:'extra-'+i,threadKey:'account:extra-'+i,display:'Длинный список '+i,channel:'EMAIL',body:'Письмо',createdAt:new Date(Date.now()-86400000-i*60000).toISOString(),unreadCount:0})));
   const chatDesktop=await browser.newPage({serviceWorkers:'block',viewport:{width:1280,height:900}});
   await installLocalUuid(chatDesktop);
   await chatDesktop.addInitScript(()=>localStorage.setItem('va-tools.auth.token','preview-smoke-synthetic-token'));
@@ -9021,6 +9023,13 @@ try {
     const [search,filter,sort]=[...node.children].map(el=>el.getBoundingClientRect());
     return search.right<=filter.left&&filter.right<=sort.left&&Math.abs((search.top+search.height/2)-(sort.top+sort.height/2))<2;
   }));
+  const longList=wideChat.locator('[data-chat-thread-list]');
+  await wideChat.locator('[data-chat-thread]').nth(44).waitFor({state:'attached'});
+  const fixedBefore=await wideChat.locator('.professional-chat-toolbar').boundingBox();
+  await longList.evaluate(el=>{el.scrollTop=el.scrollHeight;});
+  assert.ok(await longList.evaluate(el=>el.scrollTop>0),'Long contact list scrolls');
+  assert.equal(await wideChat.locator('.professional-chat-body--list').evaluate(el=>el.scrollTop),0,'Only contact list scrolls');
+  assert.equal((await wideChat.locator('.professional-chat-toolbar').boundingBox()).y,fixedBefore.y,'Search/filter/sort remain fixed');
   await wideChat.locator('[data-chat-settings]').click();
   await chatDesktop.locator('.ui-action-dropdown[role="menu"]').waitFor({state:'visible'});
   await chatDesktop.close();
