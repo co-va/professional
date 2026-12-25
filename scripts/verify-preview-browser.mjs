@@ -8886,7 +8886,7 @@ try {
   await chatScreen.getByText('Архивное сообщение',{exact:true}).waitFor();
   await threadSearch.getByRole('searchbox').fill('Не существует');
   await chatScreen.getByText('Ничего не найдено',{exact:true}).waitFor();
-  await chatScreen.locator('[data-chat-find]').click();
+  await chatScreen.locator('[data-message-composer] textarea').click();
   await threadSearch.waitFor({state:'hidden'});
   await chatScreen.locator('[data-message-id="smoke-chat-message"]').waitFor();
   await chatScreen.locator('[data-chat-find]').click();
