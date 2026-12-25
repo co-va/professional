@@ -32,13 +32,16 @@ export function mountChatChannelHeader(root, { channelOptions = [], channel = 'C
   const available = options.map((option) => option.value);
   const requested = String(channel || '').trim().toUpperCase();
   const initial = available.includes(requested) ? requested : available[0];
-  setV2ZHeaderRows(root, [segmentControl(options, {
+  const control = segmentControl(options, {
     value: initial,
     name: 'messageChannel',
     aria: 'Канал отправки сообщения',
-  })]);
+  });
+  const header = root.querySelector('[data-chat-channel-header]');
+  if (header) header.innerHTML = control;
+  else setV2ZHeaderRows(root, [control]);
 
-  const surface = zSurface(root) || root;
+  const surface = header || zSurface(root) || root;
   initSegmentControls(surface);
   return () => String(surface.querySelector?.('[name="messageChannel"]')?.value || initial).trim().toUpperCase();
 }
@@ -83,7 +86,8 @@ export function mountChatList(root, {
     data: `data-chat-thread="${index}"`,
     aria: `Открыть диалог ${threadTitle(thread)}`,
   }));
-  const search = values.length > 1
+  const standalone = root.hasAttribute('data-professional-chat-screen');
+  const search = standalone ? '<input class="professional-chat-search" type="search" name="chatThreadSearch" placeholder="Поиск по имени или коду" aria-label="Поиск диалогов">' : values.length > 1
     ? `<div data-chat-thread-search>${field({ label: 'Поиск', name: 'chatThreadSearch', placeholder: 'Найти диалог', autocomplete: 'off' })}</div>`
     : '';
   surface({
@@ -94,7 +98,7 @@ export function mountChatList(root, {
     d,
     body: items.length
       ? `${search}<div data-chat-thread-list>${v2ListEntries(items)}</div><p data-chat-thread-search-empty hidden>Ничего не найдено.</p>`
-      : emptyState(emptyTitle, emptyText),
+      : `${standalone ? search : ''}${emptyState(emptyTitle, emptyText)}`,
   });
   root.querySelector('[data-chat-settings]')?.addEventListener('click', () => onSettings?.());
   root.querySelector('[data-chat-contacts]')?.addEventListener('click', () => onContacts?.());
@@ -110,7 +114,7 @@ export function mountChatList(root, {
     let visible = 0;
     root.querySelectorAll('[data-chat-thread]').forEach((node) => {
       const thread = values[Number(node.dataset.chatThread)];
-      const haystack = `${threadTitle(thread)} ${threadSubtitle(thread)}`.toLocaleLowerCase('ru-RU');
+      const haystack = `${threadTitle(thread)} ${threadSubtitle(thread)} ${thread?.uei || ''} ${thread?.personPhone || ''}`.toLocaleLowerCase('ru-RU');
       const matches = !query || haystack.includes(query);
       node.hidden = !matches;
       if (matches) visible += 1;
@@ -139,9 +143,11 @@ export function mountChatThread(root, {
   const normalized = normalizeChatMessages(messages);
   const a = onSettings ? { kind: 'settings', data: 'data-chat-settings', aria: 'Настройки чата' } : null;
   const c = onContacts ? { kind: 'contacts', data: 'data-chat-contacts', aria: 'Контакты' } : null;
-  const d = { kind: 'attachment', data: 'data-chat-attachment', aria: 'Вложения' };
-  const composer = messageComposer({ attachments: true, attachmentTrigger: 'external' });
-  const body = `${normalized.length ? messageThread(normalized, { viewer }) : emptyState('Сообщений пока нет', 'Напишите первое сообщение.')}${composer}`;
+  const standalone = root.hasAttribute('data-professional-chat-screen');
+  const d = standalone ? null : { kind: 'attachment', data: 'data-chat-attachment', aria: 'Вложения' };
+  const composer = messageComposer({ attachments: true, attachmentTrigger: standalone ? 'composer' : 'external' });
+  const log = normalized.length ? messageThread(normalized, { viewer }) : emptyState('Сообщений пока нет', 'Напишите первое сообщение.');
+  const body = standalone ? `<div data-chat-log role="log">${log}</div>${composer}` : `${log}${composer}`;
   surface({
     mode: 'thread',
     title,
@@ -240,7 +246,7 @@ export function mountChatThread(root, {
   });
 
   requestAnimationFrame(() => {
-    const z = root.querySelector('[data-v2-z]') || root.closest?.('[data-v2-z]');
+    const z = root.querySelector('[data-chat-log], [data-v2-z]') || root.closest?.('[data-v2-z]');
     if (z) z.scrollTop = z.scrollHeight;
   });
 }

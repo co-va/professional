@@ -11,7 +11,7 @@ import { settingsNavigationItems, renderSettingsSection } from '../settings/sett
 import { render as renderProfile } from '../core/profile/profile.js';
 import { openAccountControlsModal, openAccountMenu } from '../core/profile/account-controls.js';
 import { getProfile } from '../core/profile/data.js';
-import { renderChat } from '../chat/chat.js';
+import { openChatScreen, closeChatScreen } from '../chat/chat.js';
 import { getWorkplaces as getWorkplaceEntities } from '../core/profile/workplaces/data.js';
 import { loadProfileState } from '../core/profile/runtime.js';
 import { loadBusinessState } from '../core/runtime/business-state.js';
@@ -24,7 +24,7 @@ import { getJournalTimeUsages } from '../journal/time-usage-source.js';
 import { configureWorkplaceSource } from '../core/workplace-time.js';
 import { configureTimeUsageSource } from '../core/time/index.js';
 import { activateDemo, canUseCapability, getAccess, loadAccess } from '../core/access.js';
-import { ALL_WORKPLACES_ID, calendar as calendarMarkup, button, mountV2ZLayer, openNotice, initV2WorkspaceInteraction, setV2DeckOpen, v2CardDeck, v2Header, v2Shell, v2Sticker, v2ZLayer } from '../ui/ui.js';
+import { ALL_WORKPLACES_ID, calendar as calendarMarkup, button, openNotice, initV2WorkspaceInteraction, setV2DeckOpen, v2CardDeck, v2Header, v2Shell, v2Sticker } from '../ui/ui.js';
 import { startPlatformNotices } from '../core/platform-notices.js';
 import { setThemeColor } from '../ui/viewport/index.js';
 import { isV2DesktopWorkspace, V2_DESKTOP_MEDIA } from '../ui/v2/geometry.js';
@@ -49,11 +49,9 @@ const ROOT_SECTIONS = [
 
 const state = {
   activeSection: 'journal',
-  lastRootSection: 'journal',
   navigationOpen: false,
   navigationLevel: 'f',
   navigationEnterZ: false,
-  chatPersonKey: '',
   journalView: 'day',
   desktopCalendarMonth: null,
   desktopCalendarContext: null,
@@ -106,10 +104,9 @@ window.addEventListener('professional:business-persistence-error', (event) => {
 window.addEventListener('professional:record-chat-request', (event) => {
   // Direct Record actions must obey the same Chat readiness as root navigation.
   if (!workspaceReady || !sectionAllowed('chat')) return;
-  const layer = mountV2ZLayer(app, v2ZLayer('', { className: 'record-chat-z' }), { stack: true });
-  if (!layer) return;
-  renderChat(layer, {
+  openChatScreen(app, {
     personKey: String(event?.detail?.personKey || ''),
+    personKeys: event?.detail?.personKeys,
   });
 });
 
@@ -188,7 +185,7 @@ function normalizeRequestedSection(section) {
   return id;
 }
 function activeRootSection() {
-  return state.activeSection === 'chat' ? state.lastRootSection : state.activeSection;
+  return state.activeSection;
 }
 
 function secondaryItems(section = activeRootSection()) {
@@ -226,21 +223,17 @@ function navigate(section, { navigationOpen = state.navigationOpen, updateHash =
   if (!workspaceReady) return;
   const next = normalizeRequestedSection(section);
   if (!sectionAllowed(next)) return;
-  resetDesktopNavigationStack();
   if (next === 'chat') {
-    if (state.activeSection !== 'chat') state.lastRootSection = activeRootSection();
-    state.activeSection = 'chat';
-    state.chatPersonKey = String(chatPersonKey || '');
-    state.navigationOpen = false;
-    state.navigationLevel = 'f';
-  } else {
-    state.activeSection = next;
-    state.chatPersonKey = '';
-    state.lastRootSection = next;
-    state.navigationOpen = Boolean(navigationOpen);
-    if (!state.navigationOpen) state.navigationLevel = 'f';
-    ensureSecondary(next);
+    openChatScreen(app, { personKey: chatPersonKey });
+    if (location.hash === '#chat') history.replaceState({}, '', `#${state.activeSection}`);
+    return;
   }
+  closeChatScreen(app);
+  resetDesktopNavigationStack();
+  state.activeSection = next;
+  state.navigationOpen = Boolean(navigationOpen);
+  if (!state.navigationOpen) state.navigationLevel = 'f';
+  ensureSecondary(next);
   renderWorkspace();
   if (updateHash) history.replaceState({}, '', `#${state.activeSection}`);
 }
@@ -339,9 +332,7 @@ function syncWorkspaceHeader(surface) {
     : contextRoot;
   const context = titleRoot.querySelector('[data-workspace-header-context]');
   const root = activeRootSection();
-  const fallbackTitle = state.activeSection === 'chat'
-    ? 'Чат'
-    : rootDefinition(root)?.label || '';
+  const fallbackTitle = rootDefinition(root)?.label || '';
   const title = context?.dataset.workspaceTitle || sourceText(
     titleRoot.querySelector('.page-header h1'),
     fallbackTitle,
@@ -378,8 +369,8 @@ function syncWorkspaceHeader(surface) {
     desktopToolbar: true,
     desktopProfileAllowed: sectionAllowed('profile'),
     desktopWorkplacesAllowed: sectionAllowed('workplaces') && root !== 'profile' && root !== 'workplaces',
-    desktopWorkplacesActive: (root === 'profile' || root === 'workplaces') && state.activeSection !== 'chat',
-    desktopContext: state.activeSection === 'chat' ? 'Чат' : (root === 'workplaces' ? 'Рабочие пространства' : rootDisplayLabel(root)) + (root !== 'journal' && title && title !== rootDisplayLabel(root) ? ' / ' + title : ''),
+    desktopWorkplacesActive: (root === 'profile' || root === 'workplaces'),
+    desktopContext: (root === 'workplaces' ? 'Рабочие пространства' : rootDisplayLabel(root)) + (root !== 'journal' && title && title !== rootDisplayLabel(root) ? ' / ' + title : ''),
     b: subtitle ? { label: title, subtitle, subtitleLines: context?.hasAttribute('data-workspace-subtitle-lines') } : title,
     c: cVisible ? {
       kind: 'text',
@@ -391,7 +382,7 @@ function syncWorkspaceHeader(surface) {
     d: surface.hasAttribute('data-v2-settings-h') && contextRoot === surface ? mobileSettingsBackSlot : sectionAllowed('chat') ? {
       kind: dSource?.dataset.workspaceDKind || 'chat',
       data: 'data-v2-workspace-chat',
-      aria: dSource?.getAttribute('aria-label') || (state.activeSection === 'chat' ? 'Вернуться из чата' : 'Чат'),
+      aria: dSource?.getAttribute('aria-label') || 'Чат',
     } : null,
   });
 
@@ -406,8 +397,7 @@ function syncWorkspaceHeader(surface) {
       dSource.click();
       return;
     }
-    if (state.activeSection === 'chat') navigate(state.lastRootSection, { navigationOpen: false });
-    else navigate('chat', { navigationOpen: false });
+    navigate('chat', { navigationOpen: false });
   };
 }
 
@@ -582,11 +572,11 @@ async function renderActiveWorkspaceSurface(surface, calendarSync = () => {}) {
   if (section === 'settings') return renderSettingsSection(surface, ensureSecondary('settings'), {
     onBack: desktop ? openNavigation : openSettingsMenu,
   });
-  if (section === 'chat') return renderChat(surface, { personKey: state.chatPersonKey });
   return renderPeople(surface);
 }
 
 function renderWorkspace() {
+  closeChatScreen(app);
   setThemeColor('#2F3338');
   app.classList.remove('app-shell--booking');
   app.classList.remove('app-shell--auth');
@@ -604,7 +594,6 @@ function renderWorkspace() {
   }
   const requested = normalizeRequestedSection(state.activeSection);
   state.activeSection = sectionAllowed(requested) ? requested : defaultSection();
-  if (state.activeSection !== 'chat') state.lastRootSection = state.activeSection;
 
   const root = activeRootSection();
   const wide = window.matchMedia?.(V2_DESKTOP_MEDIA).matches;
@@ -634,9 +623,9 @@ function renderWorkspace() {
     desktopToolbar: true,
     desktopProfileAllowed: sectionAllowed('profile'),
     desktopWorkplacesAllowed: sectionAllowed('workplaces') && root !== 'profile' && root !== 'workplaces',
-    desktopWorkplacesActive: (root === 'profile' || root === 'workplaces') && state.activeSection !== 'chat',
-    desktopContext: state.activeSection === 'chat' ? 'Чат' : rootDisplayLabel(root),
-    b: state.activeSection === 'chat' ? 'Чат' : rootDisplayLabel(root),
+    desktopWorkplacesActive: (root === 'profile' || root === 'workplaces'),
+    desktopContext: rootDisplayLabel(root),
+    b: rootDisplayLabel(root),
     d: !wide && root === 'settings' && !state.navigationOpen ? mobileSettingsBackSlot
       : sectionAllowed('chat') ? { kind: 'chat', data: 'data-v2-workspace-chat', aria: 'Чат' } : null,
   });
@@ -814,6 +803,7 @@ function renderWorkspace() {
 }
 
 function renderSuspended() {
+  closeChatScreen(app);
   stopProfessionalPresence();
   app.classList.remove('app-shell--booking');
   workspaceReady = false;
@@ -860,7 +850,6 @@ export async function renderAuthenticated(account = authenticatedAccount) {
     ? 'profile'
     : sectionAllowed('journal') ? 'journal' : defaultSection();
   if (freshDemo && state.activeSection === 'profile') await activateDemo();
-  if (state.activeSection !== 'chat') state.lastRootSection = state.activeSection;
   history.replaceState({}, '', `#${state.activeSection}`);
   renderWorkspace();
   startRegularPlatformNotices();
@@ -871,6 +860,7 @@ export async function renderAuthenticated(account = authenticatedAccount) {
 }
 
 window.addEventListener('professional:auth-logout', () => {
+  closeChatScreen(app);
   stopProfessionalPresence();
   authenticatedAccount = null;
   state.desktopCalendarContext = null;
