@@ -30,7 +30,7 @@ import {
 } from '../ui/ui.js';
 import { initMessageComposer, messageComposer } from '../ui/chat/index.js';
 import { openChatDropdown, mountChatList, mountChatThread } from '../core/chat/runtime.js';
-import { ACCOUNT_SETTINGS_ICON } from '../ui/buttons/index.js';
+import { OPERATIONS_MENU_ICON } from '../ui/buttons/index.js';
 import { v2BackIcon } from '../ui/v2/z-affordance.js';
 import { settingsPanel } from '../ui/settings/index.js';
 import { formView } from '../ui/forms/index.js';
@@ -104,7 +104,7 @@ function renderChatSurface(root, {
   const action = (slot, icon) => slot ? `<button type="button" class="professional-chat-action" ${slot.data} aria-label="${escapeHtml(slot.aria || '')}">${icon}</button>` : '';
   root.innerHTML = `<header class="professional-chat-header">
     <button type="button" class="professional-chat-action" data-chat-back aria-label="Назад">${v2BackIcon()}</button>
-    <h1>${escapeHtml(title)}</h1>${action(a, ACCOUNT_SETTINGS_ICON)}
+    <h1>${escapeHtml(title)}</h1>${action(a, OPERATIONS_MENU_ICON)}
   </header><div data-chat-channel-header></div>
   <main class="professional-chat-body${mode === 'thread' ? ' professional-chat-body--thread' : ''}">${body}</main>`;
   root.querySelector('[data-chat-back]')?.addEventListener('click', root.chatBack);
@@ -390,7 +390,6 @@ async function openThread(root, state, thread) {
       messages,
       viewer: 'profile',
       surface: (surface) => renderChatSurface(root, surface),
-      onSettings: () => openProfileChatSettings(root, state),
       channelOptions,
       channel,
       onSend: async ({ body, attachments, channel: selectedChannel }) => {
@@ -402,9 +401,9 @@ async function openThread(root, state, thread) {
     if (!root.isConnected || request !== state.request) return;
     renderChatSurface(root, {
       title,
+      a: null,
       body: emptyState('Чат недоступен', 'Не удалось загрузить переписку.'),
     });
-    root.querySelector('[data-chat-settings]')?.addEventListener('click', () => openProfileChatSettings(root, state));
     openNotice({
       title: 'Чат недоступен',
       message: error instanceof Error && error.message ? error.message : 'Не удалось загрузить переписку',
