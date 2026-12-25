@@ -8793,7 +8793,11 @@ try {
       if(path.endsWith('/saas-access/me'))return r.fulfill({status:200,json:{tenantId:'preview-smoke',status:'ACTIVE',commercialMode:'LIVE',capabilities:['profile.access','journal.day.access','people.access','chat.access'].map(key=>({key,valueType:'BOOLEAN',enabled:true}))}});
       if(path.endsWith('/business-state')||path.endsWith('/business-state/journal'))return r.fulfill({status:200,json:{people:[chatPerson,emptyChatPerson],uei:journalRegistry(),records:[],recordEvents:[],events:[],notes:[]}});
       if(path.endsWith('/communications/chat/threads'))return r.fulfill({status:200,json:chatRows});
-      if(path.endsWith('/communications/chat/thread'))return r.fulfill({status:200,json:url.searchParams.get('phone')===emptyChatPerson.phones[0]?[]:[chatMessage]});
+      if(path.endsWith('/communications/chat/thread')){
+        const q=url.searchParams.get('q');
+        if(q){assert.equal(url.searchParams.get('phone'),chatPerson.phones[0]);return r.fulfill({status:200,json:{query:q,messages:q==='Архив'?[{...chatMessage,id:'old-matching',body:'Архивное сообщение',createdAt:'2021-01-02T10:00:00Z'}]:[]}});}
+        return r.fulfill({status:200,json:url.searchParams.get('phone')===emptyChatPerson.phones[0]?[]:[chatMessage]});
+      }
       if(path.endsWith('/communications/chat/channels'))return r.fulfill({status:200,json:{channels:url.searchParams.get('phone')===emptyChatPerson.phones[0]?['EMAIL']:['CHAT','EMAIL','TELEGRAM']}});
       if(path.endsWith('/communications/chat/messages'))throw new Error('Messenger UI smoke must not send a message');
     }
@@ -8874,6 +8878,20 @@ try {
   assert.equal(await switcher.getByRole('button',{name:'Email',exact:true}).evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(224, 214, 214)');
   assert.ok(await chatScreen.locator('.professional-chat-body--thread').evaluate(el=>{const s=getComputedStyle(el);return s.borderTopLeftRadius===s.borderBottomLeftRadius&&s.borderTopRightRadius===s.borderBottomRightRadius&&parseFloat(s.borderBottomLeftRadius)>0;}));
   assert.equal(await chatScreen.locator('[data-message-attachment] svg').count(),1);
+  const threadSearch=chatScreen.locator('[data-chat-thread-search]');
+  await threadSearch.waitFor({state:'hidden'});
+  await chatScreen.locator('[data-chat-find]').click();
+  assert.ok(await threadSearch.evaluate(el=>!el.closest('.professional-chat-body')&&el.previousElementSibling.matches('[data-chat-channel-header]')));
+  await threadSearch.getByRole('searchbox').fill('Архив');
+  await chatScreen.getByText('Архивное сообщение',{exact:true}).waitFor();
+  await threadSearch.getByRole('searchbox').fill('Не существует');
+  await chatScreen.getByText('Ничего не найдено',{exact:true}).waitFor();
+  await chatScreen.locator('[data-chat-find]').click();
+  await threadSearch.waitFor({state:'hidden'});
+  await chatScreen.locator('[data-message-id="smoke-chat-message"]').waitFor();
+  await chatScreen.locator('[data-chat-find]').click();
+  await threadSearch.getByRole('searchbox').fill('Архив');
+  await chatScreen.getByText('Архивное сообщение',{exact:true}).waitFor();
   await chatScreen.locator('[data-chat-back]').click();
   await chatScreen.locator('[data-chat-thread]').first().waitFor({state:'visible'});
   await chatScreen.locator('[data-chat-back]').click();
@@ -8887,6 +8905,8 @@ try {
   await contactCard.locator('[data-person-card]').waitFor({state:'visible'});
   await chatWorkspace.locator('[data-v2-workspace-chat]').click();
   await chatScreen.locator('[data-message-composer]').waitFor({state:'visible'});
+  await chatScreen.locator('[data-chat-thread-search]').waitFor({state:'hidden'});
+  assert.equal(await chatScreen.locator('[data-chat-thread-search] input').inputValue(),'');
   await chatScreen.locator('[data-chat-back]').click();
   await chatScreen.waitFor({state:'detached'});
   await contactCard.waitFor({state:'visible'});
