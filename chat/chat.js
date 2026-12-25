@@ -368,7 +368,7 @@ function bindThreadSearch(root, load) {
   if(!toggle||!input||!log)return;
   let initial=log.innerHTML,originalIds=new Set([...log.querySelectorAll('[data-message-id]')].map(el=>el.dataset.messageId));
   let revision=0,timer=0,scroll=log.scrollTop;
-  const restore=()=>{log.innerHTML=initial;log.scrollTop=scroll;};
+  const restore=()=>{log.innerHTML=initial;log.scrollTop=scroll===Infinity?log.scrollHeight:scroll;};
   const close=(id='')=>{
     if(wrapper.hidden)return;
     wrapper.hidden=true;toggle.setAttribute('aria-expanded','false');
@@ -412,7 +412,7 @@ function bindThreadSearch(root, load) {
     initial=rows.length?messageThread(rows,{viewer:'profile'}):error?emptyState('Переписка недоступна','Откройте диалог ещё раз.'):emptyState('Сообщений пока нет','Напишите первое сообщение.');
     originalIds=new Set(rows.map(row=>String(row.id||'')));
     log.setAttribute('aria-busy','false');
-    scroll=Number.MAX_SAFE_INTEGER;
+    scroll=Infinity;
     if(!input.value.trim())restore();
   };
 }
