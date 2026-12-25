@@ -841,7 +841,7 @@ function startRegularPlatformNotices() {
       const supportOpen=Boolean(app.querySelector('[data-platform-support-active]'));
       // A receipt for an already-current technical notice does not interrupt
       // the support conversation. Real entitlement changes still update H.
-      if(supportOpen&&before===JSON.stringify(getAccess()))return;
+      if(before===JSON.stringify(getAccess()))return;
       if (getAccess().status === 'SUSPENDED') {
         renderSuspended();
         if(supportOpen)openPlatformSupportScreen(app);
