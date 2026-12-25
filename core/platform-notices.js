@@ -201,6 +201,19 @@ export function startPlatformNotices({
   const shown = new Set();
   const refreshedSupportNotices = new Set();
   let supportAvailable = null;
+  const refreshSupportAccess=async(items)=>{
+    const pending=items.filter(item=>item?.id&&!refreshedSupportNotices.has(item.id));
+    if(!pending.length)return;
+    pending.forEach(item=>refreshedSupportNotices.add(item.id));
+    try{await onAccessChanged(pending[0]);}
+    catch{pending.forEach(item=>refreshedSupportNotices.delete(item.id));}
+  };
+  const onSupportRead=event=>{
+    supportAvailable=true;
+    const ids=Array.isArray(event.detail)?event.detail:[];
+    void refreshSupportAccess(ids.map(id=>({id,type:'SUPPORT_NOTICE_READ'})));
+  };
+  window.addEventListener('va-tools:platform-support-notices-read',onSupportRead);
 
   if (platformPushSupported()) {
     void navigator.serviceWorker.register('/service-worker.js', { scope:'/' }).catch(() => undefined);
@@ -282,14 +295,7 @@ export function startPlatformNotices({
           catch{supportAvailable=null;}
         }
         if(supportAvailable!==false){
-          const changed=supportNotices.filter(item=>!refreshedSupportNotices.has(item.id)
-            && ['CAPABILITY_CHANGED','ACCESS_STATUS_CHANGED','LIVE_ENABLED'].includes(item.type));
-          if(changed.length){
-            try{
-              await onAccessChanged(changed[0]);
-              changed.forEach(item=>refreshedSupportNotices.add(item.id));
-            }catch{}
-          }
+          await refreshSupportAccess(supportNotices);
           unread=unread.filter(item=>!SUPPORT_NOTICE_TYPES.has(item.type));
         }
       }
@@ -347,5 +353,6 @@ export function startPlatformNotices({
   return () => {
     disposed = true;
     if (timer) window.clearInterval(timer);
+    window.removeEventListener('va-tools:platform-support-notices-read',onSupportRead);
   };
 }
