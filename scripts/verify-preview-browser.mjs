@@ -8786,6 +8786,7 @@ try {
   const emptyChatPerson={key:'smoke-empty-chat-person',name:'Анна без переписки',phones:['+79995550998']};
   const chatMessage={id:'smoke-chat-message',threadKey:'account:chat-account',personPhone:chatPerson.phones[0],uei:chatPerson.uei,display:chatPerson.name,channel:'CHAT',direction:'inbound',body:'Длинное сообщение для проверки однострочного превью. '.repeat(5),createdAt:new Date(Date.now()-3600000).toISOString(),unreadCount:2};
   const chatRows=[chatMessage,{id:'chat-old-mail',threadKey:'account:old-mail',display:'Борис',channel:'EMAIL',body:'Письмо',createdAt:new Date(Date.now()-3*86400000).toISOString(),unreadCount:0},{id:'chat-telegram',threadKey:'telegram:smoke-ext',externalThreadId:'smoke-ext',display:'Вера',channel:'TELEGRAM',body:'Telegram',createdAt:new Date(Date.now()-7200000).toISOString(),unreadCount:1}];
+  let chatHistoryGate=null,chatChannelGate=null;
   const chatRoute=async r=>{
     const url=new URL(r.request().url());
     const path=url.pathname;
@@ -8796,9 +8797,10 @@ try {
       if(path.endsWith('/communications/chat/thread')){
         const q=url.searchParams.get('q');
         if(q){assert.equal(url.searchParams.get('phone'),chatPerson.phones[0]);return r.fulfill({status:200,json:{query:q,messages:q==='Архив'?[{...chatMessage,id:'old-matching',body:'Архивное сообщение',createdAt:'2021-01-02T10:00:00Z'}]:[]}});}
+        if(chatHistoryGate){const gate=chatHistoryGate;chatHistoryGate=null;await gate;}
         return r.fulfill({status:200,json:url.searchParams.get('phone')===emptyChatPerson.phones[0]?[]:[chatMessage]});
       }
-      if(path.endsWith('/communications/chat/channels'))return r.fulfill({status:200,json:{channels:url.searchParams.get('phone')===emptyChatPerson.phones[0]?['EMAIL']:['CHAT','EMAIL','TELEGRAM']}});
+      if(path.endsWith('/communications/chat/channels')){if(chatChannelGate){const gate=chatChannelGate;chatChannelGate=null;await gate;}return r.fulfill({status:200,json:{channels:url.searchParams.get('phone')===emptyChatPerson.phones[0]?['EMAIL']:['CHAT','EMAIL','TELEGRAM']}});}
       if(path.endsWith('/communications/chat/messages'))throw new Error('Messenger UI smoke must not send a message');
     }
     return routeFixture(r);
@@ -8868,8 +8870,17 @@ try {
   assert.ok(await chatScreen.locator('[data-chat-thread] .list-entry__text small').first().evaluate(node=>{
     const style=getComputedStyle(node);return style.whiteSpace==='nowrap'&&style.textOverflow==='ellipsis';
   }),'List preview occupies one line');
+  let releaseHistory,releaseChannels;
+  chatHistoryGate=new Promise(resolve=>{releaseHistory=resolve;});
+  chatChannelGate=new Promise(resolve=>{releaseChannels=resolve;});
   await chatScreen.locator('[data-chat-thread]').filter({hasText:'Тестовый контакт'}).click();
-  await chatScreen.locator('[data-message-composer]').waitFor({state:'visible'});
+  await chatScreen.locator('.professional-chat-body--thread [data-chat-log]').waitFor({state:'visible'});
+  assert.equal(await chatScreen.getByText('Получаем переписку.',{exact:true}).count(),0);
+  assert.ok(await chatScreen.locator('[data-message-send]').isDisabled(),'Composer cannot send until channel resolution');
+  releaseHistory();
+  await chatScreen.locator('[data-message-id="smoke-chat-message"]').waitFor({state:'visible'});
+  assert.ok(await chatScreen.locator('[data-message-send]').isDisabled(),'History does not wait for the slow channel list');
+  releaseChannels();
   assert.equal(await chatScreen.locator('[name="messageChannel"]').inputValue(),'PUSH');
   assert.equal(await chatScreen.locator('.professional-chat-avatar').getAttribute('src'),chatPerson.photo);
   assert.ok(await chatScreen.locator('h1').evaluate(el=>{const s=getComputedStyle(el);return s.whiteSpace==='nowrap'&&s.fontSize==='18px';}));
