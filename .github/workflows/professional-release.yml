@@ -1,8 +1,8 @@
-name: Professional / Release
+name: Professional / Support verification (isolated)
 
 on:
-  pull_request:
-    branches: [main]
+  push:
+    branches: [verify/platform-support-prof-4]
   workflow_dispatch:
 
 permissions:
