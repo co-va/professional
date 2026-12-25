@@ -8791,12 +8791,13 @@ try {
   const supportRows=[supportNotice,supportReply],supportPosts=[],supportReads=[];
   const oldSupport={...supportReply,id:'support-archive',body:'Архив поддержки',createdAt:'2021-01-03T10:00:00Z'};
   const supportUnread=()=>supportRows.filter(row=>row.direction!=='inbound'&&!row.readAt).length;
-  let chatHistoryGate=null,chatChannelGate=null,chatAccess='ACTIVE',clientChatAllowed=true,clientListReads=0,legacyNoticeReads=0;
+  let chatHistoryGate=null,chatChannelGate=null,chatAccess='ACTIVE',expiredDemo=false,clientChatAllowed=true,clientListReads=0,legacyNoticeReads=0;
   const chatRoute=async r=>{
     const url=new URL(r.request().url());
     const path=url.pathname;
     if(isApi(url.href)){
-      if(path.endsWith('/saas-access/me'))return r.fulfill({status:200,json:{tenantId:'preview-smoke',status:chatAccess,commercialMode:'LIVE',capabilities:['profile.access','journal.day.access','people.access',...(clientChatAllowed?['chat.access']:[])].map(key=>({key,valueType:'BOOLEAN',enabled:true}))}});
+      if(path.endsWith('/saas-access/me'))return r.fulfill({status:200,json:{tenantId:'preview-smoke',status:chatAccess,commercialMode:expiredDemo?'DEMO':'LIVE',...(expiredDemo?{demoActivatedAt:'2026-01-01T00:00:00Z',demoExpiresAt:'2026-01-02T00:00:00Z'}:{}),capabilities:['profile.access','journal.day.access','people.access',...(clientChatAllowed?['chat.access']:[])].map(key=>({key,valueType:'BOOLEAN',enabled:true}))}});
+      if(expiredDemo&&path.endsWith('/saas-commercial/me'))return r.fulfill({status:200,json:{tenantId:'preview-smoke',access:{commercialMode:'DEMO'},tariffOffers:{professional:[{key:'tariff.start',name:'Start',purchasable:true,periods:[{months:1,totalMinor:10000}]}],periods:[{months:1,accessDays:30,bonusDays:0}]}}});
       if(path.endsWith('/platform-support')){
         const last=supportRows.at(-1);
         return r.fulfill({status:200,json:{id:'support',title:'Поддержка',body:last?.body||'',lastMessageAt:last?.createdAt||null,unreadCount:supportUnread()}});
@@ -8840,6 +8841,7 @@ try {
   await chatPhone.locator('[data-journal-view]').first().waitFor({state:'visible',timeout:20000});
   const chatWorkspace=chatPhone.locator('.v2-app--workspace');
   const chatScreen=chatPhone.locator('[data-professional-chat-screen]');
+  await chatWorkspace.locator('.v2-header__control--chat .v2-header__badge').getByText('5',{exact:true}).waitFor();
   await chatWorkspace.locator('[data-v2-workspace-chat]').click();
   await chatScreen.locator('[data-chat-thread]').nth(4).waitFor({state:'visible'});
   await chatScreen.locator('[data-chat-thread]').first().getByText(/2 новых/).waitFor();
@@ -8974,6 +8976,7 @@ try {
   await chatScreen.getByRole('button',{name:'Открыть диалог Поддержка',exact:true}).waitFor();
   assert.equal(await chatScreen.getByRole('button',{name:'Открыть диалог Поддержка',exact:true}).getByText(/новых/).count(),0);
   assert.equal(legacyNoticeReads,0,'Support notice is acknowledged only through its exact original ID');
+  await chatWorkspace.locator('.v2-header__control--chat .v2-header__badge').getByText('3',{exact:true}).waitFor();
   await chatScreen.locator('[data-chat-back]').click();
   await chatScreen.waitFor({state:'detached'});
   assert.equal(await chatWorkspace.evaluate(node=>node.inert),false);
@@ -9041,6 +9044,18 @@ try {
   await suspended.getByText('Рабочее пространство временно недоступно',{exact:true}).waitFor();
   assert.equal(clientListReads,clientListsBefore);
   await suspended.close();
+  chatAccess='ACTIVE';expiredDemo=true;
+  const trial=await browser.newPage({serviceWorkers:'block',viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  await installLocalUuid(trial);await trial.addInitScript(()=>localStorage.setItem('va-tools.auth.token','preview-smoke-synthetic-token'));
+  await trial.route('**/*',chatRoute);trial.on('pageerror',e=>errors.push(e.message));
+  await trial.goto(target,{waitUntil:'domcontentloaded'});
+  await trial.locator('[data-commercial-support]').click();
+  await trial.locator('[data-platform-support-active]').getByRole('heading',{name:'Поддержка'}).waitFor();
+  await trial.locator('[data-platform-support-active] [data-chat-back]').click();
+  await trial.locator('[data-commercial-support]').waitFor({state:'visible'});
+  assert.equal(await trial.locator('[data-modal-close]:visible').count(),0,'Returning from Support restores required tariff prompt');
+  assert.equal(clientListReads,clientListsBefore);
+  await trial.close();
   console.log('PASS: Official support exact native send and screenshot, scoped read/search, pinned contact, restricted and suspended access, push link preserves client readiness');
   console.log('PASS: Messenger all known contacts, no plus, pink search/filter/sort controls, connected filters and anchored menu on both widths');
   assert.equal(errors.length,0,errors.join('\n'));
