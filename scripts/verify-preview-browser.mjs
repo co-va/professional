@@ -8821,8 +8821,8 @@ try {
   const contact=chatWorkspace.locator('[data-person="smoke-chat-person"]');
   await contact.waitFor({state:'visible'});
   await contact.click();
-  const contactCard=chatWorkspace.locator('[data-person-overview-modal]');
-  await contactCard.waitFor({state:'visible'});
+  const contactCard=chatWorkspace.locator('[data-v2-z-layer].people-overview-layer');
+  await contactCard.locator('[data-person-card]').waitFor({state:'visible'});
   await chatWorkspace.locator('[data-v2-workspace-chat]').click();
   await chatScreen.locator('[data-message-composer]').waitFor({state:'visible'});
   await chatScreen.locator('[data-chat-back]').click();
