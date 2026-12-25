@@ -36,14 +36,14 @@ import { settingsPanel } from '../ui/settings/index.js';
 import { formView } from '../ui/forms/index.js';
 
 const DIRECT_CHANNEL_LABELS = Object.freeze({
-  PUSH: 'Push',
+  PUSH: 'Чат',
   TELEGRAM: 'Telegram',
   EMAIL: 'Email',
 });
 
 function directChannelOptions(channels = [], { defaultPush = true } = {}) {
   const normalized = (Array.isArray(channels) ? channels : [])
-    .map((value) => String(value || '').trim().toUpperCase())
+    .map(directChannelValue)
     .filter((value) => DIRECT_CHANNEL_LABELS[value]);
   const available = new Set(normalized.length ? normalized : (defaultPush ? ['PUSH'] : []));
   return ['PUSH', 'TELEGRAM', 'EMAIL']
@@ -84,7 +84,7 @@ function phoneOf(person = {}) {
 
 function directChannelValue(value) {
   const channel = String(value || '').trim().toUpperCase();
-  if (channel === 'IN_APP' || channel === 'PUSH') return 'PUSH';
+  if (channel === 'CHAT' || channel === 'IN_APP' || channel === 'PUSH') return 'PUSH';
   if (channel === 'TELEGRAM' || channel === 'EMAIL') return channel;
   return '';
 }
@@ -427,8 +427,8 @@ async function openThread(root, state, thread) {
     ]);
     const channelOptions = directChannelOptions(channelState?.channels, { defaultPush: !externalThreadId });
     const previousChannel = lastDirectChannel(messages);
-    const channel = channelOptions.some((option) => option.value === previousChannel)
-      ? previousChannel
+    const channel = channelOptions.some((option) => option.value === 'PUSH') ? 'PUSH'
+      : channelOptions.some((option) => option.value === previousChannel) ? previousChannel
       : (channelOptions[0]?.value || '');
     mountChatThread(root, {
       title,
