@@ -11,7 +11,7 @@ import { settingsNavigationItems, renderSettingsSection } from '../settings/sett
 import { render as renderProfile } from '../core/profile/profile.js';
 import { openAccountControlsModal, openAccountMenu } from '../core/profile/account-controls.js';
 import { getProfile } from '../core/profile/data.js';
-import { openChatScreen, closeChatScreen, openPlatformSupportScreen } from '../chat/chat.js';
+import { openChatScreen, closeChatScreen, openPlatformSupportScreen, openChatNotificationsScreen } from '../chat/chat.js';
 import { getWorkplaces as getWorkplaceEntities } from '../core/profile/workplaces/data.js';
 import { loadProfileState } from '../core/profile/runtime.js';
 import { loadBusinessState } from '../core/runtime/business-state.js';
@@ -130,11 +130,11 @@ function rootDefinition(section) {
 }
 
 function supportChatSlot() {
-  return authenticatedAccount?{kind:'chat',data:'data-v2-workspace-support',aria:'Поддержка'}:null;
+  return authenticatedAccount?{kind:'chat',data:'data-v2-workspace-support',aria:workspaceReady&&canUseCapability('notifications.access')?'Чат':'Поддержка'}:null;
 }
 function bindSupportEntry() {
   const support=app.querySelector('[data-v2-workspace-support]');
-  if(support)support.onclick=()=>{if(authenticatedAccount)openPlatformSupportScreen(app);};
+  if(support)support.onclick=()=>{if(authenticatedAccount){if(workspaceReady&&canUseCapability('notifications.access'))openChatScreen(app,{restricted:true});else openPlatformSupportScreen(app);}};
 }
 
 function sectionAllowed(section) {
@@ -868,6 +868,7 @@ export async function renderAuthenticated(account = authenticatedAccount) {
   disposePlatformNotices();
   disposePlatformNotices = () => {};
 
+  const legacyNotificationLink=['#settings/notifications','#notifications'].includes(location.hash);
   const freshDemo = getAccess().commercialMode === 'DEMO' && !getAccess().demoActivatedAt;
   state.activeSection = freshDemo && sectionAllowed('profile')
     ? 'profile'
@@ -876,6 +877,7 @@ export async function renderAuthenticated(account = authenticatedAccount) {
   history.replaceState({}, '', `#${state.activeSection}`);
   renderWorkspace();
   startRegularPlatformNotices();
+  if(legacyNotificationLink&&canUseCapability('notifications.access'))openChatNotificationsScreen(app);
   startProfessionalPresence();
   void import('../core/runtime/publish-created-card-views.js')
     .then(({ publishCreatedCardViews }) => publishCreatedCardViews())
@@ -899,6 +901,11 @@ window.addEventListener('professional:auth-logout', () => {
 
 window.addEventListener('hashchange', () => {
   if (!workspaceReady) return;
+  if(['#settings/notifications','#notifications'].includes(location.hash)){
+    history.replaceState({},'',`#${state.activeSection}`);
+    if(canUseCapability('notifications.access'))openChatNotificationsScreen(app);
+    return;
+  }
   const section = normalizeRequestedSection(location.hash.slice(1));
   if (sectionAllowed(section)) {
     navigate(section, { navigationOpen: false, updateHash: false });
