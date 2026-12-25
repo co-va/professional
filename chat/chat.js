@@ -384,7 +384,9 @@ function bindThreadSearch(root, load) {
     const id=event.target.closest('[data-message-id]')?.dataset.messageId;
     if(id&&originalIds.has(id))close(id);
   });
-  log.addEventListener('scroll',()=>{if(!input.value.trim())close();});
+  const dismissOnScroll=()=>{if(!input.value.trim())close();};
+  log.addEventListener('wheel',dismissOnScroll,{passive:true});
+  log.addEventListener('touchmove',dismissOnScroll,{passive:true});
   input.addEventListener('input',()=>{
     clearTimeout(timer);
     const version=++revision,q=input.value.trim();
