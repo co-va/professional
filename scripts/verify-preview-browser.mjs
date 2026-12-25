@@ -8782,7 +8782,7 @@ try {
   await installLocalUuid(chatPhone);
   await chatPhone.addInitScript(()=>localStorage.setItem('va-tools.auth.token','preview-smoke-synthetic-token'));
   chatPhone.on('pageerror',e=>errors.push(e.message));
-  const chatPerson={key:'smoke-chat-person',name:'Тестовый контакт',uei:'CHAT01',phones:['+79995550999'],accounts:['chat-account']};
+  const chatPerson={key:'smoke-chat-person',name:'Тестовый контакт',uei:'CHAT01',phones:['+79995550999'],accounts:['chat-account'],photo:'data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20width=%2236%22%20height=%2236%22%3E%3Crect%20width=%2236%22%20height=%2236%22%20fill=%22%23e0d6d6%22/%3E%3C/svg%3E'};
   const emptyChatPerson={key:'smoke-empty-chat-person',name:'Анна без переписки',phones:['+79995550998']};
   const chatMessage={id:'smoke-chat-message',threadKey:'account:chat-account',personPhone:chatPerson.phones[0],uei:chatPerson.uei,display:chatPerson.name,channel:'CHAT',direction:'inbound',body:'Длинное сообщение для проверки однострочного превью. '.repeat(5),createdAt:new Date(Date.now()-3600000).toISOString(),unreadCount:2};
   const chatRows=[chatMessage,{id:'chat-old-mail',threadKey:'account:old-mail',display:'Борис',channel:'EMAIL',body:'Письмо',createdAt:new Date(Date.now()-3*86400000).toISOString(),unreadCount:0},{id:'chat-telegram',threadKey:'telegram:smoke-ext',externalThreadId:'smoke-ext',display:'Вера',channel:'TELEGRAM',body:'Telegram',createdAt:new Date(Date.now()-7200000).toISOString(),unreadCount:1}];
@@ -8860,6 +8860,7 @@ try {
   await chatScreen.locator('[data-chat-thread]:visible').click();
   await chatScreen.locator('[data-message-composer]').waitFor({state:'visible'});
   assert.equal(await chatScreen.locator('[name="messageChannel"]').inputValue(),'EMAIL','No invented native channel for contact without account');
+  assert.equal(await chatScreen.locator('.professional-chat-avatar').count(),0,'No invented profile photo');
   await chatScreen.locator('[data-chat-back]').click();
   await chatScreen.locator('[data-chat-thread]').first().waitFor({state:'attached'});
   assert.equal(await chatSearch.inputValue(),'Анна','List query survives thread Back');
@@ -8870,6 +8871,8 @@ try {
   await chatScreen.locator('[data-chat-thread]').filter({hasText:'Тестовый контакт'}).click();
   await chatScreen.locator('[data-message-composer]').waitFor({state:'visible'});
   assert.equal(await chatScreen.locator('[name="messageChannel"]').inputValue(),'PUSH');
+  assert.equal(await chatScreen.locator('.professional-chat-avatar').getAttribute('src'),chatPerson.photo);
+  assert.ok(await chatScreen.locator('h1').evaluate(el=>{const s=getComputedStyle(el);return s.whiteSpace==='nowrap'&&s.fontSize==='18px';}));
   assert.equal(await chatScreen.locator('[data-chat-settings]').count(),0,'No global menu inside personal conversation');
   const switcher=chatScreen.locator('[data-chat-channel-header]>.segment-control');
   assert.ok(await switcher.evaluate(el=>{const style=getComputedStyle(el);return style.backgroundColor==='rgba(0, 0, 0, 0)'&&style.borderColor==='rgb(224, 214, 214)'&&style.borderTopWidth==='1px'&&getComputedStyle(el.querySelector('.is-active')).backgroundColor==='rgb(224, 214, 214)';}));
