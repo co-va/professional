@@ -48,6 +48,12 @@ function supportThread(summary, unavailable=false) {
   };
 }
 
+function leaveSupport(root) {
+  if(!root.hasAttribute('data-platform-support-active'))return;
+  root.removeAttribute('data-platform-support-active');
+  window.dispatchEvent(new CustomEvent('va-tools:platform-support-closed'));
+}
+
 function stopChatUpdates(state) {
   state.stopUpdates?.();
   state.stopUpdates=null;
@@ -197,7 +203,7 @@ async function chooseTemplate(input) {
 }
 
 async function renderCompose(root, state, recipient) {
-  stopChatUpdates(state);
+  leaveSupport(root);stopChatUpdates(state);
   const request = ++state.request;
   state.view = 'compose';
   state.recipient = recipient;
@@ -443,7 +449,7 @@ function bindThreadSearch(root, load, { viewer='profile', preserveScroll=false, 
 }
 
 async function openThread(root, state, thread, previousMessages=[]) {
-  stopChatUpdates(state);
+  leaveSupport(root);stopChatUpdates(state);
   const request = ++state.request;
   state.view = 'thread';
   state.thread = thread;
@@ -490,6 +496,7 @@ async function openThread(root, state, thread, previousMessages=[]) {
 async function openSupportThread(root,state,previousMessages=[]) {
   stopChatUpdates(state);
   const request=++state.request;
+  root.setAttribute('data-platform-support-active','');
   state.view='support';state.thread=supportThread(state.supportSummary);
   const token=getAuthToken(),valid=()=>root.isConnected&&request===state.request&&getAuthToken()===token;
   let messages=previousMessages,pendingSend=null,readBusy=false,refreshBusy=false,ready=false,timer;
@@ -516,6 +523,8 @@ async function openSupportThread(root,state,previousMessages=[]) {
       const result=await markPlatformSupportRead(ids);
       if(!valid()||!result)return;
       ids.forEach(id=>acknowledged.add(id));
+      const notices=ids.filter(id=>id.startsWith('notice:')).map(id=>id.slice(7));
+      if(notices.length)window.dispatchEvent(new CustomEvent('va-tools:platform-support-notices-read',{detail:notices}));
       window.dispatchEvent(new CustomEvent('va-tools:chat-unread-refresh'));
     }catch{
       // Keep the indicator until the server confirms the exact receipt.
@@ -556,7 +565,7 @@ async function openSupportThread(root,state,previousMessages=[]) {
 }
 
 async function renderThreads(root,state) {
-  stopChatUpdates(state);
+  leaveSupport(root);stopChatUpdates(state);
   const request=++state.request;
   state.view='threads';state.thread=null;
   let normalThreads=state.normalThreads||[],normalLoaded=Boolean(state.normalThreads),normalFailed=false,supportFailed=false;
@@ -598,9 +607,9 @@ export function closeChatScreen(app) {
   root?.chatClose?.();
 }
 
-export function openChatScreen(app, { personKey = '', personKeys = [], supportOnly = false } = {}) {
-  closeChatScreen(app);
+export function openChatScreen(app, { personKey = '', personKeys = [], supportOnly = false, onClose = null } = {}) {
   if(supportOnly&&!getAuthToken())return false;
+  closeChatScreen(app);
   const workspace = app.querySelector(':scope > [data-v2-app].v2-app--workspace') || (supportOnly?app.firstElementChild:null);
   if (!workspace) return false;
   const wasInert = workspace.inert;
@@ -621,6 +630,8 @@ export function openChatScreen(app, { personKey = '', personKeys = [], supportOn
     [...root.querySelectorAll('[data-v2-layer]')].reverse().forEach((layer) => layer.v2Close?.());
     root.remove();
     workspace.inert = wasInert;
+    leaveSupport(root);
+    onClose?.();
   };
   root.chatBack = () => {
     if (state.view === 'threads' || direct) root.chatClose();
@@ -633,8 +644,8 @@ export function openChatScreen(app, { personKey = '', personKeys = [], supportOn
   return true;
 }
 
-export function openPlatformSupportScreen(app,{consumeLink=false}={}) {
-  if(!getAuthToken()||!openChatScreen(app,{supportOnly:true}))return false;
+export function openPlatformSupportScreen(app,{consumeLink=false,onClose=null}={}) {
+  if(!getAuthToken()||!openChatScreen(app,{supportOnly:true,onClose}))return false;
   if(consumeLink){const url=new URL(location.href);url.searchParams.delete('support');history.replaceState(history.state,'',url.pathname+url.search+url.hash);}
   return true;
 }
