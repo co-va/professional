@@ -11,7 +11,7 @@ import { settingsNavigationItems, renderSettingsSection } from '../settings/sett
 import { render as renderProfile } from '../core/profile/profile.js';
 import { openAccountControlsModal, openAccountMenu } from '../core/profile/account-controls.js';
 import { getProfile } from '../core/profile/data.js';
-import { openChatScreen, closeChatScreen } from '../chat/chat.js';
+import { openChatScreen, closeChatScreen, openPlatformSupportScreen } from '../chat/chat.js';
 import { getWorkplaces as getWorkplaceEntities } from '../core/profile/workplaces/data.js';
 import { loadProfileState } from '../core/profile/runtime.js';
 import { loadBusinessState } from '../core/runtime/business-state.js';
@@ -127,6 +127,14 @@ function ensureServerSync() {
 
 function rootDefinition(section) {
   return ROOT_SECTIONS.find((item) => item.id === section) || null;
+}
+
+function supportChatSlot() {
+  return authenticatedAccount?{kind:'chat',data:'data-v2-workspace-support',aria:'Поддержка'}:null;
+}
+function bindSupportEntry() {
+  const support=app.querySelector('[data-v2-workspace-support]');
+  if(support)support.onclick=()=>{if(authenticatedAccount)openPlatformSupportScreen(app);};
 }
 
 function sectionAllowed(section) {
@@ -383,7 +391,7 @@ function syncWorkspaceHeader(surface) {
       kind: dSource?.dataset.workspaceDKind || 'chat',
       data: 'data-v2-workspace-chat',
       aria: dSource?.getAttribute('aria-label') || 'Чат',
-    } : null,
+    } : supportChatSlot(),
   });
 
   // Keep the persistent header stable when context observers report the same state.
@@ -402,6 +410,7 @@ function syncWorkspaceHeader(surface) {
 }
 
 function bindDesktopHeader(surface) {
+  bindSupportEntry();
   const openProfile = () => navigate(sectionAllowed('profile') ? 'profile' : 'workplaces', { navigationOpen: false });
   const settingsBack = app.querySelector('[data-settings-h-back]');
   if (settingsBack) settingsBack.onclick = openSettingsMenu;
@@ -587,9 +596,10 @@ function renderWorkspace() {
   if (!allowedSections().length) {
     app.innerHTML = v2Sticker({
       title: 'Нет доступных инструментов',
-      body: '<p>Инструменты станут доступны после допуска к проверке или выпуску.</p>',
+      body: '<p>Инструменты станут доступны после допуска к проверке или выпуску.</p>'+button('Поддержка',{variant:'secondary',data:'data-v2-workspace-support'}),
       className: 'v2-sticker-screen--technical',
     });
+    bindSupportEntry();
     return;
   }
   const requested = normalizeRequestedSection(state.activeSection);
@@ -627,7 +637,7 @@ function renderWorkspace() {
     desktopContext: rootDisplayLabel(root),
     b: rootDisplayLabel(root),
     d: !wide && root === 'settings' && !state.navigationOpen ? mobileSettingsBackSlot
-      : sectionAllowed('chat') ? { kind: 'chat', data: 'data-v2-workspace-chat', aria: 'Чат' } : null,
+      : sectionAllowed('chat') ? { kind: 'chat', data: 'data-v2-workspace-chat', aria: 'Чат' } : supportChatSlot(),
   });
   let shell = app.querySelector(':scope > [data-v2-app].v2-app--workspace');
   if (!shell) {
@@ -812,10 +822,11 @@ function renderSuspended() {
   disposeView = () => {};
   app.innerHTML = v2Sticker({
     title: 'Рабочее пространство временно недоступно',
-    body: '<p>Доступ к этому рабочему пространству приостановлен владельцем платформы.</p>',
+    body: '<p>Доступ к этому рабочему пространству приостановлен владельцем платформы.</p>'+button('Поддержка',{variant:'secondary',data:'data-v2-workspace-support'}),
     className: 'v2-sticker-screen--technical',
     closeData: 'data-suspended-u-close',
   });
+  bindSupportEntry();
   app.querySelector('[data-suspended-u-close]')?.addEventListener('click', () => {
     if (window.history.length > 1) window.history.back();
   });
