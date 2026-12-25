@@ -1,8 +1,8 @@
-name: Professional / Release
+name: Professional / Captured notification UI (isolated)
 
 on:
-  pull_request:
-    branches: [main]
+  push:
+    branches: [verify/platform-support-prof-screenshot]
   workflow_dispatch:
 
 permissions:
@@ -143,3 +143,12 @@ jobs:
           docker run --rm professional-release nginx -t
           bash scripts/verify-image-runtime.sh professional-release
           bash scripts/verify-preview-routing.sh
+
+      - name: Save actual notification screen
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: notification-h-phone
+          path: notification-h-phone.png
+          if-no-files-found: error
+          retention-days: 7
