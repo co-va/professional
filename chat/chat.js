@@ -28,8 +28,8 @@ import {
   textareaField,
   escapeHtml,
 } from '../ui/ui.js';
-import { initMessageComposer, messageComposer } from '../ui/chat/index.js';
-import { openChatDropdown, mountChatList, mountChatThread } from '../core/chat/runtime.js';
+import { initMessageComposer, messageComposer, messageThread } from '../ui/chat/index.js';
+import { openChatDropdown, mountChatList, mountChatThread, normalizeChatMessages } from '../core/chat/runtime.js';
 import { OPERATIONS_MENU_ICON } from '../ui/buttons/index.js';
 import { v2BackIcon } from '../ui/v2/z-affordance.js';
 import { settingsPanel } from '../ui/settings/index.js';
@@ -95,6 +95,8 @@ function lastDirectChannel(messages = []) {
   return 'PUSH';
 }
 
+const CHAT_SEARCH_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/></svg>';
+
 function renderChatSurface(root, {
   title = 'Чат',
   a = { kind: 'settings', data: 'data-chat-settings', aria: 'Настройки чата' },
@@ -104,8 +106,9 @@ function renderChatSurface(root, {
   const action = (slot, icon) => slot ? `<button type="button" class="professional-chat-action" ${slot.data} aria-label="${escapeHtml(slot.aria || '')}">${icon}</button>` : '';
   root.innerHTML = `<header class="professional-chat-header">
     <button type="button" class="professional-chat-action" data-chat-back aria-label="Назад">${v2BackIcon()}</button>
-    <h1>${escapeHtml(title)}</h1>${action(a, OPERATIONS_MENU_ICON)}
+    <h1>${escapeHtml(title)}</h1>${action(a, a?.kind==='search' ? CHAT_SEARCH_ICON : OPERATIONS_MENU_ICON)}
   </header><div data-chat-channel-header></div>
+  ${a?.kind==='search'?'<div data-chat-thread-search hidden><input type="search" class="professional-chat-search" placeholder="Поиск по переписке" aria-label="Поиск по переписке"></div>':''}
   <main class="professional-chat-body${mode === 'thread' ? ' professional-chat-body--thread' : ''}">${body}</main>`;
   root.querySelector('[data-chat-back]')?.addEventListener('click', root.chatBack);
   initMessageComposer(root);
@@ -354,6 +357,41 @@ function targetIsAmbiguous(thread, phone, uei) {
   return owners.length>1;
 }
 
+function bindThreadSearch(root, load) {
+  const toggle=root.querySelector('[data-chat-find]');
+  const wrapper=root.querySelector('[data-chat-thread-search]');
+  const input=wrapper?.querySelector('input');
+  const log=root.querySelector('[data-chat-log]');
+  if(!toggle||!input||!log)return;
+  const initial=log.innerHTML;
+  let revision=0,timer=0,scroll=log.scrollTop;
+  const restore=()=>{log.innerHTML=initial;log.scrollTop=scroll;};
+  toggle.setAttribute('aria-expanded','false');
+  toggle.addEventListener('click',()=>{
+    wrapper.hidden=!wrapper.hidden;
+    toggle.setAttribute('aria-expanded',String(!wrapper.hidden));
+    if(wrapper.hidden){clearTimeout(timer);revision++;input.value='';restore();}
+    else {scroll=log.scrollTop;input.focus();}
+  });
+  input.addEventListener('input',()=>{
+    clearTimeout(timer);
+    const version=++revision,q=input.value.trim();
+    if(!q){restore();return;}
+    log.innerHTML=emptyState('Поиск','Ищем в переписке…');
+    timer=setTimeout(async()=>{
+      if(!log.isConnected||version!==revision)return;
+      try{
+        const rows=normalizeChatMessages(await load(q));
+        if(!log.isConnected||version!==revision)return;
+        log.innerHTML=rows.length?messageThread(rows,{viewer:'profile'}):emptyState('Ничего не найдено','Попробуйте другой запрос.');
+        log.scrollTop=log.scrollHeight;
+      }catch(error){
+        if(log.isConnected&&version===revision)log.innerHTML=emptyState('Поиск недоступен',error instanceof Error?error.message:'Не удалось выполнить поиск');
+      }
+    },250);
+  });
+}
+
 async function openThread(root, state, thread) {
   const request = ++state.request;
   state.view = 'thread';
@@ -389,7 +427,7 @@ async function openThread(root, state, thread) {
       title,
       messages,
       viewer: 'profile',
-      surface: (surface) => renderChatSurface(root, surface),
+      surface: (surface) => renderChatSurface(root, {...surface,a:{kind:'search',data:'data-chat-find',aria:'Поиск по переписке'}}),
       channelOptions,
       channel,
       onSend: async ({ body, attachments, channel: selectedChannel }) => {
@@ -397,6 +435,7 @@ async function openThread(root, state, thread) {
         if (root.isConnected && request === state.request) await openThread(root, state, thread);
       },
     });
+    bindThreadSearch(root,q=>getCommunicationThread({phone,uei,externalThreadId,q,limit:1000}));
   } catch (error) {
     if (!root.isConnected || request !== state.request) return;
     renderChatSurface(root, {
