@@ -122,8 +122,9 @@
 .settings-notification-delivery-form>.settings-delivery-mode,.settings-notification-delivery-form>[data-notification-delivery-status]{grid-column:1/-1}
 .settings-notification-delivery-form>.ui-select{margin:0;min-width:0}
 .settings-notification-delivery-form [data-notification-delivery-status]:empty{display:none}
-.notification-desktop-master{display:flex;align-items:center;margin-bottom:12px}
-.notification-desktop-master .ui-compact-check__label{min-width:0;font-size:clamp(13px,3.8vw,16px);font-weight:730;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.notification-desktop-master{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:12px}
+.notification-desktop-master .ui-compact-check__label{min-width:0;font-size:clamp(11px,3.3vw,15px);font-weight:730;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.notification-master-count{flex:none;font-size:13px;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
 .notification-desktop-master .ui-check-input:indeterminate+.ui-compact-check__mark::after{content:'−';font-size:19px;font-weight:800;color:var(--text)}
 .notification-desktop-group{margin-top:16px;min-width:0}
 .notification-desktop-group h3{margin:0;padding:9px 12px;background:#E0D6D6;color:#41484F;font-size:14px;font-weight:650;border-radius:10px 10px 0 0}
@@ -294,9 +295,9 @@
   background:var(--desktop-table-header-bg,#E0D6D6);color:var(--desktop-table-header-ink,#41484F);
 }
 .settings-notification-grouped tr[data-table-group-level] .inventory-editor-summary{
-  display:list-item;color:inherit;font-size:clamp(12px,3.6vw,15px);font-weight:700;text-transform:uppercase;line-height:calc(var(--h-list-group-row,30px) - 1px);cursor:pointer;white-space:nowrap;
+  display:list-item;color:inherit;font-size:clamp(11px,3.2vw,14px);font-weight:700;text-transform:uppercase;line-height:calc(var(--h-list-group-row,30px) - 1px);cursor:pointer;white-space:nowrap;
 }
-.settings-notification-grouped .notification-group-count{float:right;margin-inline:6px var(--v2-surface-header-spacing,12px);font-variant-numeric:tabular-nums}
+.settings-notification-grouped .notification-group-count{float:right;margin-inline:6px var(--v2-surface-header-spacing,12px);font-variant-numeric:tabular-nums;white-space:nowrap}
 .settings-notification-grouped td[data-table-column="event"]{padding:0;min-width:0}
 .settings-notification-grouped .notification-desktop-entry.list-entry{
   display:block;box-sizing:border-box;height:auto;min-height:var(--h-list-row,44px);max-height:none;overflow:hidden;transform:none;
@@ -306,4 +307,7 @@
 }
 .settings-notification-grouped .notification-desktop-entry .list-entry__main{flex:1;min-width:0;max-width:100%}
 .settings-notification-grouped .notification-desktop-entry .list-entry__text{gap:1px}
+.settings-notification-grouped .notification-desktop-editor,.settings-notification-grouped .notification-desktop-editor :is(.form-grid,.field,.notification-editor-columns,.notification-variables,.notification-editor-preview){box-sizing:border-box;min-width:0;max-width:100%}
+.settings-notification-grouped .notification-desktop-editor :is(.form-grid,.field,.notification-variables,.notification-editor-preview){grid-template-columns:minmax(0,1fr)}
+.settings-notification-grouped .notification-variable-chips .ui-button{white-space:normal}
 .settings-notification-grouped .notification-editor-heading>strong{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:clamp(13px,3.8vw,16px)}

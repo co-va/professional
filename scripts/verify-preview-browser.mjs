@@ -872,6 +872,7 @@ try {
         counterpartyCreated={id:'smoke-new-company',...r.request().postDataJSON()};
         return r.fulfill({status:201,json:counterpartyCreated});
       }
+      if(url.pathname.endsWith('/notifications/routing/booking.smoke')&&r.request().method()==='PUT')return r.fulfill({status:200,json:{eventType:'booking.smoke',enabled:r.request().postDataJSON().enabled}});
       const body=url.pathname.endsWith('/inventory/counterparties')?[{id:'smoke-company',name:'Тестовый контрагент',kind:'SUPPLIER',phone:'+79990000000',email:'orders@example.com',website:'https://example.com',extraPhones:['+79990000001'],extraEmails:['accounts@example.com'],extraLinks:[{type:'Instagram',url:'https://www.instagram.com/supplier/'},{type:'Telegram',url:'@supplier'},{type:'Telegram',url:'https://t.me/supplier_orders'}],priceLists:sourceLists()},{id:'smoke-company-2',name:'Второй контрагент',kind:'SUPPLIER'},{id:'smoke-company-3',name:'Без заказов',kind:'STORE'},...(counterpartyCreated?[counterpartyCreated]:[])]:
         url.pathname.endsWith('/inventory/counterparties/smoke-company/catalog')?(()=>{
           const items=url.searchParams.get('excluded')==='true'?[...(hiddenFlag?[hiddenFixture]:[]),untouchedHidden]:[...companyCatalogRows,...(!hiddenFlag?[hiddenFixture]:[])];
@@ -911,14 +912,14 @@ try {
         url.pathname.endsWith('/notifications/catalog')?[
           {type:'booking.smoke',title:'Тестовая запись',group:'Запись',defaultTitle:'Запись',defaultBody:'Подтверждена'},
           {type:'finance.smoke',title:'Тестовая оплата',group:'Финансы',defaultTitle:'Оплата',defaultBody:'Получена'},
-          {type:'deposit.smoke',title:'Личный счёт или задолженность изменены',description:'После изменения личного счёта или задолженности клиента',group:'Лояльность',defaultTitle:'Депозит',defaultBody:'Пополнен'},
+          {type:'deposit.smoke',title:'Личный счёт или задолженность изменены',description:'После изменения личного счёта или задолженности клиента',group:'Лояльность',defaultTitle:'Программа лояльности',defaultBody:'Для вас изменена программа лояльности {{program}}.',variables:['program','date','person.name','person.surname']},
           {type:'investment.smoke',title:'Участие в инвестиции',description:'После предложения участия или решения участника',group:'Лояльность',defaultTitle:'Инвестиция',defaultBody:'Участие изменено'},
           {type:'documents.smoke',title:'Тестовый документ',group:'Документы и согласия',defaultTitle:'Документ',defaultBody:'Готов'},
         ]:
         url.pathname.endsWith('/notifications/routing')?[
           {eventType:'booking.smoke',enabled:false,mode:'always',channels:['PUSH'],titleTemplate:'Запись',bodyTemplate:'Подтверждена',delayMinutes:0},
           {eventType:'finance.smoke',enabled:false,mode:'always',channels:['PUSH'],titleTemplate:'Оплата',bodyTemplate:'Получена',delayMinutes:0},
-          {eventType:'deposit.smoke',enabled:false,mode:'always',channels:['PUSH'],titleTemplate:'Депозит',bodyTemplate:'Пополнен',delayMinutes:0},
+          {eventType:'deposit.smoke',enabled:false,mode:'always',channels:['PUSH'],titleTemplate:'Программа лояльности',bodyTemplate:'Для вас изменена программа лояльности {{program}}.',delayMinutes:0},
           {eventType:'investment.smoke',enabled:false,mode:'always',channels:['PUSH'],titleTemplate:'Инвестиция',bodyTemplate:'Участие изменено',delayMinutes:0},
           {eventType:'documents.smoke',enabled:false,mode:'always',channels:['PUSH'],titleTemplate:'Документ',bodyTemplate:'Готов',delayMinutes:0},
         ]:
@@ -8565,7 +8566,7 @@ try {
   const groupSummaries=noticeTable.locator('.dds-table-disclosure > summary.inventory-editor-summary');
   assert.equal(await groupSummaries.count(),4,'Notification groups use the same disclosure as the stock tables');
   assert.ok(await groupSummaries.evaluateAll(nodes=>nodes.every(node=>!node.parentElement.open)),'All groups initially collapsed');
-  assert.ok(await groupSummaries.evaluateAll(nodes=>nodes.every((node,index)=>Number(node.querySelector('.notification-group-count').textContent)===node.closest('table').tBodies[index].querySelectorAll('[data-notification-item]').length)),'Exact count per group, including disabled notifications');
+  assert.ok(await groupSummaries.evaluateAll(nodes=>nodes.every((node,index)=>node.querySelector('.notification-group-count').textContent===node.closest('table').tBodies[index].querySelectorAll('[data-notification-item]').length+' / 0')),'Exact count per group, including disabled notifications');
   assert.equal(await noticeTable.locator('tr[data-table-group-level]>th').first().evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(224, 214, 214)');
   const masterLabel=settingsNotice.locator('.notification-desktop-master .ui-compact-check__label');
   assert.equal(await masterLabel.evaluate(node=>getComputedStyle(node).whiteSpace),'nowrap');
@@ -8578,6 +8579,13 @@ try {
   await financeNotice.waitFor({state:'hidden'});
   await bookingGroup.click();
   await firstNotice.waitFor({state:'visible'});
+  assert.equal(await settingsNotice.locator('[data-notification-total]').textContent(),'5 / 0');
+  await firstNotice.locator('[data-notification-enabled]').check();
+  await settingsPhone.waitForFunction(()=>document.querySelector('[data-notification-total]')?.textContent==='5 / 1');
+  assert.equal(await bookingGroup.locator('.notification-group-count').textContent(),'1 / 1');
+  await firstNotice.locator('[data-notification-enabled]').uncheck();
+  await settingsPhone.waitForFunction(()=>document.querySelector('[data-notification-total]')?.textContent==='5 / 0');
+  assert.equal(await bookingGroup.locator('.notification-group-count').textContent(),'1 / 0');
   const firstNoticeHeight=(await firstNotice.boundingBox()).height;
   assert.ok(firstNoticeHeight>=44&&firstNoticeHeight<=64,`Notification row uses compact spacing, got ${firstNoticeHeight}px`);
   await firstNotice.locator('[data-notification-open]').click();
@@ -8607,6 +8615,14 @@ try {
   await longEditor.waitFor({state:'visible'});
   const editorBox=await longEditor.boundingBox(),nextBox=await nextNotice.boundingBox();
   assert.ok(editorBox.y+editorBox.height<=nextBox.y+1,'Expanded editor cannot overlap the next notification');
+  assert.ok(await longEditor.evaluate(node=>{
+    const bounds=node.getBoundingClientRect();
+    const controls=[...node.querySelectorAll('input:not([type="hidden"]),textarea,button,.notification-editor-preview')].filter(el=>el.getClientRects().length);
+    return controls.length>8&&controls.every(el=>{const rect=el.getBoundingClientRect();return rect.left>=bounds.left-1&&rect.right<=bounds.right+1;});
+  }),'Every editor control, including variable chips and timing bell, is inside the white editor');
+  await longEditor.locator('[data-notification-timing-toggle]').click();
+  assert.ok(await longEditor.locator('[data-notification-timing-fields]').isVisible());
+  assert.ok(await longEditor.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'Delay fields cannot widen the editor');
   await notificationScreen.locator('[data-chat-back]').click();
   await notificationScreen.locator('[data-chat-settings]').waitFor({state:'visible'});
   await notificationScreen.locator('[data-chat-back]').click();
