@@ -8521,7 +8521,7 @@ try {
   const mobileCards=settingsH.locator('[data-settings-h-scroll] .settings-overview-card');
   await mobileCards.first().waitFor({state:'visible'});
   assert.deepEqual(await mobileCards.evaluateAll(nodes=>nodes.map(node=>node.dataset.settingsSectionOwner)),
-    ['online-booking','integrations','notifications','tags','documents']);
+    ['online-booking','integrations','tags','documents']);
   assert.ok(await settingsH.evaluate(node=>!node.closest('[data-v2-z]')&&Boolean(node.parentElement.querySelector('[data-v2-front][hidden]'))));
   assert.ok(await mobileCards.evaluateAll(nodes=>nodes.every((node,i)=>!i||node.getBoundingClientRect().top>nodes[i-1].getBoundingClientRect().bottom)));
   const hBefore=(await settingsPhone.locator('[data-v2-header]').boundingBox()).y;
@@ -8538,10 +8538,17 @@ try {
     const style=getComputedStyle(node);
     return style.backgroundColor==='rgba(0, 0, 0, 0)'&&style.color==='rgb(224, 214, 214)';
   }));
-  await settingsH.locator('[data-settings-tile="notifications"]').click();
-  const notificationCard=settingsH.locator('.settings-notification-card');
-  const notificationTitle=notificationCard.locator('[data-settings-tile="notifications"]');
-  const settingsNotice=notificationCard.locator('[data-settings-panel="notifications"]');
+  assert.equal(await settingsH.locator('[data-settings-section-owner="notifications"]').count(),0);
+  await settingsBack.click();
+  await settingsPhone.locator('[data-v2-workspace-chat]').click();
+  const notificationScreen=settingsPhone.locator('[data-professional-chat-screen]');
+  await notificationScreen.locator('[data-chat-settings]').click();
+  await settingsPhone.getByRole('menuitem',{name:'Уведомления',exact:true}).click();
+  const notificationCard=notificationScreen.locator('.settings-notification-card');
+  const settingsNotice=notificationScreen.locator('[data-settings-panel="notifications"]');
+  await settingsNotice.waitFor({state:'visible'});
+  assert.ok(await notificationScreen.locator('[data-notification-delivery-report]').isVisible());
+  assert.ok(await notificationScreen.locator('[data-notification-card-info]').isVisible());
   assert.equal(await settingsNotice.locator('[data-settings-detail-close]').count(),0);
   assert.equal(await notificationCard.locator('.settings-inline-heading').count(),1,'One heading in the single expandable card');
   const noticeTable=settingsNotice.locator('table');
@@ -8572,9 +8579,12 @@ try {
   await bookingGroup.click();
   await firstNotice.waitFor({state:'visible'});
   assert.ok(!await financeNotice.isVisible());
-  await notificationTitle.click();
-  await settingsNotice.waitFor({state:'hidden'});
-  assert.equal(await notificationTitle.getAttribute('aria-expanded'),'false');
+  await notificationScreen.locator('[data-chat-back]').click();
+  await notificationScreen.locator('[data-chat-settings]').waitFor({state:'visible'});
+  await notificationScreen.locator('[data-chat-back]').click();
+  await notificationScreen.waitFor({state:'detached'});
+  await settingsPhone.evaluate(()=>{location.hash='settings';window.dispatchEvent(new HashChangeEvent('hashchange'));});
+  await settingsH.waitFor({state:'visible'});
   const settingsStage=settingsPhone.locator('.v2-app__stage');
   const baseSettingsZ=settingsStage.locator('[data-v2-front] > [data-v2-z]');
   for (const [trigger,form,action,label] of [
@@ -8875,7 +8885,7 @@ try {
   assert.equal(await chatScreen.locator('[data-chat-settings] svg circle').count(),3,'Shared ellipsis, not account settings');
   await chatScreen.locator('[data-chat-settings]').click();
   await chatMenu.waitFor({state:'visible'});
-  assert.deepEqual(await chatMenu.getByRole('menuitem').allTextContents(),['Рассылка','Группы людей','Шаблоны сообщений']);
+  assert.deepEqual(await chatMenu.getByRole('menuitem').allTextContents(),['Рассылка','Группы людей','Шаблоны сообщений','Уведомления']);
   await chatMenu.getByRole('menuitem',{name:'Рассылка'}).click();
   await chatScreen.locator('[data-recipient-many]').waitFor({state:'visible'});
   assert.equal(await chatScreen.locator('[data-recipient-one]').count(),0);
@@ -8903,7 +8913,7 @@ try {
   await chatScreen.locator('[data-chat-thread]').first().waitFor({state:'attached'});
   assert.equal(await chatSearch.inputValue(),'Анна','List query survives thread Back');
   await chatSearch.fill('');
-  assert.ok(await chatScreen.locator('[data-chat-thread] .list-entry__text small').first().evaluate(node=>{
+  assert.ok(await chatScreen.locator('[data-chat-thread]').filter({hasText:'Тестовый контакт'}).locator('.list-entry__text small').first().evaluate(node=>{
     const style=getComputedStyle(node);return style.whiteSpace==='nowrap'&&style.textOverflow==='ellipsis';
   }),'List preview occupies one line');
   let releaseHistory,releaseChannels;
