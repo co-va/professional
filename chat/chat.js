@@ -451,10 +451,12 @@ async function openThread(root, state, thread, previousMessages=[]) {
     }).catch(error=>{if(valid())updateHistory?.(messages,error);}),
     getCommunicationChannels(target).then(result=>{
       if(!valid())return;
-      const options=directChannelOptions(result?.channels,{defaultPush:false});
-      const previousChannel=lastDirectChannel(messages);
-      const channel=options.some(option=>option.value==='PUSH')?'PUSH':options.some(option=>option.value===previousChannel)?previousChannel:(options[0]?.value||'');
-      setChannels(options,channel);
+      const channelOptions = directChannelOptions(result?.channels, { defaultPush: false });
+      const previousChannel = lastDirectChannel(messages);
+      const channel = channelOptions.some((option) => option.value === 'PUSH') ? 'PUSH'
+        : channelOptions.some((option) => option.value === previousChannel) ? previousChannel
+        : (channelOptions[0]?.value || '');
+      setChannels(channelOptions,channel);
     }).catch(()=>{if(valid())setChannels([],'');}),
   ]);
 }
