@@ -834,14 +834,16 @@ function renderSuspended() {
 
 function startRegularPlatformNotices() {
   disposePlatformNotices();
+  let previousAccess=JSON.stringify(getAccess());
   disposePlatformNotices = startPlatformNotices({
     onAccessChanged: async () => {
-      const before=JSON.stringify(getAccess());
       await loadAccess();
+      const currentAccess=JSON.stringify(getAccess()),unchanged=previousAccess===currentAccess;
+      previousAccess=currentAccess;
       const supportOpen=Boolean(app.querySelector('[data-platform-support-active]'));
       // A receipt for an already-current technical notice does not interrupt
       // the support conversation. Real entitlement changes still update H.
-      if(before===JSON.stringify(getAccess()))return;
+      if(unchanged)return;
       if (getAccess().status === 'SUSPENDED') {
         renderSuspended();
         if(supportOpen)openPlatformSupportScreen(app);
