@@ -363,16 +363,28 @@ function bindThreadSearch(root, load) {
   const input=wrapper?.querySelector('input');
   const log=root.querySelector('[data-chat-log]');
   if(!toggle||!input||!log)return;
-  const initial=log.innerHTML;
+  const initial=log.innerHTML,originalIds=new Set([...log.querySelectorAll('[data-message-id]')].map(el=>el.dataset.messageId));
   let revision=0,timer=0,scroll=log.scrollTop;
   const restore=()=>{log.innerHTML=initial;log.scrollTop=scroll;};
+  const close=(id='')=>{
+    if(wrapper.hidden)return;
+    wrapper.hidden=true;toggle.setAttribute('aria-expanded','false');
+    clearTimeout(timer);revision++;input.value='';restore();
+    if(id) [...log.querySelectorAll('[data-message-id]')].find(el=>el.dataset.messageId===id)?.scrollIntoView({block:'center'});
+  };
   toggle.setAttribute('aria-expanded','false');
   toggle.addEventListener('click',()=>{
-    wrapper.hidden=!wrapper.hidden;
-    toggle.setAttribute('aria-expanded',String(!wrapper.hidden));
-    if(wrapper.hidden){clearTimeout(timer);revision++;input.value='';restore();}
-    else {scroll=log.scrollTop;input.focus();}
+    if(!wrapper.hidden){close();return;}
+    scroll=log.scrollTop;wrapper.hidden=false;toggle.setAttribute('aria-expanded','true');input.focus();
   });
+  root.querySelector('[data-message-composer]')?.addEventListener('focusin',()=>close());
+  root.querySelector('[data-message-composer]')?.addEventListener('click',()=>close());
+  log.addEventListener('click',event=>{
+    if(!input.value.trim()){close();return;}
+    const id=event.target.closest('[data-message-id]')?.dataset.messageId;
+    if(id&&originalIds.has(id))close(id);
+  });
+  log.addEventListener('scroll',()=>{if(!input.value.trim())close();});
   input.addEventListener('input',()=>{
     clearTimeout(timer);
     const version=++revision,q=input.value.trim();
