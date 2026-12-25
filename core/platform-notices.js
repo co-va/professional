@@ -1,6 +1,8 @@
 import { apiRequest, apiResponseJson as jsonResponse } from './auth.js';
+import { getPlatformSupportSummary } from './communications/platform-support.js';
 import { button, escapeHtml, modal, mountModal } from '../ui/ui.js';
 
+const SUPPORT_NOTICE_TYPES=new Set(['ACCESS_STATUS_CHANGED','CAPABILITY_CHANGED','LIVE_ENABLED']);
 const PLATFORM_PUSH_OPT_OUT_KEY = 'va-tools.platform.push.opt-out';
 let platformPushConfigurationCache = null;
 
@@ -197,6 +199,8 @@ export function startPlatformNotices({
   let timer = null;
   let pushPromptShown = false;
   const shown = new Set();
+  const refreshedSupportNotices = new Set();
+  let supportAvailable = null;
 
   if (platformPushSupported()) {
     void navigator.serviceWorker.register('/service-worker.js', { scope:'/' }).catch(() => undefined);
@@ -266,9 +270,29 @@ export function startPlatformNotices({
     busy = true;
     try {
       const rows = await listNotices();
-      const unread = (Array.isArray(rows) ? rows : [])
+      let unread = (Array.isArray(rows) ? rows : [])
         .filter((item) => !item.readAt && !shown.has(item.id))
         .sort((a, b) => Date.parse(b.createdAt || 0) - Date.parse(a.createdAt || 0));
+      const supportNotices=unread.filter(item=>SUPPORT_NOTICE_TYPES.has(item.type));
+      if(supportNotices.length){
+        // Do not open or auto-ack a technical message twice once the exact
+        // original is available in Support. Old servers retain their modal.
+        if(supportAvailable!==true){
+          try{supportAvailable=Boolean(await getPlatformSupportSummary());}
+          catch{supportAvailable=null;}
+        }
+        if(supportAvailable!==false){
+          const changed=supportNotices.filter(item=>!refreshedSupportNotices.has(item.id)
+            && ['CAPABILITY_CHANGED','ACCESS_STATUS_CHANGED','LIVE_ENABLED'].includes(item.type));
+          if(changed.length){
+            try{
+              await onAccessChanged(changed[0]);
+              changed.forEach(item=>refreshedSupportNotices.add(item.id));
+            }catch{}
+          }
+          unread=unread.filter(item=>!SUPPORT_NOTICE_TYPES.has(item.type));
+        }
+      }
       const item = unread[0];
       if (!item) return;
 
