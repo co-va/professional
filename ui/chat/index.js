@@ -155,6 +155,7 @@ async function fileAttachment(file) {
 
 export function bindMessageAttachments(form,{supportImages=false}={}) {
   const selected = [];
+  let selectionReady=Promise.resolve(true),selectionVersion=0;
   const input = form?.querySelector('[data-message-attachment-input]');
   const trigger = form?.querySelector('[data-message-attachment]');
   const preview = form?.querySelector('[data-message-attachment-preview]');
@@ -163,18 +164,22 @@ export function bindMessageAttachments(form,{supportImages=false}={}) {
     preview.innerHTML = selected.map((item) => `<span class="message-composer__attachment-chip">${text(item.name || 'Медиа')}</span>`).join('');
   };
   trigger?.addEventListener('click', () => input?.click());
-  input?.addEventListener('change', async () => {
+  input?.addEventListener('change', () => {
+    const version=++selectionVersion;
     const selectedFiles=[...(input.files||[])];
     const files = selectedFiles.slice(0, 3);
+    selectionReady=(async()=>{
     try {
       if(supportImages&&(selectedFiles.length>3||files.reduce((sum,file)=>sum+file.size,0)>8*1024*1024
         ||files.some(file=>!['image/png','image/jpeg','image/webp','image/gif'].includes(String(file.type).toLowerCase())))){
         throw new Error('В поддержку можно прикрепить до 3 изображений PNG, JPEG, WebP или GIF, всего до 8 МБ');
       }
       const next = (await Promise.all(files.map(fileAttachment))).filter(Boolean);
+      if(version!==selectionVersion)return false;
       selected.splice(0, selected.length, ...next);
-      redraw();
+      redraw();return true;
     } catch (error) {
+      if(version!==selectionVersion)return false;
       selected.splice(0, selected.length);
       if (input) input.value = '';
       redraw();
@@ -184,9 +189,13 @@ export function bindMessageAttachments(form,{supportImages=false}={}) {
         action: 'Закрыть',
         variant: 'technical',
       });
+      return false;
     }
+    })();
   });
-  return () => [...selected];
+  const attachments=()=>[...selected];
+  attachments.waitForReady=()=>selectionReady;
+  return attachments;
 }
 
 export function initMessageComposer(root = document) {
