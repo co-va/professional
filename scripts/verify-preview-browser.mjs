@@ -8751,7 +8751,7 @@ try {
   await settingsBack.click();
   await settingsH.waitFor({state:'detached'});
   assert.ok(await settingsPhone.locator('[data-v2-app].is-deck-open').isVisible());
-  console.log('PASS: Mobile settings open on H, the top is fixed, five sections scroll and notifications use one grouped table');
+  console.log('PASS: Mobile settings H scrolls independently; Chat owns the two notification sectors and grouped table');
   await settingsPhone.close();
   const desktopSettingsPage=await browser.newPage({serviceWorkers:'block',viewport:{width:1280,height:900}});
   await installLocalUuid(desktopSettingsPage);
@@ -8913,9 +8913,12 @@ try {
   await chatScreen.locator('[data-chat-thread]').first().waitFor({state:'attached'});
   assert.equal(await chatSearch.inputValue(),'Анна','List query survives thread Back');
   await chatSearch.fill('');
-  assert.ok(await chatScreen.locator('[data-chat-thread]').filter({hasText:'Тестовый контакт'}).locator('.list-entry__text small').first().evaluate(node=>{
-    const style=getComputedStyle(node);return style.whiteSpace==='nowrap'&&style.textOverflow==='ellipsis';
-  }),'List preview occupies one line');
+  const previewStyle=await chatScreen.locator('[data-chat-thread]').filter({hasText:'Тестовый контакт'}).locator('.list-entry__text small').first().evaluate(node=>{
+    const style=getComputedStyle(node);return {whiteSpace:style.whiteSpace,textOverflow:style.textOverflow,overflow:style.overflow,row:node.closest('[data-chat-thread]').className,height:node.clientHeight,scrollWidth:node.scrollWidth,clientWidth:node.clientWidth};
+  });
+  assert.equal(previewStyle.whiteSpace,'nowrap',JSON.stringify(previewStyle));
+  assert.equal(previewStyle.textOverflow,'ellipsis',JSON.stringify(previewStyle));
+  assert.equal(previewStyle.overflow,'hidden',JSON.stringify(previewStyle));
   let releaseHistory,releaseChannels;
   chatHistoryGate=new Promise(resolve=>{releaseHistory=resolve;});
   chatChannelGate=new Promise(resolve=>{releaseChannels=resolve;});
