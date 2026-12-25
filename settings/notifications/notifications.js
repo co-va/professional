@@ -1,4 +1,4 @@
-import { settingsSectionHeader, setSettingsDetailOpen } from '../settings.js';
+import { settingsSectionHeader } from '../settings.js';
 import { compactCheck } from '../../ui/selection/check-list.js';
 import {
   getNotificationCatalog,
@@ -753,29 +753,14 @@ export async function render(root) {
   }
 }
 
-/** Existing settings editor, moved into the Chat H surface. */
+/** Existing delivery and rules owners on two white sectors of Chat H. */
 export function renderChatNotificationSettings(root) {
-  root.innerHTML = '<div class="settings-overview settings-overview--mobile"><section class="settings-overview-card settings-notification-card" data-settings-section-owner="notifications"><div class="settings-inline-heading settings-notification-card-heading"><button type="button" class="settings-notification-title" data-settings-tile="notifications" aria-expanded="false" aria-controls="settings-panel-notifications"><span>Уведомления</span><span class="settings-notification-chevron" aria-hidden="true">⌄</span></button><div class="settings-notification-card-actions">'+button('Сохранить',{type:'submit',className:'settings-h-action',data:'data-notification-card-save form="settings-notification-delivery-form" hidden'})+deliveryReportButton()+compactButton({kind:'info',data:'data-notification-card-info',aria:'О доставке уведомлений'})+'</div></div><div data-notification-delivery-card></div><section id="settings-panel-notifications" class="settings-notification-inline-detail" data-settings-panel="notifications" data-settings-detail data-settings-section-owner="notifications" hidden><div data-settings-embedded></div></section></section></div>';
-  const card=root.querySelector('.settings-notification-card');
-  const panel=card.querySelector('[data-settings-panel]');
-  const detail=panel.querySelector('[data-settings-embedded]');
-  let mounted=false,pending=false;
-  async function toggle() {
-    const show=panel.hidden;
-    setSettingsDetailOpen(panel,show);
-    if(!show||mounted||pending)return;
-    pending=true;
-    detail.innerHTML=emptyState('Загрузка','Загружаем настройки.');
-    try { await render(detail);mounted=true; }
-    finally { pending=false; }
-  }
-  card.querySelector('[data-settings-tile]').addEventListener('click',()=>void toggle());
-  card.addEventListener('click',event=>{
-    if(event.target.closest('button,input,select,textarea,label,[data-settings-detail],[data-notification-delivery-status]'))return;
-    void toggle();
-  });
-  card.querySelector('[data-notification-delivery-report]').addEventListener('click',openDeliveryReport);
-  const host=card.querySelector('[data-notification-delivery-card]');
+  root.innerHTML = '<div class="settings-overview settings-overview--mobile"><section class="settings-overview-card settings-notification-card" data-settings-section-owner="notifications"><div class="settings-inline-heading settings-notification-card-heading"><strong>Доставка</strong><div class="settings-notification-card-actions">'+button('Сохранить',{type:'submit',className:'settings-h-action',data:'data-notification-card-save form="settings-notification-delivery-form" hidden'})+'</div></div><div data-notification-delivery-card></div></section><section class="settings-overview-card settings-notification-rules" data-settings-panel="notifications" data-settings-section-owner="notifications"><div data-settings-embedded></div></section></div>';
+  const screen=root.closest('[data-professional-chat-screen]');
+  screen.querySelector('[data-notification-delivery-report]').addEventListener('click',openDeliveryReport);
+  screen.querySelector('[data-notification-card-info]').addEventListener('click',openPushInfo);
+  const host=root.querySelector('[data-notification-delivery-card]');
   host.innerHTML=emptyState('Загрузка','Загружаем настройки доставки.');
   void renderDeliveryCard(host);
+  void render(root.querySelector('[data-settings-embedded]'));
 }
