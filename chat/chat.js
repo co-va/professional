@@ -10,7 +10,8 @@ import {
   saveCommunicationGroup,
   sendBroadcast,
 } from '../core/communications/broadcasts.js';
-import { findPeopleByPhone, getAllPeople } from '../core/people/data.js';
+import { getAllPeople } from '../core/people/data.js';
+import { phonesMatch } from '../core/phone/index.js';
 import {
   button,
   checkList,
@@ -27,9 +28,9 @@ import {
   textareaField,
   escapeHtml,
 } from '../ui/ui.js';
-import { bindMessageAttachments, initMessageComposer, messageComposer } from '../ui/chat/index.js';
-import { mountChatChannelHeader, mountChatList, mountChatThread } from '../core/chat/runtime.js';
-import { ADD_ICON, ACCOUNT_SETTINGS_ICON } from '../ui/buttons/index.js';
+import { initMessageComposer, messageComposer } from '../ui/chat/index.js';
+import { openChatDropdown, mountChatList, mountChatThread } from '../core/chat/runtime.js';
+import { ACCOUNT_SETTINGS_ICON } from '../ui/buttons/index.js';
 import { v2BackIcon } from '../ui/v2/z-affordance.js';
 import { settingsPanel } from '../ui/settings/index.js';
 import { formView } from '../ui/forms/index.js';
@@ -50,26 +51,22 @@ function directChannelOptions(channels = [], { defaultPush = true } = {}) {
     .map((value) => ({ value, label: DIRECT_CHANNEL_LABELS[value] }));
 }
 
-function personNameByPhone(phone, uei = '') {
-  const people = findPeopleByPhone(phone);
-  const person = people.find((item) => !uei || String(item.uei || '') === String(uei)) || people[0];
-  const name = [person?.name, person?.surname].filter(Boolean).join(' ').trim();
-  return name || String(phone || 'Человек');
+function threadAccountId(thread = {}) {
+  const key=String(thread.threadKey||'');
+  return key.startsWith('account:') ? key.slice(8) : String(thread.accountId||'');
 }
 
 function threadTitle(thread = {}) {
-  const phone = String(thread?.personPhone || '').trim();
-  const uei = String(thread?.uei || '').trim();
-  if (phone) return personNameByPhone(phone, uei);
-  if (uei) {
-    const person = getAllPeople().find((item) => String(item?.uei || '') === uei);
-    const name = [person?.name, person?.surname].filter(Boolean).join(' ').trim();
-    if (name) return name;
-  }
-  const display = String(thread?.display || '').trim();
-  if (display) return display;
-  if (String(thread?.channel || '').trim().toUpperCase() === 'TELEGRAM' && String(thread?.externalThreadId || '').trim()) return 'Telegram';
-  return 'Человек';
+  const people=getAllPeople();
+  const accountId=threadAccountId(thread);
+  const local=thread.personKey ? people.find(person=>String(person.key)===String(thread.personKey))
+    : accountId ? people.find(person=>(person.accounts||[]).includes(accountId)) : null;
+  if(local)return personName(local);
+  if(thread.display)return String(thread.display);
+  const phone=String(thread.personPhone||''),uei=String(thread.uei||'');
+  const matches=people.filter(person=>phone&&uei&&phoneOf(person)===phone&&String(person.uei||'')===uei);
+  if(matches.length===1)return personName(matches[0]);
+  return phone || (thread.externalThreadId ? 'Telegram' : 'Человек');
 }
 
 function personName(person = {}) {
@@ -101,15 +98,13 @@ function lastDirectChannel(messages = []) {
 function renderChatSurface(root, {
   title = 'Чат',
   a = { kind: 'settings', data: 'data-chat-settings', aria: 'Настройки чата' },
-  c = null,
-  d = null,
   body = '',
   mode = '',
 } = {}) {
   const action = (slot, icon) => slot ? `<button type="button" class="professional-chat-action" ${slot.data} aria-label="${escapeHtml(slot.aria || '')}">${icon}</button>` : '';
   root.innerHTML = `<header class="professional-chat-header">
     <button type="button" class="professional-chat-action" data-chat-back aria-label="Назад">${v2BackIcon()}</button>
-    <h1>${escapeHtml(title)}</h1>${action(c, ADD_ICON)}${action(a, ACCOUNT_SETTINGS_ICON)}
+    <h1>${escapeHtml(title)}</h1>${action(a, ACCOUNT_SETTINGS_ICON)}
   </header><div data-chat-channel-header></div>
   <main class="professional-chat-body${mode === 'thread' ? ' professional-chat-body--thread' : ''}">${body}</main>`;
   root.querySelector('[data-chat-back]')?.addEventListener('click', root.chatBack);
@@ -117,47 +112,42 @@ function renderChatSurface(root, {
 }
 
 function peopleList() {
-  return getAllPeople().filter((person) => person.key && phoneOf(person));
+  return getAllPeople().filter(person=>person.key);
 }
 
 function personByKey(key) {
-  return peopleList().find((person) => String(person.key) === String(key)) || null;
+  return peopleList().find(person=>String(person.key)===String(key))||null;
 }
 
+function contactThread(person) {
+  const accounts=[...new Set(person.accounts||[])];
+  return { personKey:person.key, personPhone:phoneOf(person), uei:person.uei||'',
+    accountId:accounts.length===1?accounts[0]:'', display:personName(person), emptyContact:true };
+}
 
-function openProfessionalContacts(root, state) {
-  ++state.request;
-  state.view = 'contacts';
-  const people = peopleList();
-  renderChatSurface(root, {
-    title: 'Контакты',
-    a: null,
-    body: `<input class="professional-chat-search" type="search" data-chat-contact-search placeholder="Поиск по имени или коду" aria-label="Поиск контактов">${people.length
-      ? v2ListEntries(people.map((person, index) => v2ListEntry({
-          title: personName(person),
-          subtitle: phoneOf(person),
-          data: `data-chat-contact="${index}"`,
-          aria: `Открыть диалог с ${personName(person)}`,
-        })))
-      : emptyState('Контактов пока нет', 'База людей пока пустая.')}`,
+// History stays authoritative. Contacts without a thread are read-only list entries,
+// matched only through an exact account or unambiguous legacy thread identity.
+function mergeContactThreads(threads) {
+  const history=Array.isArray(threads)?threads:[];
+  const people=peopleList();
+  const historyKeys=new Set(history.map(thread=>String(thread.threadKey||'')).filter(Boolean));
+  const contactKeys=new Set();
+  const empty=people.filter(person=>{
+    const accounts=[...new Set(person.accounts||[])];
+    if(accounts.some(id=>historyKeys.has('account:'+id)))return false;
+    const account=accounts.length===1?'account:'+accounts[0]:'';
+    if(account&&contactKeys.has(account))return false;
+    if(account)contactKeys.add(account);
+    if(!accounts.length){
+      const exact=[person.uei&&'uei:'+person.uei,phoneOf(person)&&'phone:'+phoneOf(person)].filter(Boolean);
+      if(exact.some(key=>historyKeys.has(key)&&people.filter(other=>key==='uei:'+other.uei||key==='phone:'+phoneOf(other)).length===1))return false;
+    }
+    return true;
   });
-  const nodes = [...root.querySelectorAll('[data-chat-contact]')];
-  root.querySelector('[data-chat-contact-search]')?.addEventListener('input', (event) => {
-    const query = event.target.value.trim().toLocaleLowerCase('ru-RU');
-    nodes.forEach((node, index) => {
-      const person = people[index];
-      node.hidden = ![personName(person), phoneOf(person), person.uei].join(' ').toLocaleLowerCase('ru-RU').includes(query);
-    });
-  });
-  nodes.forEach((node) => node.addEventListener('click', () => {
-    const person = people[Number(node.dataset.chatContact)];
-    if (!person) return;
-    void openThread(root, state, { personPhone: phoneOf(person), uei: person.uei || '' });
-  }));
+  return [...history,...empty.map(contactThread)];
 }
 
 function recipientLabel(recipient = {}) {
-  if (recipient.mode === 'one') return personName(personByKey(recipient.personKeys?.[0]) || {});
   if (recipient.mode === 'many') return `Выбрано: ${recipient.personKeys?.length || 0}`;
   if (recipient.mode === 'group') return recipient.groupName || 'Группа';
   if (recipient.mode === 'all') return 'Все люди';
@@ -185,75 +175,37 @@ async function renderCompose(root, state, recipient) {
   const request = ++state.request;
   state.view = 'compose';
   state.recipient = recipient;
-  const allowsAttachments = recipient.mode === 'one';
-  const directPerson = allowsAttachments ? personByKey(recipient.personKeys?.[0]) : null;
-  if (allowsAttachments && !directPerson) throw new Error('Человек не найден');
-  const channelState = directPerson
-    ? await getCommunicationChannels({ phone: phoneOf(directPerson), uei: directPerson.uei || '' }).catch(() => ({ channels: ['PUSH'] }))
-    : null;
-  if (!root.isConnected || request !== state.request) return;
-  const directOptions = directPerson ? directChannelOptions(channelState?.channels) : [];
-  const broadcastChannel = recipient.mode === 'one'
-    ? ''
-    : select({
-        label: 'Канал',
-        name: 'broadcastChannel',
-        value: 'TELEGRAM',
-        options: [
-          { value: 'TELEGRAM', label: 'Telegram' },
-          { value: 'EMAIL', label: 'Email' },
-        ],
-      });
   renderChatSurface(root, {
-    title: recipient.mode === 'many' ? 'Групповой чат' : 'Новое сообщение',
-    c: { kind: 'contacts', data: 'data-chat-contacts', aria: 'Контакты' },
+    title: 'Рассылка',
     body: `
       <div class="action-block"><strong>Кому: ${recipientLabel(recipient)}</strong></div>
-      ${broadcastChannel}
+      ${select({label:'Канал',name:'broadcastChannel',value:'TELEGRAM',options:[
+        {value:'TELEGRAM',label:'Telegram'},{value:'EMAIL',label:'Email'},
+      ]})}
       ${button('Выбрать шаблон', { variant: 'secondary', data: 'data-profile-template-choose' })}
-      ${messageComposer({
-        placeholder: 'Написать сообщение...',
-        attachments: allowsAttachments,
-        attachmentTrigger: 'composer',
-      })}
+      ${messageComposer({placeholder:'Написать сообщение...',attachments:false})}
     `,
   });
-  const selectedDirectChannel = directPerson
-    ? mountChatChannelHeader(root, { channelOptions: directOptions, channel: 'PUSH' })
-    : () => '';
   root.querySelector('[data-chat-settings]')?.addEventListener('click', () => openProfileChatSettings(root, state));
-  root.querySelector('[data-chat-contacts]')?.addEventListener('click', () => openProfessionalContacts(root, state));
   const form = root.querySelector('[data-message-composer]');
   const input = form?.querySelector('[name="message"]');
-  const getAttachments = allowsAttachments ? bindMessageAttachments(form) : () => [];
   root.querySelector('[data-profile-template-choose]')?.addEventListener('click', () => void chooseTemplate(input));
   form?.addEventListener('submit', async (event) => {
     event.preventDefault();
     const body = String(input?.value || '').trim();
-    const attachments = getAttachments();
-    if (!body && !attachments.length) return;
+    if (!body) return;
     const submit = form.querySelector('button[type="submit"]');
     if (submit) submit.disabled = true;
     try {
-      if (recipient.mode === 'one') {
-        await sendCommunicationMessage({
-          channel: selectedDirectChannel() || 'PUSH',
-          phone: phoneOf(directPerson),
-          uei: directPerson.uei || '',
-          body,
-          attachments,
-        });
-      } else {
-        await sendBroadcast({
-          channel: String(root.querySelector('[name="broadcastChannel"]')?.value || 'TELEGRAM'),
-          all: recipient.mode === 'all',
-          personKeys: recipient.mode === 'many' ? recipient.personKeys || [] : [],
-          groupId: recipient.mode === 'group' ? recipient.groupId || '' : '',
-          name: recipientLabel(recipient),
-          body,
-        });
-      }
-      await renderThreads(root, state);
+      await sendBroadcast({
+        channel: String(root.querySelector('[name="broadcastChannel"]')?.value || 'TELEGRAM'),
+        all: recipient.mode === 'all',
+        personKeys: recipient.mode === 'many' ? recipient.personKeys || [] : [],
+        groupId: recipient.mode === 'group' ? recipient.groupId || '' : '',
+        name: recipientLabel(recipient),
+        body,
+      });
+      if (root.isConnected && request === state.request) await renderThreads(root, state);
     } catch (error) {
       if (submit) submit.disabled = false;
       openNotice({
@@ -268,30 +220,13 @@ async function renderCompose(root, state, recipient) {
 
 function recipientOptions(root, state) {
   const layer = mountModal(document.body, modal(settingsPanel([
-    { label: 'Один человек', data: 'data-recipient-one' },
     { label: 'Несколько людей', data: 'data-recipient-many' },
     { label: 'Группа', data: 'data-recipient-group' },
     { label: 'Все люди', data: 'data-recipient-all' },
   ]), { title: 'Кому?', variant: 'x', surface: 'app' }));
-  layer?.querySelector('[data-recipient-one]')?.addEventListener('click', () => { layer.remove(); void chooseOne(root, state); });
   layer?.querySelector('[data-recipient-many]')?.addEventListener('click', () => { layer.remove(); void chooseMany(root, state); });
   layer?.querySelector('[data-recipient-group]')?.addEventListener('click', () => { layer.remove(); void chooseGroup(root, state); });
   layer?.querySelector('[data-recipient-all]')?.addEventListener('click', () => { layer.remove(); void renderCompose(root, state, { mode: 'all' }); });
-}
-
-async function chooseOne(root, state) {
-  const people = peopleList();
-  const layer = mountModal(document.body, modal(people.length ? v2ListEntries(people.map((person, index) => v2ListEntry({
-    title: personName(person),
-    subtitle: phoneOf(person),
-    data: `data-recipient-person="${index}"`,
-  }))) : emptyState('Людей нет', 'Некого выбрать для сообщения.'), { title: 'Человек', variant: 'q', surface: 'app' }));
-  layer?.querySelectorAll('[data-recipient-person]').forEach((node) => node.addEventListener('click', () => {
-    const person = people[Number(node.dataset.recipientPerson)];
-    if (!person) return;
-    layer.remove();
-    void openThread(root, state, { personPhone: phoneOf(person), uei: person.uei || '' });
-  }));
 }
 
 async function chooseMany(root, state) {
@@ -398,17 +333,25 @@ async function manageTemplates() {
 }
 
 function openProfileChatSettings(root, state) {
-  const layer = mountModal(document.body, modal(settingsPanel([
-    { label: 'Новое сообщение', data: 'data-chat-new-message' },
-    { label: 'Группы людей', data: 'data-chat-groups' },
-    { label: 'Шаблоны сообщений', data: 'data-chat-templates' },
-  ]), { title: 'Настройки сообщений', variant: 'x', surface: 'app' }));
-  layer?.querySelector('[data-chat-new-message]')?.addEventListener('click', () => {
-    layer.remove();
-    recipientOptions(root, state);
-  });
-  layer?.querySelector('[data-chat-groups]')?.addEventListener('click', () => { layer.remove(); void manageGroups(); });
-  layer?.querySelector('[data-chat-templates]')?.addEventListener('click', () => { layer.remove(); void manageTemplates(); });
+  openChatDropdown(root.querySelector('[data-chat-settings]'), 'Настройки сообщений', [
+    { label: 'Рассылка', data: 'data-chat-new-message', action: () => recipientOptions(root, state) },
+    { label: 'Группы людей', data: 'data-chat-groups', action: () => void manageGroups() },
+    { label: 'Шаблоны сообщений', data: 'data-chat-templates', action: () => void manageTemplates() },
+  ], item=>item.action());
+}
+
+function targetIsAmbiguous(thread, phone, uei) {
+  if(thread.externalThreadId)return false;
+  const people=peopleList();
+  const person=thread.personKey?personByKey(thread.personKey):null;
+  const account=threadAccountId(thread);
+  if(person&&(person.accounts||[]).length>1)return true;
+  const owners=people.filter(other=>
+    (phone&&(other.phones||[]).some(value=>phonesMatch(value,phone)))||
+    (uei&&String(other.uei||'')===uei));
+  if(account)return owners.some(other=>(other.accounts||[]).length>0&&!(other.accounts||[]).includes(account))
+    || owners.filter(other=>!(other.accounts||[]).length).length>0&&owners.length>1;
+  return owners.length>1;
 }
 
 async function openThread(root, state, thread) {
@@ -419,6 +362,11 @@ async function openThread(root, state, thread) {
   const uei = String(thread?.uei || '').trim();
   const externalThreadId = String(thread?.externalThreadId || '').trim();
   const title = threadTitle(thread);
+  if ((!phone&&!uei&&!externalThreadId)||targetIsAmbiguous(thread,phone,uei)) {
+    renderChatSurface(root,{title,a:null,body:emptyState('Чат недоступен',!phone&&!uei&&!externalThreadId
+      ? 'У контакта нет доступных данных для связи.' : 'Контакт связан с несколькими аккаунтами. Нельзя выбрать получателя однозначно.')});
+    return;
+  }
 
   renderChatSurface(root, {
     title,
@@ -429,10 +377,10 @@ async function openThread(root, state, thread) {
   try {
     const [messages, channelState] = await Promise.all([
       getCommunicationThread({ phone, uei, externalThreadId }),
-      getCommunicationChannels({ phone, uei, externalThreadId }).catch(() => ({ channels: externalThreadId ? [] : ['PUSH'] })),
+      getCommunicationChannels({ phone, uei, externalThreadId }).catch(() => ({ channels: [] })),
     ]);
     if (!root.isConnected || request !== state.request) return;
-    const channelOptions = directChannelOptions(channelState?.channels, { defaultPush: !externalThreadId });
+    const channelOptions = directChannelOptions(channelState?.channels, { defaultPush: false });
     const previousChannel = lastDirectChannel(messages);
     const channel = channelOptions.some((option) => option.value === 'PUSH') ? 'PUSH'
       : channelOptions.some((option) => option.value === previousChannel) ? previousChannel
@@ -454,11 +402,9 @@ async function openThread(root, state, thread) {
     if (!root.isConnected || request !== state.request) return;
     renderChatSurface(root, {
       title,
-      c: { kind: 'contacts', data: 'data-chat-contacts', aria: 'Контакты' },
       body: emptyState('Чат недоступен', 'Не удалось загрузить переписку.'),
     });
     root.querySelector('[data-chat-settings]')?.addEventListener('click', () => openProfileChatSettings(root, state));
-    root.querySelector('[data-chat-contacts]')?.addEventListener('click', () => openProfessionalContacts(root, state));
     openNotice({
       title: 'Чат недоступен',
       message: error instanceof Error && error.message ? error.message : 'Не удалось загрузить переписку',
@@ -474,7 +420,6 @@ async function renderThreads(root, state) {
   state.thread = null;
   renderChatSurface(root, {
     title: 'Чат',
-    c: { kind: 'contacts', data: 'data-chat-contacts', aria: 'Контакты' },
     body: emptyState('Загрузка', 'Получаем диалоги.'),
   });
 
@@ -483,25 +428,23 @@ async function renderThreads(root, state) {
     if (!root.isConnected || request !== state.request) return;
     mountChatList(root, {
       title: 'Чат',
-      threads,
+      threads: mergeContactThreads(threads),
+      query: state.listQuery ||= {},
       surface: (surface) => renderChatSurface(root, surface),
       onSettings: () => openProfileChatSettings(root, state),
-      onContacts: () => openProfessionalContacts(root, state),
       onOpenThread: (thread) => void openThread(root, state, thread),
       threadTitle: (thread) => threadTitle(thread),
-      threadSubtitle: (thread) => thread.body || (Array.isArray(thread.attachments) && thread.attachments.length ? 'Медиа' : 'Открыть диалог'),
-      threadTime: (thread) => messageTime(thread.createdAt),
+      threadSubtitle: (thread) => thread.emptyContact ? 'Нет переписки' : thread.body || (Array.isArray(thread.attachments) && thread.attachments.length ? 'Медиа' : 'Открыть диалог'),
+      threadTime: (thread) => thread.emptyContact ? '' : messageTime(thread.createdAt),
       emptyTitle: 'Чат пока пуст',
       emptyText: 'Сообщения и системные уведомления людей появятся здесь.',
     });
   } catch (error) {
     renderChatSurface(root, {
       title: 'Чат',
-      c: { kind: 'contacts', data: 'data-chat-contacts', aria: 'Контакты' },
       body: emptyState('Чат недоступен', 'Не удалось загрузить диалоги.'),
     });
     root.querySelector('[data-chat-settings]')?.addEventListener('click', () => openProfileChatSettings(root, state));
-    root.querySelector('[data-chat-contacts]')?.addEventListener('click', () => openProfessionalContacts(root, state));
     openNotice({
       title: 'Чат недоступен',
       message: error instanceof Error && error.message ? error.message : 'Не удалось загрузить диалоги',
@@ -531,7 +474,7 @@ export function openChatScreen(app, { personKey = '', personKeys = [] } = {}) {
   const state = { view: 'threads', thread: null, recipient: null, request: 0 };
   const keys = normalizedPersonKeys(personKeys);
   const person = personByKey(personKey || keys[0]);
-  const direct = keys.length > 1 || Boolean(person && phoneOf(person));
+  const direct = keys.length > 1 || Boolean(person);
   root.chatClose = () => {
     ++state.request;
     [...root.querySelectorAll('[data-v2-layer]')].reverse().forEach((layer) => layer.v2Close?.());
@@ -543,6 +486,6 @@ export function openChatScreen(app, { personKey = '', personKeys = [] } = {}) {
     else void renderThreads(root, state);
   };
   if (keys.length > 1) void renderCompose(root, state, { mode: 'many', personKeys: keys });
-  else if (person && phoneOf(person)) void openThread(root, state, { personPhone: phoneOf(person), uei: person.uei || '' });
+  else if (person) void openThread(root, state, contactThread(person));
   else void renderThreads(root, state);
 }

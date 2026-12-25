@@ -1,8 +1,12 @@
 import { chatTime } from '../../ui/utils/date-time.js';
 import {
+  button,
+  compactButton,
   emptyState,
   field,
   initSegmentControls,
+  modal,
+  mountModal,
   openNotice,
   segmentControl,
   setV2ZHeaderRows,
@@ -54,6 +58,37 @@ export function normalizeChatMessages(messages = []) {
     .map((message) => ({ ...message, time: message?.time || chatTime(message?.createdAt) }));
 }
 
+// Use the application's existing anchored action-menu/portal, not a second chat modal.
+export function openChatDropdown(anchor, title, items, onSelect) {
+  if (!anchor) return null;
+  anchor.dataset.v2AnchorWidth = '240';
+  const layer = mountModal(anchor, modal(
+    `<div class="desktop-q-action-menu" data-chat-dropdown>${items.map((item, index) =>
+      button(item.label, { variant: 'secondary', data: `data-chat-menu-choice="${index}" ${item.data||''}${item.checked == null ? '' : ` aria-pressed="${item.checked}"`}` })).join('')}</div>`,
+    { title, variant: 'x', xRole: 'picker', className: 'desktop-q-action-popup' }
+  ));
+  layer?.querySelectorAll('[data-chat-menu-choice]').forEach(node => node.addEventListener('click', () => {
+    const item = items[Number(node.dataset.chatMenuChoice)];
+    layer.v2Close?.();
+    if (item) onSelect(item);
+  }));
+  return layer;
+}
+
+const CHAT_FILTERS = {
+  status: [['all','Все контакты'],['unread','Непрочитанные'],['read','Прочитанные']],
+  channel: [['all','Все каналы'],['CHAT','Чат'],['TELEGRAM','Telegram'],['EMAIL','Email']],
+  period: [['all','За всё время'],['1','За 24 часа'],['7','За 7 дней'],['30','За 30 дней']],
+};
+const CHAT_SORTS = [['newest','Сначала новые'],['oldest','Сначала старые'],['name-asc','Имя: от А до Я'],['name-desc','Имя: от Я до А'],['unread','Сначала непрочитанные']];
+const CHAT_DEFAULT_QUERY = { text:'', status:'all', channel:'all', period:'all', sort:'newest' };
+const lastMessageTime = thread => Date.parse(thread?.lastMessageAt || thread?.createdAt) || 0;
+const unreadCount = thread => Math.max(0,Number(thread?.unreadCount)||0);
+const channelOf = thread => {
+  const value=String(thread?.channel||'').trim().toUpperCase();
+  return ['PUSH','IN_APP','CHAT'].includes(value) ? 'CHAT' : value;
+};
+
 export function mountChatList(root, {
   title = 'Чат',
   threads = [],
@@ -68,6 +103,7 @@ export function mountChatList(root, {
   threadTitle = (thread) => String(thread?.title || ''),
   threadSubtitle = (thread) => String(thread?.subtitle || ''),
   threadTime = (thread) => String(thread?.time || ''),
+  query = {},
 } = {}) {
   if (typeof surface !== 'function') throw new Error('Chat surface owner is required');
   const values = Array.isArray(threads) ? threads : [];
@@ -87,7 +123,11 @@ export function mountChatList(root, {
     aria: `Открыть диалог ${threadTitle(thread)}`,
   }));
   const standalone = root.hasAttribute('data-professional-chat-screen');
-  const search = standalone ? '<input class="professional-chat-search" type="search" name="chatThreadSearch" placeholder="Поиск по имени или коду" aria-label="Поиск диалогов">' : values.length > 1
+  const search = standalone ? `<div class="professional-chat-toolbar">
+    <input class="professional-chat-search" type="search" name="chatThreadSearch" placeholder="Поиск по имени или коду" aria-label="Поиск диалогов">
+    ${compactButton({kind:'filter',data:'data-chat-filter aria-haspopup="dialog" aria-pressed="false"'})}
+    ${compactButton({kind:'sort',data:'data-chat-sort aria-haspopup="dialog" aria-pressed="false"'})}
+  </div>` : values.length > 1
     ? `<div data-chat-thread-search>${field({ label: 'Поиск', name: 'chatThreadSearch', placeholder: 'Найти диалог', autocomplete: 'off' })}</div>`
     : '';
   surface({
@@ -96,9 +136,9 @@ export function mountChatList(root, {
     a,
     c,
     d,
-    body: items.length
-      ? `${search}<div data-chat-thread-list>${v2ListEntries(items)}</div><p data-chat-thread-search-empty hidden>Ничего не найдено.</p>`
-      : `${standalone ? search : ''}${emptyState(emptyTitle, emptyText)}`,
+    body: items.length || standalone
+      ? `${search}<div data-chat-thread-list>${items.length ? v2ListEntries(items) : emptyState(emptyTitle, emptyText)}</div><p data-chat-thread-search-empty hidden>Ничего не найдено.</p>`
+      : emptyState(emptyTitle, emptyText),
   });
   root.querySelector('[data-chat-settings]')?.addEventListener('click', () => onSettings?.());
   root.querySelector('[data-chat-contacts]')?.addEventListener('click', () => onContacts?.());
@@ -109,19 +149,53 @@ export function mountChatList(root, {
     if (thread) onOpenThread?.(thread);
   }));
   const searchInput = root.querySelector('[name="chatThreadSearch"]');
-  searchInput?.addEventListener('input', () => {
-    const query = String(searchInput.value || '').trim().toLocaleLowerCase('ru-RU');
-    let visible = 0;
-    root.querySelectorAll('[data-chat-thread]').forEach((node) => {
-      const thread = values[Number(node.dataset.chatThread)];
-      const haystack = `${threadTitle(thread)} ${threadSubtitle(thread)} ${thread?.uei || ''} ${thread?.personPhone || ''}`.toLocaleLowerCase('ru-RU');
-      const matches = !query || haystack.includes(query);
-      node.hidden = !matches;
-      if (matches) visible += 1;
-    });
-    const empty = root.querySelector('[data-chat-thread-search-empty]');
-    if (empty) empty.hidden = visible > 0;
-  });
+  if (standalone) {
+    for (const [key,value] of Object.entries(CHAT_DEFAULT_QUERY)) query[key] ??= value;
+    searchInput.value=query.text;
+  }
+  const filter=root.querySelector('[data-chat-filter]'), sort=root.querySelector('[data-chat-sort]');
+  const collator=new Intl.Collator('ru',{sensitivity:'base',numeric:true});
+  const refresh = () => {
+    const words=String(searchInput?.value||'').trim().toLocaleLowerCase('ru-RU').split(/\s+/).filter(Boolean);
+    const nodes=[...root.querySelectorAll('[data-chat-thread]')];
+    const threadFor=node=>values[Number(node.dataset.chatThread)];
+    if(standalone) {
+      query.text=searchInput.value;
+      filter.setAttribute('aria-pressed',String(query.status!=='all'||query.channel!=='all'||query.period!=='all'));
+      sort.setAttribute('aria-pressed',String(query.sort!=='newest'));
+      nodes.sort((a,b)=>{
+        const x=threadFor(a),y=threadFor(b),time=lastMessageTime(y)-lastMessageTime(x);
+        const name=collator.compare(threadTitle(x),threadTitle(y));
+        if(!query.sort.startsWith('name-')&&Boolean(x.emptyContact)!==Boolean(y.emptyContact))return x.emptyContact?1:-1;
+        return query.sort==='name-asc'?name:query.sort==='name-desc'?-name:query.sort==='oldest'?-time:
+          query.sort==='unread'?unreadCount(y)-unreadCount(x)||time:time;
+      });
+      const parent=nodes[0]?.parentElement;
+      if(parent) nodes.forEach(node=>parent.append(node));
+    }
+    let visible=0;
+    for(const node of nodes) {
+      const thread=threadFor(node);
+      const haystack=`${threadTitle(thread)} ${threadSubtitle(thread)} ${thread?.uei||''} ${thread?.personPhone||''}`.toLocaleLowerCase('ru-RU');
+      const count=unreadCount(thread);
+      const matches=words.every(word=>haystack.includes(word))
+        && (!standalone || (query.status!=='unread'||count>0) && (query.status!=='read'||count===0&&!thread.emptyContact)
+          && (query.channel==='all'||channelOf(thread)===query.channel)
+          && (query.period==='all'||lastMessageTime(thread)>=Date.now()-Number(query.period)*86400000));
+      node.hidden=!matches;
+      if(matches)visible++;
+    }
+    const empty=root.querySelector('[data-chat-thread-search-empty]');
+    if(empty)empty.hidden=visible>0||!values.length;
+  };
+  if(standalone){
+    const choices=(key,values)=>values.map(([value,label])=>({key,value,label,checked:query[key]===value}));
+    const choose=item=>{query[item.key]=item.value;refresh();};
+    filter.addEventListener('click',()=>openChatDropdown(filter,'Фильтр',Object.entries(CHAT_FILTERS).flatMap(([key,values])=>choices(key,values)),choose));
+    sort.addEventListener('click',()=>openChatDropdown(sort,'Сортировка',choices('sort',CHAT_SORTS),choose));
+    refresh();
+  }
+  searchInput?.addEventListener('input',refresh);
 }
 
 export function mountChatThread(root, {
@@ -145,7 +219,9 @@ export function mountChatThread(root, {
   const c = onContacts ? { kind: 'contacts', data: 'data-chat-contacts', aria: 'Контакты' } : null;
   const standalone = root.hasAttribute('data-professional-chat-screen');
   const d = standalone ? null : { kind: 'attachment', data: 'data-chat-attachment', aria: 'Вложения' };
-  const composer = messageComposer({ attachments: true, attachmentTrigger: standalone ? 'composer' : 'external' });
+  const composer = standalone && !channelOptions.length
+    ? '<p role="status">Нет доступных каналов связи.</p>'
+    : messageComposer({ attachments: true, attachmentTrigger: standalone ? 'composer' : 'external' });
   const log = normalized.length ? messageThread(normalized, { viewer }) : emptyState('Сообщений пока нет', 'Напишите первое сообщение.');
   const body = standalone ? `<div data-chat-log role="log">${log}</div>${composer}` : `${log}${composer}`;
   surface({

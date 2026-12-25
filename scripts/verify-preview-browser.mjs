@@ -8782,38 +8782,89 @@ try {
   await installLocalUuid(chatPhone);
   await chatPhone.addInitScript(()=>localStorage.setItem('va-tools.auth.token','preview-smoke-synthetic-token'));
   chatPhone.on('pageerror',e=>errors.push(e.message));
-  const chatPerson={key:'smoke-chat-person',name:'Тестовый контакт',uei:'CHAT01',phones:['+79995550999']};
-  const chatMessage={id:'smoke-chat-message',personPhone:chatPerson.phones[0],uei:chatPerson.uei,display:chatPerson.name,channel:'CHAT',direction:'inbound',body:'Длинное сообщение для проверки однострочного превью. '.repeat(5),createdAt:'2026-01-05T11:00:00Z',unreadCount:2};
-  await chatPhone.route('**/*',async r=>{
+  const chatPerson={key:'smoke-chat-person',name:'Тестовый контакт',uei:'CHAT01',phones:['+79995550999'],accounts:['chat-account']};
+  const emptyChatPerson={key:'smoke-empty-chat-person',name:'Анна без переписки',phones:['+79995550998']};
+  const chatMessage={id:'smoke-chat-message',threadKey:'account:chat-account',personPhone:chatPerson.phones[0],uei:chatPerson.uei,display:chatPerson.name,channel:'CHAT',direction:'inbound',body:'Длинное сообщение для проверки однострочного превью. '.repeat(5),createdAt:new Date(Date.now()-3600000).toISOString(),unreadCount:2};
+  const chatRows=[chatMessage,{id:'chat-old-mail',threadKey:'account:old-mail',display:'Борис',channel:'EMAIL',body:'Письмо',createdAt:new Date(Date.now()-3*86400000).toISOString(),unreadCount:0},{id:'chat-telegram',threadKey:'telegram:smoke-ext',externalThreadId:'smoke-ext',display:'Вера',channel:'TELEGRAM',body:'Telegram',createdAt:new Date(Date.now()-7200000).toISOString(),unreadCount:1}];
+  const chatRoute=async r=>{
     const url=new URL(r.request().url());
     const path=url.pathname;
     if(isApi(url.href)){
       if(path.endsWith('/saas-access/me'))return r.fulfill({status:200,json:{tenantId:'preview-smoke',status:'ACTIVE',commercialMode:'LIVE',capabilities:['profile.access','journal.day.access','people.access','chat.access'].map(key=>({key,valueType:'BOOLEAN',enabled:true}))}});
-      if(path.endsWith('/business-state')||path.endsWith('/business-state/journal'))return r.fulfill({status:200,json:{people:[chatPerson],uei:journalRegistry(),records:[],recordEvents:[],events:[],notes:[]}});
-      if(path.endsWith('/communications/chat/threads'))return r.fulfill({status:200,json:[chatMessage]});
-      if(path.endsWith('/communications/chat/thread'))return r.fulfill({status:200,json:[chatMessage]});
-      if(path.endsWith('/communications/chat/channels'))return r.fulfill({status:200,json:{channels:['CHAT','EMAIL','TELEGRAM']}});
+      if(path.endsWith('/business-state')||path.endsWith('/business-state/journal'))return r.fulfill({status:200,json:{people:[chatPerson,emptyChatPerson],uei:journalRegistry(),records:[],recordEvents:[],events:[],notes:[]}});
+      if(path.endsWith('/communications/chat/threads'))return r.fulfill({status:200,json:chatRows});
+      if(path.endsWith('/communications/chat/thread'))return r.fulfill({status:200,json:url.searchParams.get('phone')===emptyChatPerson.phones[0]?[]:[chatMessage]});
+      if(path.endsWith('/communications/chat/channels'))return r.fulfill({status:200,json:{channels:url.searchParams.get('phone')===emptyChatPerson.phones[0]?['EMAIL']:['CHAT','EMAIL','TELEGRAM']}});
       if(path.endsWith('/communications/chat/messages'))throw new Error('Messenger UI smoke must not send a message');
     }
     return routeFixture(r);
-  });
+  };
+  await chatPhone.route('**/*',chatRoute);
   await chatPhone.goto(target,{waitUntil:'domcontentloaded'});
   await chatPhone.locator('[data-journal-view]').first().waitFor({state:'visible',timeout:20000});
   const chatWorkspace=chatPhone.locator('.v2-app--workspace');
   const chatScreen=chatPhone.locator('[data-professional-chat-screen]');
   await chatWorkspace.locator('[data-v2-workspace-chat]').click();
-  await chatScreen.locator('[data-chat-thread]').waitFor({state:'visible'});
+  await chatScreen.locator('[data-chat-thread]').first().waitFor({state:'visible'});
   assert.equal(await chatScreen.locator('[data-v2-z], [data-v2-z-layer]').count(),0);
   assert.equal(await chatScreen.locator('h1').textContent(),'Чат');
   assert.equal(await chatWorkspace.evaluate(node=>node.inert),true);
-  assert.ok(await chatScreen.locator('[data-chat-thread] .list-entry__text small').evaluate(node=>{
+
+  assert.equal(await chatScreen.locator('[data-chat-thread]').count(),4,'Actual history plus all local contacts, exact account deduplication');
+  assert.equal(await chatScreen.locator('[data-chat-contacts],[data-chat-create]').count(),0,'No duplicate contact picker');
+  const chatToolbar=chatScreen.locator('.professional-chat-toolbar');
+  assert.ok(await chatToolbar.evaluate(node=>{
+    const [search,filter,sort]=[...node.children].map(el=>el.getBoundingClientRect());
+    const input=node.firstElementChild,style=getComputedStyle(input);
+    return search.right<=filter.left&&filter.right<=sort.left&&Math.abs(search.top-filter.top)<2&&Math.abs(filter.top-sort.top)<2
+      &&style.backgroundColor==='rgb(255, 255, 255)'&&parseFloat(style.borderRadius)>=10;
+  }));
+  for(const control of ['[data-chat-back]','[data-chat-settings]','[data-chat-filter]','[data-chat-sort]'])
+    assert.equal(await chatScreen.locator(control).evaluate(el=>getComputedStyle(el).color),'rgb(224, 214, 214)');
+  const chatMenu=chatScreen.locator('.v2-layer-portal.is-anchored [data-chat-dropdown]');
+  const pick=async (control,label)=>{
+    await chatScreen.locator(control).click();
+    await chatMenu.waitFor({state:'visible'});
+    await chatMenu.getByRole('button',{name:label,exact:true}).click();
+    await chatMenu.waitFor({state:'detached'});
+  };
+  await chatScreen.locator('[data-chat-settings]').click();
+  await chatMenu.waitFor({state:'visible'});
+  assert.deepEqual(await chatMenu.getByRole('button').allTextContents(),['Рассылка','Группы людей','Шаблоны сообщений']);
+  await chatMenu.getByRole('button',{name:'Рассылка'}).click();
+  await chatScreen.locator('[data-recipient-many]').waitFor({state:'visible'});
+  assert.equal(await chatScreen.locator('[data-recipient-one]').count(),0);
+  await chatScreen.locator('[data-v2-layer]').evaluate(el=>el.v2Close());
+  await pick('[data-chat-filter]','Непрочитанные');
+  assert.equal(await chatScreen.locator('[data-chat-thread]:visible').count(),2);
+  await pick('[data-chat-filter]','Чат');
+  await pick('[data-chat-filter]','За 24 часа');
+  assert.equal(await chatScreen.locator('[data-chat-thread]:visible').count(),1);
+  await pick('[data-chat-sort]','Имя: от Я до А');
+  assert.equal(await chatScreen.locator('[data-chat-thread]:visible').count(),1,'Changing sort retains combined filters');
+  await pick('[data-chat-filter]','Все контакты');
+  await pick('[data-chat-filter]','Все каналы');
+  await pick('[data-chat-filter]','За всё время');
+  assert.equal(await chatScreen.locator('[data-chat-thread]:visible').count(),4);
+  assert.match(await chatScreen.locator('[data-chat-thread]:visible').first().textContent(),/Тестовый контакт/);
+  const chatSearch=chatScreen.locator('[name="chatThreadSearch"]');
+  await chatSearch.fill('Анна');
+  assert.equal(await chatScreen.locator('[data-chat-thread]:visible').count(),1);
+  await chatScreen.locator('[data-chat-thread]:visible').click();
+  await chatScreen.locator('[data-message-composer]').waitFor({state:'visible'});
+  assert.equal(await chatScreen.locator('[name="messageChannel"]').inputValue(),'EMAIL','No invented native channel for contact without account');
+  await chatScreen.locator('[data-chat-back]').click();
+  await chatScreen.locator('[data-chat-thread]').first().waitFor({state:'attached'});
+  assert.equal(await chatSearch.inputValue(),'Анна','List query survives thread Back');
+  await chatSearch.fill('');
+  assert.ok(await chatScreen.locator('[data-chat-thread] .list-entry__text small').first().evaluate(node=>{
     const style=getComputedStyle(node);return style.whiteSpace==='nowrap'&&style.textOverflow==='ellipsis';
   }),'List preview occupies one line');
-  await chatScreen.locator('[data-chat-thread]').click();
+  await chatScreen.locator('[data-chat-thread]').filter({hasText:'Тестовый контакт'}).click();
   await chatScreen.locator('[data-message-composer]').waitFor({state:'visible'});
   assert.equal(await chatScreen.locator('[name="messageChannel"]').inputValue(),'PUSH');
   await chatScreen.locator('[data-chat-back]').click();
-  await chatScreen.locator('[data-chat-thread]').waitFor({state:'visible'});
+  await chatScreen.locator('[data-chat-thread]').first().waitFor({state:'visible'});
   await chatScreen.locator('[data-chat-back]').click();
   await chatScreen.waitFor({state:'detached'});
   assert.equal(await chatWorkspace.evaluate(node=>node.inert),false);
@@ -8831,6 +8882,25 @@ try {
   assert.equal(await chatWorkspace.evaluate(node=>node.inert),false);
   console.log('PASS: Professional messenger H list, one-line preview, channel selection and direct-contact Back preserve the original surface');
   await chatPhone.close();
+
+  const chatDesktop=await browser.newPage({serviceWorkers:'block',viewport:{width:1280,height:900}});
+  await installLocalUuid(chatDesktop);
+  await chatDesktop.addInitScript(()=>localStorage.setItem('va-tools.auth.token','preview-smoke-synthetic-token'));
+  await chatDesktop.route('**/*',chatRoute);
+  chatDesktop.on('pageerror',e=>errors.push(e.message));
+  await chatDesktop.goto(target,{waitUntil:'domcontentloaded'});
+  await chatDesktop.locator('[data-journal-view]').first().waitFor({state:'visible',timeout:20000});
+  await chatDesktop.locator('.v2-app--workspace [data-v2-workspace-chat]').click();
+  const wideChat=chatDesktop.locator('[data-professional-chat-screen]');
+  await wideChat.locator('[data-chat-thread]').first().waitFor({state:'visible'});
+  assert.ok(await wideChat.locator('.professional-chat-toolbar').evaluate(node=>{
+    const [search,filter,sort]=[...node.children].map(el=>el.getBoundingClientRect());
+    return search.right<=filter.left&&filter.right<=sort.left&&Math.abs(search.top-sort.top)<2;
+  }));
+  await wideChat.locator('[data-chat-settings]').click();
+  await wideChat.locator('.v2-layer-portal.is-anchored [data-chat-dropdown]').waitFor({state:'visible'});
+  await chatDesktop.close();
+  console.log('PASS: Messenger all known contacts, no plus, pink search/filter/sort controls, connected filters and anchored menu on both widths');
   assert.equal(errors.length,0,errors.join('\n'));
 } finally {await browser.close();}
 
