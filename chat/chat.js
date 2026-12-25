@@ -502,7 +502,7 @@ async function openSupportThread(root,state,previousMessages=[]) {
   let messages=previousMessages,pendingSend=null,readBusy=false,refreshBusy=false,ready=false,timer;
   const acknowledged=new Set();
   const {setChannels}=mountChatThread(root,{
-    title:'Поддержка',messages,viewer:'account',pending:true,showChannelHeader:false,supportImages:true,
+    title:'Поддержка',messages,viewer:'account',pending:true,showChannelHeader:false,supportFiles:true,
     surface:surface=>renderChatSurface(root,{...surface,a:{kind:'search',data:'data-chat-find',aria:'Поиск по переписке'}}),
     onSend:async({body,attachments})=>{
       const signature=JSON.stringify({body,attachments});
