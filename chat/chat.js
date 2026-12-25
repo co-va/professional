@@ -502,7 +502,7 @@ async function openSupportThread(root,state,previousMessages=[]) {
   let messages=previousMessages,pendingSend=null,readBusy=false,refreshBusy=false,ready=false,timer;
   const acknowledged=new Set();
   const {setChannels}=mountChatThread(root,{
-    title:'Поддержка',messages,viewer:'account',pending:true,showChannelHeader:false,
+    title:'Поддержка',messages,viewer:'account',pending:true,showChannelHeader:false,supportImages:true,
     surface:surface=>renderChatSurface(root,{...surface,a:{kind:'search',data:'data-chat-find',aria:'Поиск по переписке'}}),
     onSend:async({body,attachments})=>{
       const signature=JSON.stringify({body,attachments});
@@ -516,7 +516,7 @@ async function openSupportThread(root,state,previousMessages=[]) {
     if(!valid()||document.hidden||readBusy||!updateHistory?.isShowingHistory())return;
     // Acknowledge only IDs in the ordinary rendered support history, never a
     // summary, search result, unseen page, or another account's messages.
-    const ids=messages.filter(row=>row.direction!=='inbound'&&!row.readAt&&!acknowledged.has(row.id)).map(row=>row.id);
+    const ids=messages.filter(row=>row.direction!=='inbound'&&row.channel==='IN_APP'&&!row.readAt&&!acknowledged.has(row.id)).map(row=>row.id);
     if(!ids.length)return;
     readBusy=true;
     try{
