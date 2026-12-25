@@ -8786,14 +8786,44 @@ try {
   const emptyChatPerson={key:'smoke-empty-chat-person',name:'Анна без переписки',phones:['+79995550998']};
   const chatMessage={id:'smoke-chat-message',threadKey:'account:chat-account',personPhone:chatPerson.phones[0],uei:chatPerson.uei,display:chatPerson.name,channel:'CHAT',direction:'inbound',body:'Длинное сообщение для проверки однострочного превью. '.repeat(5),createdAt:new Date(Date.now()-3600000).toISOString(),unreadCount:2};
   const chatRows=[chatMessage,{id:'chat-old-mail',threadKey:'account:old-mail',display:'Борис',channel:'EMAIL',body:'Письмо',createdAt:new Date(Date.now()-3*86400000).toISOString(),unreadCount:0},{id:'chat-telegram',threadKey:'telegram:smoke-ext',externalThreadId:'smoke-ext',display:'Вера',channel:'TELEGRAM',body:'Telegram',createdAt:new Date(Date.now()-7200000).toISOString(),unreadCount:1}];
-  let chatHistoryGate=null,chatChannelGate=null;
+  const supportNotice={id:'notice:technical-1',conversationId:'support',direction:'system',kind:'notification',body:'Доступ к платформе обновлён',attachments:[],createdAt:new Date(Date.now()-10000).toISOString(),readAt:null,status:'delivered',channel:'IN_APP'};
+  const supportReply={...supportNotice,id:'support-reply-1',direction:'outbound',kind:'message',body:'Ответ от администратора',createdAt:new Date().toISOString()};
+  const supportRows=[supportNotice,supportReply],supportPosts=[],supportReads=[];
+  const oldSupport={...supportReply,id:'support-archive',body:'Архив поддержки',createdAt:'2021-01-03T10:00:00Z'};
+  const supportUnread=()=>supportRows.filter(row=>row.direction!=='inbound'&&!row.readAt).length;
+  let chatHistoryGate=null,chatChannelGate=null,chatAccess='ACTIVE',clientChatAllowed=true,clientListReads=0,legacyNoticeReads=0;
   const chatRoute=async r=>{
     const url=new URL(r.request().url());
     const path=url.pathname;
     if(isApi(url.href)){
-      if(path.endsWith('/saas-access/me'))return r.fulfill({status:200,json:{tenantId:'preview-smoke',status:'ACTIVE',commercialMode:'LIVE',capabilities:['profile.access','journal.day.access','people.access','chat.access'].map(key=>({key,valueType:'BOOLEAN',enabled:true}))}});
+      if(path.endsWith('/saas-access/me'))return r.fulfill({status:200,json:{tenantId:'preview-smoke',status:chatAccess,commercialMode:'LIVE',capabilities:['profile.access','journal.day.access','people.access',...(clientChatAllowed?['chat.access']:[])].map(key=>({key,valueType:'BOOLEAN',enabled:true}))}});
+      if(path.endsWith('/platform-support')){
+        const last=supportRows.at(-1);
+        return r.fulfill({status:200,json:{id:'support',title:'Поддержка',body:last?.body||'',lastMessageAt:last?.createdAt||null,unreadCount:supportUnread()}});
+      }
+      if(path.endsWith('/platform-support/messages')){
+        if(r.request().method()==='POST'){
+          const payload=r.request().postDataJSON();supportPosts.push(payload);
+          assert.deepEqual(Object.keys(payload).sort(),['attachments','body','clientMessageId'],'No person or tenant in support sends');
+          assert.match(payload.clientMessageId,/^[A-Za-z0-9_-]+$/);
+          const sent={...supportReply,id:'support-sent',direction:'inbound',body:payload.body,attachments:payload.attachments,createdAt:new Date().toISOString(),status:'sent'};
+          supportRows.push(sent);return r.fulfill({status:201,json:sent});
+        }
+        const query=url.searchParams.get('q');
+        return r.fulfill({status:200,json:query?(query==='Архив поддержки'?[oldSupport]:[]):supportRows});
+      }
+      if(path.endsWith('/platform-support/read')){
+        assert.equal(r.request().method(),'POST');
+        const {messageIds}=r.request().postDataJSON();supportReads.push(messageIds);
+        assert.ok(messageIds.every(id=>supportRows.some(row=>row.id===id&&row.direction!=='inbound')));
+        supportRows.forEach(row=>{if(messageIds.includes(row.id))row.readAt=new Date().toISOString();});
+        return r.fulfill({status:200,json:{unreadCount:supportUnread()}});
+      }
+      if(path.endsWith('/platform-notices'))return r.fulfill({status:200,json:[{id:'technical-1',type:'CAPABILITY_CHANGED',title:'Доступ обновлён',body:supportNotice.body,createdAt:supportNotice.createdAt,readAt:supportNotice.readAt}]});
+      if(path.endsWith('/platform-notices/technical-1/read')){legacyNoticeReads++;return r.fulfill({status:200,json:{}});}
+      if(path.endsWith('/communications/messenger/conversations'))return r.fulfill({status:clientChatAllowed?200:403,json:clientChatAllowed?chatRows:[]});
       if(path.endsWith('/business-state')||path.endsWith('/business-state/journal'))return r.fulfill({status:200,json:{people:[chatPerson,emptyChatPerson],uei:journalRegistry(),records:[],recordEvents:[],events:[],notes:[]}});
-      if(path.endsWith('/communications/chat/threads'))return r.fulfill({status:200,json:chatRows});
+      if(path.endsWith('/communications/chat/threads')){clientListReads++;return r.fulfill({status:200,json:chatRows});}
       if(path.endsWith('/communications/chat/thread')){
         const q=url.searchParams.get('q');
         if(q){assert.equal(url.searchParams.get('phone'),chatPerson.phones[0]);return r.fulfill({status:200,json:{query:q,messages:q==='Архив'?[{...chatMessage,id:'old-matching',body:'Архивное сообщение',createdAt:'2021-01-02T10:00:00Z'}]:[]}});}
@@ -8811,12 +8841,16 @@ try {
   const chatWorkspace=chatPhone.locator('.v2-app--workspace');
   const chatScreen=chatPhone.locator('[data-professional-chat-screen]');
   await chatWorkspace.locator('[data-v2-workspace-chat]').click();
-  await chatScreen.locator('[data-chat-thread]').first().waitFor({state:'visible'});
+  await chatScreen.locator('[data-chat-thread]').nth(4).waitFor({state:'visible'});
+  await chatScreen.locator('[data-chat-thread]').first().getByText(/2 новых/).waitFor();
+  assert.match(await chatScreen.locator('[data-chat-thread]').first().textContent(),/Поддержка/);
+  assert.equal(supportReads.length,0,'Listing support is non-mutating');
+  assert.equal(legacyNoticeReads,0,'Technical notice retained for support, not auto-acknowledged');
   assert.equal(await chatScreen.locator('[data-v2-z], [data-v2-z-layer]').count(),0);
   assert.equal(await chatScreen.locator('h1').textContent(),'Чат');
   assert.equal(await chatWorkspace.evaluate(node=>node.inert),true);
 
-  assert.equal(await chatScreen.locator('[data-chat-thread]').count(),4,'Actual history plus all local contacts, exact account deduplication');
+  assert.equal(await chatScreen.locator('[data-chat-thread]').count(),5,'Official support plus exact history and all local contacts, account deduplication');
   assert.equal(await chatScreen.locator('[data-chat-contacts],[data-chat-create]').count(),0,'No duplicate contact picker');
   const chatToolbar=chatScreen.locator('.professional-chat-toolbar');
   const toolbarGeometry=await chatToolbar.evaluate(node=>{
@@ -8845,17 +8879,17 @@ try {
   assert.equal(await chatScreen.locator('[data-recipient-one]').count(),0);
   await chatScreen.locator('[data-v2-layer]').evaluate(el=>el.v2Close());
   await pick('[data-chat-filter]','Непрочитанные');
-  assert.equal(await chatScreen.locator('[data-chat-thread]:visible').count(),2);
+  assert.equal(await chatScreen.locator('[data-chat-thread]:visible').count(),3);
   await pick('[data-chat-filter]','Чат');
   await pick('[data-chat-filter]','За 24 часа');
-  assert.equal(await chatScreen.locator('[data-chat-thread]:visible').count(),1);
+  assert.equal(await chatScreen.locator('[data-chat-thread]:visible').count(),2);
   await pick('[data-chat-sort]','Имя: от Я до А');
-  assert.equal(await chatScreen.locator('[data-chat-thread]:visible').count(),1,'Changing sort retains combined filters');
+  assert.equal(await chatScreen.locator('[data-chat-thread]:visible').count(),2,'Changing sort retains combined filters');
   await pick('[data-chat-filter]','Все контакты');
   await pick('[data-chat-filter]','Все каналы');
   await pick('[data-chat-filter]','За всё время');
-  assert.equal(await chatScreen.locator('[data-chat-thread]:visible').count(),4);
-  assert.match(await chatScreen.locator('[data-chat-thread]:visible').first().textContent(),/Тестовый контакт/);
+  assert.equal(await chatScreen.locator('[data-chat-thread]:visible').count(),5);
+  assert.match(await chatScreen.locator('[data-chat-thread]:visible').first().textContent(),/Поддержка/,'Official row stays first after sorting');
   const chatSearch=chatScreen.locator('[name="chatThreadSearch"]');
   await chatSearch.fill('Анна');
   assert.equal(await chatScreen.locator('[data-chat-thread]:visible').count(),1);
@@ -8908,6 +8942,38 @@ try {
   await chatScreen.getByText('Архивное сообщение',{exact:true}).waitFor();
   await chatScreen.locator('[data-chat-back]').click();
   await chatScreen.locator('[data-chat-thread]').first().waitFor({state:'visible'});
+  assert.equal(supportReads.length,0,'Client thread/search cannot read official support');
+  const supportReadAck=chatPhone.waitForResponse(response=>response.url().includes('/platform-support/read')&&response.ok());
+  await chatScreen.getByRole('button',{name:'Открыть диалог Поддержка',exact:true}).click();
+  await chatScreen.locator('[data-message-id="support-reply-1"]').waitFor({state:'visible'});
+  await supportReadAck;
+  assert.equal(await chatScreen.locator('h1').textContent(),'Поддержка');
+  assert.equal(await chatScreen.locator('[data-message-id="smoke-chat-message"],[name="messageChannel"]').count(),0);
+  assert.deepEqual(supportReads,[['notice:technical-1','support-reply-1']]);
+  assert.equal(await chatScreen.locator('[data-message-id="notice:technical-1"].message-bubble--system').count(),1);
+  assert.equal(await chatScreen.locator('[data-platform-notice-modal]').count(),0);
+  await chatScreen.locator('[data-chat-find]').click();
+  await threadSearch.getByRole('searchbox').fill('Архив поддержки');
+  await chatScreen.getByText('Архив поддержки',{exact:true}).waitFor();
+  assert.equal(supportReads.length,1,'Searching older support does not acknowledge search results');
+  await chatScreen.locator('[data-message-composer] textarea').fill('Снимок ошибки платформы');
+  await chatScreen.locator('[data-message-composer] textarea').click();
+  await threadSearch.waitFor({state:'hidden'});
+  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0c0AAAAASUVORK5CYII=','base64');
+  await chatScreen.locator('[data-message-attachment-input]').setInputFiles({name:'error.png',mimeType:'image/png',buffer:png});
+  await chatScreen.getByText('error.png',{exact:true}).waitFor();
+  const supportSendAck=chatPhone.waitForResponse(response=>response.url().includes('/platform-support/messages')&&response.request().method()==='POST'&&response.ok());
+  await chatScreen.locator('[data-message-send]').click();
+  await supportSendAck;
+  await chatScreen.locator('[data-message-id="support-sent"] .message-bubble__body').waitFor();
+  assert.equal(await chatScreen.locator('[data-message-id="support-sent"].message-bubble--outgoing').count(),1);
+  assert.equal(supportPosts.length,1);
+  assert.equal(supportPosts[0].body,'Снимок ошибки платформы');
+  assert.equal(supportPosts[0].attachments[0].dataUrl,'data:image/png;base64,'+png.toString('base64'));
+  await chatScreen.locator('[data-chat-back]').click();
+  await chatScreen.getByRole('button',{name:'Открыть диалог Поддержка',exact:true}).waitFor();
+  assert.equal(await chatScreen.getByRole('button',{name:'Открыть диалог Поддержка',exact:true}).getByText(/новых/).count(),0);
+  assert.equal(legacyNoticeReads,0,'Support notice is acknowledged only through its exact original ID');
   await chatScreen.locator('[data-chat-back]').click();
   await chatScreen.waitFor({state:'detached'});
   assert.equal(await chatWorkspace.evaluate(node=>node.inert),false);
@@ -8945,6 +9011,37 @@ try {
   await wideChat.locator('[data-chat-settings]').click();
   await chatDesktop.locator('.ui-action-dropdown[role="menu"]').waitFor({state:'visible'});
   await chatDesktop.close();
+  // Support is an authenticated platform action, not the client chat readiness.
+  clientChatAllowed=false;const clientListsBefore=clientListReads;
+  const restricted=await browser.newPage({serviceWorkers:'block',viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  await installLocalUuid(restricted);
+  await restricted.addInitScript(()=>localStorage.setItem('va-tools.auth.token','preview-smoke-synthetic-token'));
+  await restricted.route('**/*',chatRoute);
+  restricted.on('pageerror',e=>errors.push(e.message));
+  const supportLink=new URL(target);supportLink.searchParams.set('support','1');
+  await restricted.goto(supportLink.toString(),{waitUntil:'domcontentloaded'});
+  const restrictedChat=restricted.locator('[data-platform-support-active]');
+  await restrictedChat.getByRole('heading',{name:'Поддержка'}).waitFor();
+  await restrictedChat.locator('[data-message-id="support-sent"]').waitFor();
+  assert.equal(await restricted.locator('[data-v2-workspace-chat]').count(),0);
+  assert.equal(await restricted.evaluate(()=>new URL(location.href).searchParams.has('support')),false);
+  await restrictedChat.locator('[data-chat-back]').click();
+  await restricted.locator('[data-v2-workspace-support]').click();
+  await restrictedChat.getByRole('heading',{name:'Поддержка'}).waitFor();
+  assert.equal(clientListReads,clientListsBefore,'NOT_READY client chat never opens its contact list');
+  await restricted.close();
+  chatAccess='SUSPENDED';
+  const suspended=await browser.newPage({serviceWorkers:'block',viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  await installLocalUuid(suspended);await suspended.addInitScript(()=>localStorage.setItem('va-tools.auth.token','preview-smoke-synthetic-token'));
+  await suspended.route('**/*',chatRoute);suspended.on('pageerror',e=>errors.push(e.message));
+  await suspended.goto(target,{waitUntil:'domcontentloaded'});
+  await suspended.locator('[data-v2-workspace-support]').click();
+  await suspended.locator('[data-platform-support-active]').getByRole('heading',{name:'Поддержка'}).waitFor();
+  await suspended.locator('[data-platform-support-active] [data-chat-back]').click();
+  await suspended.getByText('Рабочее пространство временно недоступно',{exact:true}).waitFor();
+  assert.equal(clientListReads,clientListsBefore);
+  await suspended.close();
+  console.log('PASS: Official support exact native send and screenshot, scoped read/search, pinned contact, restricted and suspended access, push link preserves client readiness');
   console.log('PASS: Messenger all known contacts, no plus, pink search/filter/sort controls, connected filters and anchored menu on both widths');
   assert.equal(errors.length,0,errors.join('\n'));
 } finally {await browser.close();}
