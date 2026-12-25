@@ -96,10 +96,11 @@ export function mountChatList(root, {
   threadTitle = (thread) => String(thread?.title || ''),
   threadSubtitle = (thread) => String(thread?.subtitle || ''),
   threadTime = (thread) => String(thread?.time || ''),
+  threadPinned = () => false,
   query = {},
 } = {}) {
   if (typeof surface !== 'function') throw new Error('Chat surface owner is required');
-  const values = Array.isArray(threads) ? threads : [];
+  let values = Array.isArray(threads) ? threads : [];
   const a = onSettings ? { kind: 'settings', data: 'data-chat-settings', aria: 'Настройки чата' } : null;
   const c = onCreate
     ? { kind: 'text', label: '+', data: 'data-chat-create', aria: 'Создать группу' }
@@ -107,7 +108,7 @@ export function mountChatList(root, {
       ? { kind: 'contacts', data: 'data-chat-contacts', aria: 'Контакты' }
       : null;
   const d = onModeSwitch ? { kind: 'mode', data: 'data-chat-mode-switch', aria: 'Вернуться в приложение' } : null;
-  const items = values.map((thread, index) => v2ListEntry({
+  const rowItems = () => values.map((thread, index) => v2ListEntry({
     title: threadTitle(thread),
     subtitle: threadSubtitle(thread),
     rightTop: threadTime(thread),
@@ -115,6 +116,7 @@ export function mountChatList(root, {
     data: `data-chat-thread="${index}"`,
     aria: `Открыть диалог ${threadTitle(thread)}`,
   }));
+  const items = rowItems();
   const standalone = root.hasAttribute('data-professional-chat-screen');
   const search = standalone ? `<div class="professional-chat-toolbar">
     <input class="professional-chat-search" type="search" name="chatThreadSearch" placeholder="Поиск по имени или коду" aria-label="Поиск диалогов">
@@ -137,10 +139,12 @@ export function mountChatList(root, {
   root.querySelector('[data-chat-contacts]')?.addEventListener('click', () => onContacts?.());
   root.querySelector('[data-chat-create]')?.addEventListener('click', () => onCreate?.());
   root.querySelector('[data-chat-mode-switch]')?.addEventListener('click', () => onModeSwitch?.());
-  root.querySelectorAll('[data-chat-thread]').forEach((node) => node.addEventListener('click', () => {
+  const listHost = root.querySelector('[data-chat-thread-list]');
+  const bindRows = () => listHost?.querySelectorAll('[data-chat-thread]').forEach((node) => node.addEventListener('click', () => {
     const thread = values[Number(node.dataset.chatThread)];
     if (thread) onOpenThread?.(thread);
   }));
+  bindRows();
   const searchInput = root.querySelector('[name="chatThreadSearch"]');
   if (standalone) {
     for (const [key,value] of Object.entries(CHAT_DEFAULT_QUERY)) query[key] ??= value;
@@ -159,6 +163,8 @@ export function mountChatList(root, {
       nodes.sort((a,b)=>{
         const x=threadFor(a),y=threadFor(b),time=lastMessageTime(y)-lastMessageTime(x);
         const name=collator.compare(threadTitle(x),threadTitle(y));
+        const pinned=Number(Boolean(threadPinned(y)))-Number(Boolean(threadPinned(x)));
+        if(pinned)return pinned;
         if(!query.sort.startsWith('name-')&&Boolean(x.emptyContact)!==Boolean(y.emptyContact))return x.emptyContact?1:-1;
         return query.sort==='name-asc'?name:query.sort==='name-desc'?-name:query.sort==='oldest'?-time:
           query.sort==='unread'?unreadCount(y)-unreadCount(x)||time:time;
@@ -189,6 +195,14 @@ export function mountChatList(root, {
     refresh();
   }
   searchInput?.addEventListener('input',refresh);
+  return { setThreads(next) {
+    if (!listHost?.isConnected) return;
+    values = Array.isArray(next) ? next : [];
+    const items = rowItems();
+    listHost.innerHTML = items.length ? v2ListEntries(items) : emptyState(emptyTitle, emptyText);
+    bindRows();
+    refresh();
+  } };
 }
 
 export function mountChatThread(root, {
@@ -205,6 +219,7 @@ export function mountChatThread(root, {
   channelOptions = [],
   channel = '',
   pending = false,
+  showChannelHeader = true,
 } = {}) {
   if (typeof surface !== 'function') throw new Error('Chat surface owner is required');
   if (typeof onSend !== 'function') throw new Error('Chat send owner is required');
@@ -227,7 +242,10 @@ export function mountChatThread(root, {
     body,
   });
 
-  let selectedChannel = mountChatChannelHeader(root, { channelOptions, channel: channel || 'CHAT' });
+  const resolveChannel=(options,selected)=>showChannelHeader
+    ? mountChatChannelHeader(root,{channelOptions:options,channel:selected})
+    : ()=>String(options[0]?.value||'').trim().toUpperCase();
+  let selectedChannel = resolveChannel(channelOptions, channel || 'CHAT');
   let channelReady=!standalone||channelOptions.length>0;
   root.querySelector('[data-chat-settings]')?.addEventListener('click', () => onSettings?.());
   root.querySelector('[data-chat-contacts]')?.addEventListener('click', () => onContacts?.());
@@ -236,7 +254,7 @@ export function mountChatThread(root, {
   const form = root.querySelector('[data-message-composer]');
   const setChannels=(options, selected, resolved=true)=>{
     if(!form?.isConnected)return;
-    selectedChannel=mountChatChannelHeader(root,{channelOptions:options,channel:selected});
+    selectedChannel=resolveChannel(options,selected);
     channelReady=options.length>0;
     for(const node of form.querySelectorAll('button[type="submit"],[data-message-attachment]'))node.disabled=!channelReady;
     const status=root.querySelector('[data-chat-channel-status]');
@@ -299,13 +317,16 @@ export function mountChatThread(root, {
     }));
   }
 
+  let sending=false;
   form?.addEventListener('submit', async (event) => {
     event.preventDefault();
+    if(sending)return;
     const input = form.querySelector('[name="message"]');
     const bodyValue = String(input?.value || '').trim();
     const attachments = getAttachments();
     if (!channelReady || (!bodyValue && !attachments.length)) return;
     const submit = form.querySelector('button[type="submit"]');
+    sending=true;
     if (submit) submit.disabled = true;
     try {
       await onSend({
@@ -315,6 +336,7 @@ export function mountChatThread(root, {
         channel: selectedChannel() || String(channel || 'CHAT').trim().toUpperCase(),
       });
     } catch (error) {
+      sending=false;
       if (submit) submit.disabled = false;
       openNotice({
         title: 'Сообщение не отправлено',
