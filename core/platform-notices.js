@@ -224,7 +224,7 @@ export function startPlatformNotices({
     const layer = mountModal(document.body, modal(pushSetupModal(initialStatus), {
       title: 'Уведомления на телефоне',
       variant: 'x',
-      xRole: 'action',
+      xRole: 'editor',
       surface: 'app',
     }));
     if (!layer) {
