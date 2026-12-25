@@ -59,6 +59,10 @@
 .professional-chat-header h1{flex:1;min-width:0;margin:0;font:inherit;font-weight:700;font-size:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .professional-chat-action{flex:0 0 36px;height:36px;border:0;background:transparent;color:#E0D6D6;display:grid;place-items:center;padding:0}
 .professional-chat-action svg{width:24px;height:24px}
+.professional-chat-header:has([data-chat-find]) h1{font-size:18px}
+.professional-chat-header [data-chat-back]{flex-basis:var(--ui-compact-size)}
+.professional-chat-header [data-chat-back] svg{width:20px;height:20px}
+.professional-chat-avatar{width:var(--ui-button-height);height:var(--ui-button-height);flex:0 0 var(--ui-button-height);object-fit:cover;border-radius:50%}
 .professional-chat-screen [data-chat-channel-header]:empty{display:none}
 .professional-chat-screen [data-chat-channel-header]>.segment-control{background:transparent;border-color:#E0D6D6}
 .professional-chat-screen [data-chat-channel-header]>.segment-control>button{background:transparent;color:#E0D6D6}
