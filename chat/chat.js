@@ -10,7 +10,7 @@ import {
   saveCommunicationGroup,
   sendBroadcast,
 } from '../core/communications/broadcasts.js';
-import { getAllPeople } from '../core/people/data.js';
+import { getAllPeople, getPeople } from '../core/people/data.js';
 import { phonesMatch } from '../core/phone/index.js';
 import {
   button,
@@ -132,7 +132,7 @@ function mergeContactThreads(threads) {
   const people=peopleList();
   const historyKeys=new Set(history.map(thread=>String(thread.threadKey||'')).filter(Boolean));
   const contactKeys=new Set();
-  const empty=people.filter(person=>{
+  const empty=getPeople().filter(person=>person.key).filter(person=>{
     const accounts=[...new Set(person.accounts||[])];
     if(accounts.some(id=>historyKeys.has('account:'+id)))return false;
     const account=accounts.length===1?'account:'+accounts[0]:'';
