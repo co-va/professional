@@ -757,7 +757,10 @@ function renderWorkspace() {
 
   const onV2ContextChanged = () => syncWorkspaceHeader(surface);
   const wideMedia = typeof window.matchMedia === 'function' ? window.matchMedia(V2_DESKTOP_MEDIA) : null;
-  const onPresentationChange = () => renderWorkspace();
+  const onPresentationChange = () => {
+    // Background presentation data must not close an authenticated support dialogue.
+    if(!app.querySelector('[data-platform-support-active]'))renderWorkspace();
+  };
   wideMedia?.addEventListener?.('change', onPresentationChange);
   disposers.push(() => wideMedia?.removeEventListener?.('change', onPresentationChange));
   window.addEventListener('va-tools:v2-context-changed', onV2ContextChanged);
