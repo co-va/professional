@@ -294,9 +294,9 @@
   background:var(--desktop-table-header-bg,#E0D6D6);color:var(--desktop-table-header-ink,#41484F);
 }
 .settings-notification-grouped tr[data-table-group-level] .inventory-editor-summary{
-  display:list-item;color:inherit;font-size:clamp(12px,3.6vw,15px);font-weight:700;line-height:calc(var(--h-list-group-row,30px) - 1px);cursor:pointer;white-space:nowrap;padding-right:10px;
+  display:list-item;color:inherit;font-size:clamp(12px,3.6vw,15px);font-weight:700;line-height:calc(var(--h-list-group-row,30px) - 1px);cursor:pointer;white-space:nowrap;
 }
-.settings-notification-grouped .notification-group-count{float:right;margin-left:6px;font-variant-numeric:tabular-nums}
+.settings-notification-grouped .notification-group-count{float:right;margin-inline:6px var(--v2-surface-header-spacing,12px);font-variant-numeric:tabular-nums}
 .settings-notification-grouped td[data-table-column="event"]{padding:0;min-width:0}
 .settings-notification-grouped .notification-desktop-entry.list-entry{
   display:block;box-sizing:border-box;height:var(--h-list-row,44px);min-height:var(--h-list-row,44px);max-height:var(--h-list-row,44px);overflow:hidden;transform:none;
