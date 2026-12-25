@@ -1,4 +1,4 @@
-import { getCurrentAccount, login, logout, requestPasswordReset } from './core/auth.js';
+import { getAuthToken, getCurrentAccount, login, logout, requestPasswordReset } from './core/auth.js';
 import { field, passwordField, initPasswordFields } from './ui/inputs/index.js';
 import { v2Sticker } from './ui/v2/sticker.js';
 import { setThemeColor } from './ui/viewport/index.js';
@@ -16,21 +16,29 @@ async function enterWorkspace(account) {
   }
   const { renderAuthenticated } = await workspaceModule;
   await renderAuthenticated(account);
-  // Show the already-created payment state after direct tariff registration,
-  // without sending a second order or forcing DEMO.
-  const entryUrl = new URL(location.href);
-  if(entryUrl.searchParams.get('support')==='1'&&await openSupport(account,true))return;
-  if (entryUrl.searchParams.get('tariff-payment') === 'pending') {
-    entryUrl.searchParams.delete('tariff-payment');
-    history.replaceState(history.state, '', entryUrl.pathname + entryUrl.search + entryUrl.hash);
-    void import('./core/commercial-flow.js')
-      .then(({ openCommercialLiveFlow }) => openCommercialLiveFlow({ manage: true }))
+  const token=getAuthToken();
+  const afterEntry=()=>{
+    if(!token||getAuthToken()!==token)return;
+    // Show an already-created payment state without creating another order.
+    const entryUrl = new URL(location.href);
+    if (entryUrl.searchParams.get('tariff-payment') === 'pending') {
+      entryUrl.searchParams.delete('tariff-payment');
+      history.replaceState(history.state, '', entryUrl.pathname + entryUrl.search + entryUrl.hash);
+      void import('./core/commercial-flow.js')
+        .then(({ openCommercialLiveFlow }) => openCommercialLiveFlow({ manage: true }))
+        .catch(() => undefined);
+    }
+    // Verification runs after the workspace appears and must not delay login.
+    void import('./core/profile/account-controls.js')
+      .then(({ offerAccountEmailVerificationReminder }) => offerAccountEmailVerificationReminder(account))
       .catch(() => undefined);
+  };
+  if(new URL(location.href).searchParams.get('support')==='1'&&await openSupport(account,true)){
+    // Do not lose actionable prompts or cover the support conversation.
+    window.addEventListener('va-tools:platform-support-closed',afterEntry,{once:true});
+    return;
   }
-  // Verification runs after the workspace has appeared. It must never delay login.
-  void import('./core/profile/account-controls.js')
-    .then(({ offerAccountEmailVerificationReminder }) => offerAccountEmailVerificationReminder(account))
-    .catch(() => undefined);
+  afterEntry();
 }
 
 async function openSupport(account,consumeLink=false) {
