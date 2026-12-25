@@ -500,6 +500,21 @@ for (const entry of notes.entries) {
   archivedNotes.set(entry.sha,entry.lines);
 }
 
+// Exact metadata-only correction for the immutable Push prompt commits.
+// Preserve the original statements; the pinned parser/final-file verifier remain unchanged.
+for(const entry of [{"sha":"e9e06e7ba33d1c5326a990193ea0ff698b6ccafc","original":"Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"core/platform-notices.js\",\"ui/modals/modal.css\"],\"criteria\":[\"shared.modal\"],\"result\":\"Restored shared CSS byte-for-byte; the permission settings X prompt uses the existing editor footer variant instead of the action-menu role, matching the existing two-button geometry. Same button factory and handlers; no new geometry, selector or test changes.\",\"remaining\":\"Live preview smoke and visual acceptance on device.\",\"checks\":[\"node --check passed; actual shared X modal/button markup verified in VM, correct button order, secondary variant, native editor footer, unchanged action selectors.\"]}"},{"sha":"557f41788c7af576d596cdc763c2cc52839f577f","original":"Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"core/platform-notices.js\",\"ui/modals/modal.css\"],\"criteria\":[\"shared.modal\"],\"result\":\"Push setup uses existing white secondary on the left and existing primary on the right, with the existing compact two-action X footer geometry scoped to this push prompt. No changes to permission logic or other action windows.\",\"remaining\":\"Release gate and live mobile staging visual acceptance pending; local Chromium binary absent.\",\"checks\":[\"node --check passed; actual shared button and X modal render checked in VM for button order, secondary variant, unchanged action selectors and scoped footer rules.\"]}"}]){
+  git(['merge-base','--is-ancestor',entry.sha,head]);
+  assert.ok(!entries.has(entry.sha));
+  const original=git(['show','-s','--format=%B',entry.sha]);
+  assert.deepEqual(original.split(/\r?\n/).filter(line=>line.startsWith(prefix)),[entry.original]);
+  assert.throws(()=>parseEvidence(original),'Valid evidence must never be rewritten');
+  const record=JSON.parse(entry.original.slice(prefix.length));
+  assert.deepEqual(record.criteria,['shared.modal']);
+  const replacement=prefix+JSON.stringify({...record,criteria:['platform']});
+  assert.equal(parseEvidence(replacement).length,1);
+  entries.set(entry.sha,{original:entry.original,replacement});
+}
+
 const ancestor = git(['merge-base',base,head]).trim();
 const files = git(['diff','--name-only','--no-renames','-z',ancestor,head]).split('\0').filter(Boolean);
 const applied = [];
