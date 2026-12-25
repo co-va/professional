@@ -40,3 +40,15 @@ response={}; await assert.rejects(api.getNotificationDeliveryRouting());
 response={eventType:'__delivery__',mode:'fallback',channels:['PUSH','EMAIL']};
 assert.deepEqual(await api.getNotificationDeliveryRouting(),response);
 console.log('PASS: incomplete saved policies and malformed delivery configuration cannot become unchecked defaults');
+
+// The current Core channel contract returns CHAT, not the old PUSH alias.
+const chat=fs.readFileSync(new URL('../../chat/chat.js',import.meta.url),'utf8');
+const channelSource=chat.slice(chat.indexOf('const DIRECT_CHANNEL_LABELS'),chat.indexOf('function renderChatSurface'));
+const direct=Function(channelSource+'\nreturn {directChannelOptions,lastDirectChannel};')();
+const channelOptions=direct.directChannelOptions(['CHAT','EMAIL']);
+assert.deepEqual(channelOptions,[{value:'PUSH',label:'Чат'},{value:'EMAIL',label:'Email'}]);
+assert.deepEqual(direct.directChannelOptions(['TELEGRAM'],{defaultPush:false}),[{value:'TELEGRAM',label:'Telegram'}]);
+assert.equal(direct.lastDirectChannel([{direction:'outbound',channel:'IN_APP'}]),'PUSH');
+const selection=chat.match(/const channel = channelOptions\.some\(\(option\) => option\.value === 'PUSH'\)[\s\S]*?;/)[0];
+assert.equal(Function('channelOptions','previousChannel',selection+'\nreturn channel;')(channelOptions,'EMAIL'),'PUSH');
+console.log('PASS actual Professional native chat option preserved with Email available, preferred over previous external channel');
