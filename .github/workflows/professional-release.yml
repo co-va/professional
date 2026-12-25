@@ -1,8 +1,8 @@
-name: Professional / Release
+name: Professional / Main style notification verification (isolated)
 
 on:
-  pull_request:
-    branches: [main]
+  push:
+    branches: [verify/notification-main-style-20261226]
   workflow_dispatch:
 
 permissions:
