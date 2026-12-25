@@ -8913,7 +8913,16 @@ try {
   await chatScreen.locator('[data-chat-thread]').first().waitFor({state:'attached'});
   assert.equal(await chatSearch.inputValue(),'Анна','List query survives thread Back');
   await chatSearch.fill('');
-  const previewStyle=await chatScreen.locator('[data-chat-thread]').filter({hasText:'Тестовый контакт'}).locator('.list-entry__text small').first().evaluate(node=>{
+  // History and support summary resolve independently; measure only the connected row after redraw.
+  await chatPhone.waitForFunction(()=>{
+    const row=[...document.querySelectorAll('[data-professional-chat-screen] [data-chat-thread]')].find(el=>el.textContent.includes('Тестовый контакт'));
+    const node=row?.querySelector('.list-entry__text small');
+    if(!node?.isConnected||!node.clientHeight)return false;
+    const style=getComputedStyle(node);
+    return style.whiteSpace==='nowrap'&&style.textOverflow==='ellipsis'&&style.overflow==='hidden';
+  });
+  const previewStyle=await chatPhone.evaluate(()=>{
+    const node=[...document.querySelectorAll('[data-professional-chat-screen] [data-chat-thread]')].find(el=>el.textContent.includes('Тестовый контакт')).querySelector('.list-entry__text small');
     const style=getComputedStyle(node);return {whiteSpace:style.whiteSpace,textOverflow:style.textOverflow,overflow:style.overflow,row:node.closest('[data-chat-thread]').className,height:node.clientHeight,scrollWidth:node.scrollWidth,clientWidth:node.clientWidth};
   });
   assert.equal(previewStyle.whiteSpace,'nowrap',JSON.stringify(previewStyle));
