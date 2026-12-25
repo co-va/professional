@@ -33,7 +33,7 @@ import {
 } from '../ui/ui.js';
 import { initMessageComposer, messageComposer, messageThread } from '../ui/chat/index.js';
 import { openChatDropdown, mountChatList, mountChatThread, normalizeChatMessages } from '../core/chat/runtime.js';
-import { OPERATIONS_MENU_ICON } from '../ui/buttons/index.js';
+import { OPERATIONS_MENU_ICON, HISTORY_ICON } from '../ui/buttons/index.js';
 import { v2BackIcon } from '../ui/v2/z-affordance.js';
 import { settingsPanel } from '../ui/settings/index.js';
 import { formView } from '../ui/forms/index.js';
@@ -130,12 +130,13 @@ function renderChatSurface(root, {
   photo = '',
   a = { kind: 'settings', data: 'data-chat-settings', aria: 'Настройки чата' },
   body = '',
+  actions = [],
   mode = '',
 } = {}) {
   const action = (slot, icon) => slot ? `<button type="button" class="professional-chat-action" ${slot.data} aria-label="${escapeHtml(slot.aria || '')}">${icon}</button>` : '';
   root.innerHTML = `<header class="professional-chat-header">
     <button type="button" class="professional-chat-action" data-chat-back aria-label="Назад">${v2BackIcon()}</button>
-    ${photo?`<img class="professional-chat-avatar" src="${escapeHtml(photo)}" alt="">`:'' }<h1>${escapeHtml(title)}</h1>${action(a, a?.kind==='search' ? CHAT_SEARCH_ICON : OPERATIONS_MENU_ICON)}
+    ${photo?`<img class="professional-chat-avatar" src="${escapeHtml(photo)}" alt="">`:'' }<h1>${escapeHtml(title)}</h1>${action(a, a?.kind==='search' ? CHAT_SEARCH_ICON : OPERATIONS_MENU_ICON)}${actions.map(item=>action(item,item.icon)).join('')}
   </header><div data-chat-channel-header></div>
   ${a?.kind==='search'?'<div data-chat-thread-search hidden><input type="search" class="professional-chat-search" placeholder="Поиск по переписке" aria-label="Поиск по переписке"></div>':''}
   <main class="professional-chat-body${mode ? ' professional-chat-body--'+mode : ''}">${body}</main>`;
@@ -381,7 +382,7 @@ async function renderNotifications(root,state) {
   leaveSupport(root);stopChatUpdates(state);
   const request=++state.request;
   state.view='notifications';
-  renderChatSurface(root,{title:'Уведомления',a:null,mode:'notifications',body:'<div data-chat-notifications></div>'});
+  renderChatSurface(root,{title:'Уведомления',a:null,actions:[{data:'data-notification-delivery-report',aria:'Журнал доставки',icon:HISTORY_ICON},{data:'data-notification-card-info',aria:'О доставке уведомлений',icon:'<span aria-hidden="true">i</span>'}],mode:'notifications',body:'<div data-chat-notifications></div>'});
   const host=root.querySelector('[data-chat-notifications]');
   const {renderChatNotificationSettings}=await import('../settings/notifications/notifications.js');
   if(root.isConnected&&request===state.request&&canUseCapability('notifications.access'))renderChatNotificationSettings(host);
