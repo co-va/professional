@@ -835,7 +835,6 @@
 [data-person-email-verification][hidden],[data-person-email-verification-send][hidden]{display:none!important}
 [data-person-email-verification-status]{flex:1 1 auto;min-width:0;font-size:12px;color:var(--text-secondary)}
 [data-person-email-verification-status]:empty{display:none}
-[data-person-email-verification-send].ui-button{width:auto;max-width:100%;flex:0 0 auto;padding:0 10px;height:var(--ui-button-height);font-size:12px;white-space:nowrap}
 .people-overview-record{width:auto;flex:0 0 auto;margin-inline-start:auto;padding:0 12px;white-space:nowrap;touch-action:manipulation}
 .people-overview-footer:is(.modal-actions,.ui-header-actions){display:flex;justify-content:flex-end;align-items:center}
 .people-overview-footer>.ui-button{width:min(160px,100%);margin:0 0 0 auto;flex:0 1 160px}

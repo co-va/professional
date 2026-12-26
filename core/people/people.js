@@ -2049,7 +2049,7 @@ function personDataFields(person, all) {
       repeatedField({ label: 'Телефон', name: 'phones', values: businessEntries(person, all, 'phones'), type: 'tel', addInHeader: true })
       + repeatedField({ label: 'Telegram', name: 'telegrams', values: telegramEntries(person, all), addInHeader: true })
       + repeatedField({ label: 'Email', name: 'emails', values: businessEntries(person, all, 'emails'), type: 'email', addInHeader: true })
-      + (personEmailVerificationSource(person, all) ? `<div data-person-email-verification hidden><span data-person-email-verification-status role="status"></span>${button('Подтвердить', {variant:'secondary',aria:'Отправить подтверждение email',data:'data-person-email-verification-send'})}</div>` : '')
+      + (personEmailVerificationSource(person, all) ? `<div data-person-email-verification hidden><span data-person-email-verification-status role="status"></span>${button('Подтвердить', {variant:'secondary',className:'ui-button--content-width',aria:'Отправить подтверждение email',data:'data-person-email-verification-send'})}</div>` : '')
       + links({ links: person.links || [], name: 'person-links', label: 'Ссылки', compact: true, addInHeader: true })),
     v2Section('Ярлыки', tags({ tags: getTags(), selected: person.tags || [], name: 'person-tags', allowCreate: true })),
   ].join('');

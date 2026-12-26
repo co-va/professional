@@ -58,7 +58,7 @@ function sourceBetween(start, end) {
 
 let capturedDiscount = null;
 const blank = () => '';
-const personFields = runInNewContext(sourceBetween(
+const personFields = runInNewContext(sourceBetween('function personEmailVerificationSource(', 'async function bindPersonEmailVerification(') + '\n' + sourceBetween(
   'function personDataFields(', 'function formSnapshot(') + '\npersonDataFields', {
   getPersonPriceCondition: condition,
   uei: blank, ueiData: blank, v2Section: (_title, body) => body,
@@ -67,7 +67,7 @@ const personFields = runInNewContext(sourceBetween(
     return '';
   },
   select: blank, monthDayPicker: blank, repeatedField: blank,
-  businessEntries: blank, telegramEntries: blank, links: blank, tags: blank, getTags: blank,
+  businessEntries: blank, telegramEntries: blank, links: blank, tags: blank, getTags: blank, memberPeople: person => [person],
 });
 personFields(person, [person]);
 assert.equal(capturedDiscount?.value, 20, 'Edit form shows 20 from the program');
