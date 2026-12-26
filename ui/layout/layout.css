@@ -126,8 +126,8 @@
 .record-consumption-chooser:not([popover]) { display: flex; }
 .record-consumption-chooser:popover-open { display: flex; }
 .record-consumption-chooser .ui-search-field { flex: 0 0 auto; padding: 0; }
-.record-consumption-options { overflow: auto; overscroll-behavior: contain; min-height: 0; }
-.record-consumption-options button { width: 100%; text-align: left; }
+.record-consumption-options { flex: 1 1 auto; overflow: auto; overscroll-behavior: contain; touch-action: pan-y; min-height: 0; }
+.record-consumption-options button { width: 100%; text-align: left; height: auto; max-height: none; }
 .record-consumption-no-results { margin: 10px; }
 
 /* The note is part of the expense body, not the table header. */

@@ -13,6 +13,8 @@ import { selectionTrigger } from '../../ui/selectors/index.js';
 
 const clone = value => JSON.parse(JSON.stringify(value));
 const text = value => String(value ?? '').trim();
+// Match shade codes independently of dash/space typography, without changing stored names.
+const expenseSearchKey = value => text(value).normalize('NFKC').toLocaleLowerCase('ru').replaceAll('ё','е').replace(/[^\p{L}\p{N}]+/gu,'');
 const noQuantity = row => row?.quantity == null || text(row.quantity) === '';
 const actualItems = group => (group.items || []).filter(row => text(row?.itemId));
 const dateText = value => text(value).slice(0,10).split('-').reverse().join('.');
@@ -247,7 +249,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     finally { if(ticket === chooserRequest) pendingChooser=null; }
     if (!anchor.isConnected || ticket !== chooserRequest || !editing || busy) return;
     const excluded = new Set(actualItems(group).filter(other => other !== row).map(other => text(other.itemId)));
-    const options = [...stock().values()].filter(item => text(item.itemId) && !excluded.has(text(item.itemId)));
+    const options = [...stock().values()].filter(item => text(item.itemId));
     const doc = layer.ownerDocument, panel = doc.createElement('div'), events = new AbortController();
     const listener = { signal: events.signal };
     const nativePopover = typeof panel.showPopover === 'function';
@@ -263,19 +265,31 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     const search = panel.querySelector('[data-record-consumption-search]');
     const results = panel.querySelector('[data-record-consumption-options]');
     const repaint = () => {
-      const term = text(search.value).toLocaleLowerCase('ru');
-      results.innerHTML = options.filter(item => !term || [item.name,item.shortName,item.sku,item.barcode,item.manufacturer]
-        .some(value => text(value).toLocaleLowerCase('ru').includes(term))).map(item => {
+      const term = expenseSearchKey(search.value);
+      results.innerHTML = options.filter(item => (term || !excluded.has(text(item.itemId))) &&
+        (!term || [item.name,item.shortName,item.sku,item.barcode,item.manufacturer,item.code,item.itemCode]
+          .some(value => expenseSearchKey(value).includes(term)))).map(item => {
           const label = item.name || item.shortName || 'Позиция', meta = [item.manufacturer,item.sku].filter(Boolean).join(' · ');
+          const unavailable=excluded.has(text(item.itemId));
           return '<button type="button" class="ui-selector__option'+(text(row.itemId)===text(item.itemId)?' is-current':'')+
-            '" data-record-consumption-choice="'+escapeHtml(item.itemId)+'"><span class="ui-selector__option-main">'+
-            '<span class="ui-selector__option-label">'+escapeHtml(label)+'</span>'+(meta?'<small>'+escapeHtml(meta)+'</small>':'')+'</span></button>';
+            '" '+(unavailable?'disabled':'data-record-consumption-choice="'+escapeHtml(item.itemId)+'"')+'><span class="ui-selector__option-main">'+
+            '<span class="ui-selector__option-label">'+escapeHtml(label)+'</span>'+(meta?'<small>'+escapeHtml(meta)+'</small>':'')+
+            (unavailable?'<small>Уже выбран в этой группе</small>':'')+'</span></button>';
         }).join('') || '<p class="record-consumption-no-results">Продукты не найдены</p>';
     };
     const position = () => {
       if (!anchor.isConnected || !layer.isConnected) { closeChooser(); return; }
       const rect=anchor.getBoundingClientRect(), vv=window.visualViewport;
       const left=vv?.offsetLeft||0, top=vv?.offsetTop||0, width=vv?.width||window.innerWidth, height=vv?.height||window.innerHeight;
+      // On iPhone the list stays inside the visible viewport, independent of the scrolling row.
+      if (!desktop) {
+        const panelWidth=Math.min(width-16,340), y=Math.max(top+8,Math.min(panel.parentElement.getBoundingClientRect().top+12,top+height-240));
+        panel.style.width=panelWidth+'px';
+        panel.style.left=(left+(width-panelWidth)/2)+'px';
+        panel.style.top=y+'px';
+        panel.style.maxHeight=Math.min(300,Math.max(0,top+height-y-12))+'px';
+        return;
+      }
       const x=Math.min(Math.max(rect.left,left+8),left+width-Math.min(width-16,310)-8);
       const above=Math.max(0,rect.top-top-12), below=Math.max(0,top+height-rect.bottom-12);
       const upward=below<190&&above>below;
@@ -299,16 +313,17 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
       const option=event.target.closest('[data-record-consumption-choice]');
       if (option) choose(option.dataset.recordConsumptionChoice);
     },listener);
-    doc.addEventListener('pointerdown', event => {
+    panel.addEventListener('mousedown',event=>{if(event.target.closest('button'))event.preventDefault();},listener);
+    doc.addEventListener(desktop?'pointerdown':'click', event => {
       if (!panel.contains(event.target) && !anchor.contains(event.target)) closeChooser();
     },{...listener,capture:true});
     layer.addEventListener('keydown', event => {
       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeChooser(true); }
       else if (event.key === 'ArrowDown' && event.target===search) { event.preventDefault(); results.querySelector('button')?.focus(); }
     },{...listener,capture:true});
-    search.addEventListener('input',()=>{repaint();position();},listener);
+    search.addEventListener('input',()=>{repaint();if(desktop)position();},listener);
     window.addEventListener('resize',position,listener);
-    window.addEventListener('scroll',event=>{if(!event.target?.nodeType||!panel.contains(event.target))position();},{...listener,capture:true});
+    if(desktop)window.addEventListener('scroll',event=>{if(!event.target?.nodeType||!panel.contains(event.target))position();},{...listener,capture:true});
     window.visualViewport?.addEventListener('resize',position,listener);
     window.visualViewport?.addEventListener('scroll',position,listener);
     repaint();

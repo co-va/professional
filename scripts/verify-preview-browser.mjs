@@ -5624,6 +5624,31 @@ try {
   await expenseSlots.first().locator('[data-record-consumption-replace]').click();
   await cellDrop.waitFor({state:'visible'});
   assert.equal(await page.locator('.service-consumable-picker:visible').count(),0,'The table cell owns a nonmodal selector');
+  const expenseSearch=cellDrop.locator('[data-record-consumption-search]');
+  await expenseSearch.fill('тестовый-краситель');
+  assert.equal(await cellDrop.locator('[data-record-consumption-choice="smoke-stock-a"]').count(),1,'Dash and space are equivalent in product search');
+  await page.evaluate(()=>{
+    Object.defineProperty(window.visualViewport,'height',{configurable:true,value:420});
+    window.visualViewport.dispatchEvent(new Event('resize'));
+  });
+  await page.waitForFunction(()=>{
+    const panel=document.querySelector('[data-record-consumption-chooser]'),r=panel?.getBoundingClientRect();
+    const search=panel?.querySelector('input'),field=search?.getBoundingClientRect();
+    const stock=panel?.querySelector('[data-record-consumption-options]')?.getBoundingClientRect();
+    const vv=window.visualViewport;
+    return r&&field&&stock&&r.bottom<=vv.offsetTop+vv.height&&field.top>=vv.offsetTop&&stock.height>=40&&document.activeElement===search;
+  });
+  await page.evaluate(()=>{
+    const body=document.querySelector('.record-consumption-q [data-v2-q-body]');
+    body?.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,pointerType:'touch'}));
+    if(body)body.scrollTop+=80;
+  });
+  assert.equal(await cellDrop.isVisible(),true,'Scrolling does not dismiss the searchable list');
+  assert.equal(await expenseSearch.inputValue(),'тестовый-краситель');
+  await page.evaluate(()=>{
+    delete window.visualViewport.height;
+    window.visualViewport.dispatchEvent(new Event('resize'));
+  });
   await cellDrop.locator('[data-record-consumption-search]').fill('No such test product 12345');
   assert.equal(await cellDrop.locator('[data-record-consumption-choice]').count(),0);
   await cellDrop.locator('[data-record-consumption-search]').fill('');
@@ -5634,8 +5659,21 @@ try {
   await expenseSlots.nth(1).locator('[data-record-consumption-replace]').click();
   await cellDrop.waitFor({state:'visible'});
   assert.equal(await cellDrop.locator('[data-record-consumption-choice="smoke-stock-a"]').count(),0,'Products already assigned in this group remain excluded');
+  await expenseSearch.fill('тестовый-краситель');
+  assert.match(await cellDrop.innerText(),/Уже выбран в этой группе/);
+  await expenseSearch.fill('');
   await cellDrop.locator('[data-record-consumption-choice="smoke-stock-b"]').click();
   assert.equal(await expenseSlots.first().locator('[data-record-consumption-quantity]').inputValue(),'11','Filling another row preserves quantity');
+  const nameWidth=await expenseSlots.first().locator('[data-table-column="name"]').evaluate(node=>node.getBoundingClientRect().width);
+  assert.ok(nameWidth>=112,'Mobile product name receives remaining table width, not a few letters: '+nameWidth);
+  await expenseTable.locator('[data-record-consumption-add="0"]').click();
+  await expenseTable.locator('[data-record-consumption-pick="0:1"]').click();
+  await expenseTable.locator('[data-record-consumption-row="0:1"] [data-record-consumption-replace]').click();
+  await cellDrop.waitFor({state:'visible'});
+  await expenseSearch.fill('тестовый-краситель');
+  await cellDrop.locator('[data-record-consumption-choice="smoke-stock-a"]').click();
+  assert.equal(await expenseTable.locator('[data-record-consumption-row="0:1"] [data-record-consumption-quantity]').count(),1,'The same dye is selectable in a different recipe');
+  await expenseTable.locator('[data-record-consumption-remove-group="0:1"]').click();
   for(let i=0;i<10;i++)await expenseSlots.last().locator('[data-record-consumption-remove]').click();
   assert.equal(await expenseAction.isVisible(),false,'Removing all temporary rows restores the unchanged draft');
   console.log('PASS: ten blank expense slots and in-cell search/selection without an XModal');
