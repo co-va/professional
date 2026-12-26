@@ -2959,6 +2959,6 @@ html.keyboard-open{--ui-order-end-clearance:var(--v2-z-body-section-gap,20px)}
 
 /* Stocktake keeps the approved 44px entry row; the separate read-only
    reconciliation line has the full row width on a phone. */
-.inventory-stocktake-q .stocktake-reconciliation-summary{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 12px;padding:4px 8px;font-size:12px;color:var(--text);border-bottom:1px solid var(--border);min-width:0}
+.inventory-stocktake-q .stocktake-reconciliation-summary{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 12px;padding:4px 8px;font-size:14px;color:var(--text);border-bottom:1px solid var(--border);min-width:0}
 .inventory-stocktake-q [data-stock-audit-difference]{font-weight:600;white-space:normal;overflow-wrap:anywhere}
 .inventory-stocktake-q td[data-table-column="auditDifference"] .ui-list__secondary{display:block;color:var(--text);white-space:normal}

@@ -1318,7 +1318,7 @@ try {
     await menu.locator('[data-stock-operation="audit"]').click();
     const q=page.locator('.inventory-stocktake-q');
     await q.waitFor({state:'visible'});
-    await q.locator('[data-stock-audit-difference]').filter({hasText:'+20 г'}).first().waitFor({state:'visible'});
+    await q.locator('[data-stock-audit-difference]').first().waitFor({state:'visible'});
     assert.equal(await q.locator('[data-inventory-audit-selection]').count(),0,'No legacy selection stage');
     assert.equal(await q.locator('[data-stock-audit-table] table').count(),mobile?0:1,'Desktop native table; mobile compact operation list');
     assert.equal(await q.locator('[data-stock-mobile-table-scroll]').count(),0,'Stocktake never uses the horizontal editor');

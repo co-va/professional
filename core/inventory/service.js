@@ -464,11 +464,13 @@ export async function createInventoryMovement(value = {}) {
         && movement.status === 'completed' && requested.length > 0 && stored.length === requested.length
         && requested.every(line => {
           const saved = stored.find(row => row?.itemId === line.itemId);
-          return saved && matchesQuantity(saved.expectedQuantity,line.expectedQuantity)
+          // The measurement is the acknowledgement, not its derived correction.
+          // Earlier facts can change the expected quantity/direction in the
+          // same transaction; validate the returned adjustment against that fact.
+          const signed=saved?.direction==='OUT'?-Number(saved.quantity):Number(saved?.quantity);
+          return saved && ['IN','OUT'].includes(saved.direction) && saved.expectedQuantity!=null
             && matchesQuantity(saved.actualQuantity,line.actualQuantity)
-            && matchesQuantity(saved.quantity,Math.abs(Number(line.quantity)))
-            && saved.direction === (Number(line.quantity) < 0 ? 'OUT' : 'IN')
-            && (!Object.hasOwn(line,'expectedContainerCount') || matchesQuantity(saved.expectedContainerCount,line.expectedContainerCount))
+            && matchesQuantity(signed,Number(saved.actualQuantity)-Number(saved.expectedQuantity))
             && (!Object.hasOwn(line,'actualContainerCount') || matchesQuantity(saved.actualContainerCount,line.actualContainerCount));
         });
       if (!Array.isArray(payload?.items) || !matches) {
