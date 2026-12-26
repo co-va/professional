@@ -9163,13 +9163,14 @@ try {
   await verificationButton.waitFor({state:'visible'});
   assert.equal(verificationPosts,0,'Opening the card never sends mail');
   await verificationButton.scrollIntoViewIfNeeded();
-  assert.ok(await verificationButton.evaluate(el=>{
+  const verificationGeometry=await verificationButton.evaluate(el=>{
     const row=el.closest('[data-person-email-verification]').previousElementSibling;
     const field=row?.querySelector('input[name="emails"]')?.getBoundingClientRect();
     const rect=el.getBoundingClientRect();
-    return field&&rect.top>=field.bottom-1&&Math.abs(rect.right-field.right)<2&&rect.width<180&&
-      !el.closest('.modal-actions')&&rect.right<=window.innerWidth;
-  }),'Confirmation action is compact, directly under the Email at the right, outside the fixed footer');
+    return {field:field?.toJSON(),rect:rect.toJSON(),window:window.innerWidth,margin:getComputedStyle(el).marginInline,
+      footer:Boolean(el.closest('.modal-actions')),ok:Boolean(field&&rect.top>=field.bottom-1&&Math.abs(rect.right-field.right)<2&&rect.width<180&&!el.closest('.modal-actions')&&rect.right<=window.innerWidth)};
+  });
+  assert.ok(verificationGeometry.ok,'Confirmation action is compact, directly under the Email at the right, outside the fixed footer: '+JSON.stringify(verificationGeometry));
   const actualEmail=verificationEditor.locator('input[name="emails"]').first();
   await actualEmail.fill('other@example.invalid');
   await verificationButton.waitFor({state:'hidden'});
