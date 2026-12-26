@@ -41,6 +41,8 @@ function messageStatusMarkup(message = {}, outgoing = false, system = false) {
   if (sent) {
     return '<span class="message-bubble__status message-bubble__status--sent" role="img" aria-label="Отправлено" title="Отправлено">✓</span>';
   }
+  if (status==='processing') return '<span class="message-bubble__status" role="img" aria-label="Отправляется" title="Отправляется">◷</span>';
+  if (status==='unknown') return '<span class="message-bubble__status" role="img" aria-label="Отправка не подтверждена" title="Отправка не подтверждена">?</span>';
   return '';
 }
 

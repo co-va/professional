@@ -40,25 +40,9 @@ function syncHeaderBadges(total) {
   });
 }
 
-function syncThreadUnreadRows() {
-  if (typeof document === 'undefined') return;
-  document.querySelectorAll('[data-chat-thread]').forEach((row) => {
-    const indicator = row.querySelector('.list-entry__right small');
-    const label = String(indicator?.textContent || '').replace(/^🔴\s*/u, '');
-    const unread = /\d+\s+нов/i.test(label);
-    if (indicator && unread && indicator.textContent !== `🔴 ${label}`) {
-      indicator.textContent = `🔴 ${label}`;
-    }
-    if (row.classList.contains('chat-thread--unread') !== unread) {
-      row.classList.toggle('chat-thread--unread', unread);
-    }
-  });
-}
-
 function publish(total) {
   const count = publishChatUnreadCount(total);
   syncHeaderBadges(count);
-  syncThreadUnreadRows();
   syncApplicationBadge();
   return count;
 }
@@ -112,7 +96,7 @@ function clearPendingReadRow() {
   }
   pendingReadRow.classList.remove('chat-thread--unread');
   const indicator = pendingReadRow.querySelector('.list-entry__right small');
-  if (/\d+\s+нов/i.test(String(indicator?.textContent || ''))) indicator.remove();
+  indicator?.remove();
   if (!pendingReadRow.querySelector('.list-entry__right > *')) pendingReadRow.querySelector('.list-entry__right')?.remove();
   pendingReadRow = null;
 }
@@ -128,13 +112,12 @@ function scheduleRefresh() {
 if (typeof document !== 'undefined') {
   document.addEventListener('click', (event) => {
     const row = event.target.closest?.('[data-chat-thread]');
-    if (row) pendingReadRow = row;
+    if (row?.classList.contains('chat-thread--unread')) pendingReadRow = row;
   }, true);
 
   const observer = new MutationObserver(() => {
     const current = normalizedCount(globalThis[CHAT_UNREAD_KEY]?.total);
     syncHeaderBadges(current);
-    syncThreadUnreadRows();
     syncApplicationBadge();
     if (!appReadyRefreshDone && document.querySelector('[data-v2-app]')) {
       appReadyRefreshDone = true;

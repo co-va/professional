@@ -479,24 +479,53 @@ async function openThread(root, state, thread, previousMessages=[]) {
     return;
   }
 
-  let messages=previousMessages;
+  let messages=previousMessages,pendingMessage=null,revision=0,refreshBusy=false,loaded=false;
   const target={phone,uei,externalThreadId},valid=()=>root.isConnected&&request===state.request;
   const {setChannels}=mountChatThread(root,{
-    title,messages,viewer:'profile',pending:true,
+    title,messages,viewer:'profile',pending:true,immediateSend:true,
     surface:surface=>renderChatSurface(root,{...surface,photo,a:{kind:'search',data:'data-chat-find',aria:'Поиск по переписке'}}),
     onSend:async({body,attachments,channel})=>{
-      await sendCommunicationMessage({channel,...target,body,attachments});
-      if(valid())await openThread(root,state,thread,messages);
+      revision++;
+      pendingMessage={id:'pending-send',body,attachments,direction:'outbound',status:'processing',createdAt:new Date().toISOString()};
+      draw();
+      try{
+        const sent=await sendCommunicationMessage({channel,...target,body,attachments});
+        if(!sent?.id)throw new Error('Сервер не подтвердил сообщение. Проверьте переписку перед повтором.');
+        if(valid())messages=[...messages.filter(row=>row.id!==sent.id),sent];
+      }finally{
+        pendingMessage=null;revision++;
+        if(valid()){draw();void refresh();window.dispatchEvent(new CustomEvent('va-tools:chat-unread-refresh'));}
+      }
     },
   });
-  const updateHistory=bindThreadSearch(root,q=>getCommunicationThread({...target,q,limit:1000}));
-  // Show the actual conversation panel immediately. History does not wait for
-  // channel discovery, and the composer cannot send to an unverified channel.
+  const updateHistory=bindThreadSearch(root,q=>getCommunicationThread({...target,q,limit:1000}),{preserveScroll:true});
+  const draw=()=>{updateHistory?.(pendingMessage?[...messages,pendingMessage]:messages);const log=root.querySelector('[data-chat-log]');if(log)log.scrollTop=log.scrollHeight;};
+  const refresh=async()=>{
+    if(!valid()||document.hidden||refreshBusy||pendingMessage)return;
+    const started=revision;refreshBusy=true;
+    try{
+      const rows=await getCommunicationThread(target);
+      if(!valid()||started!==revision)return;
+      const changed=!loaded||JSON.stringify(rows)!==JSON.stringify(messages);
+      messages=rows;loaded=true;
+      if(changed)updateHistory?.(rows);
+    }catch(error){if(valid()&&!loaded&&!pendingMessage)updateHistory?.(messages,error);}
+    finally{refreshBusy=false;if(valid()&&started!==revision&&!pendingMessage)void refresh();}
+  };
+  const onVisible=()=>{if(!document.hidden)void refresh();};
+  const onPush=event=>{if(event.data?.type==='va-tools:push-unread')onVisible();};
+  window.addEventListener('focus',onVisible);
+  document.addEventListener('visibilitychange',onVisible);
+  navigator.serviceWorker?.addEventListener?.('message',onPush);
+  const timer=window.setInterval(onVisible,5000);
+  state.stopUpdates=()=>{
+    window.clearInterval(timer);
+    window.removeEventListener('focus',onVisible);
+    document.removeEventListener('visibilitychange',onVisible);
+    navigator.serviceWorker?.removeEventListener?.('message',onPush);
+  };
   await Promise.all([
-    getCommunicationThread(target).then(rows=>{
-      if(!valid())return;
-      messages=rows;updateHistory?.(rows);
-    }).catch(error=>{if(valid())updateHistory?.(messages,error);}),
+    refresh(),
     getCommunicationChannels(target).then(result=>{
       if(!valid())return;
       const channelOptions = directChannelOptions(result?.channels, { defaultPush: false });
@@ -608,12 +637,35 @@ async function renderThreads(root,state) {
   };
   const onSummary=event=>setSummary(event.detail);
   window.addEventListener('va-tools:platform-support-summary',onSummary);
-  state.stopUpdates=()=>window.removeEventListener('va-tools:platform-support-summary',onSummary);
-  await Promise.all([
-    (state.restricted?Promise.resolve([]):getCommunicationThreads()).then(threads=>{
+  let listBusy=false;
+  const refreshList=async()=>{
+    if(!valid()||state.restricted||document.hidden||listBusy)return;
+    listBusy=true;
+    try{
+      const threads=await getCommunicationThreads();
       if(!valid())return;
-      normalThreads=Array.isArray(threads)?threads:[];state.normalThreads=normalThreads;normalLoaded=true;redraw();
-    }).catch(()=>{if(valid()){normalFailed=true;redraw();}}),
+      const next=Array.isArray(threads)?threads:[];
+      const changed=!normalLoaded||JSON.stringify(normalThreads)!==JSON.stringify(next);
+      normalThreads=next;state.normalThreads=normalThreads;normalLoaded=true;normalFailed=false;
+      if(changed)redraw();
+    }catch{if(valid()&&!normalLoaded){normalFailed=true;redraw();}}
+    finally{listBusy=false;}
+  };
+  const onPush=event=>{if(event.data?.type==='va-tools:push-unread')void refreshList();};
+  const onVisible=()=>{if(!document.hidden)void refreshList();};
+  const timer=window.setInterval(onVisible,5000);
+  navigator.serviceWorker?.addEventListener?.('message',onPush);
+  window.addEventListener('focus',onVisible);
+  document.addEventListener('visibilitychange',onVisible);
+  state.stopUpdates=()=>{
+    window.removeEventListener('va-tools:platform-support-summary',onSummary);
+    window.clearInterval(timer);
+    navigator.serviceWorker?.removeEventListener?.('message',onPush);
+    window.removeEventListener('focus',onVisible);
+    document.removeEventListener('visibilitychange',onVisible);
+  };
+  await Promise.all([
+    refreshList(),
     getPlatformSupportSummary().then(setSummary).catch(()=>{if(valid()){supportFailed=true;redraw();}}),
   ]);
 }

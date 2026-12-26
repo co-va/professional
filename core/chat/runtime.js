@@ -16,7 +16,7 @@ import { bindMessageActivation, bindMessageAttachments, initMessageComposer, mes
 
 function threadUnread(thread = {}) {
   const count = Math.max(0, Math.trunc(Number(thread?.unreadCount) || 0));
-  return count > 0 ? `${count > 99 ? '99+' : count} новых` : '';
+  return count > 0 ? String(count > 99 ? '99+' : count) : '';
 }
 
 function zSurface(root) {
@@ -113,7 +113,7 @@ export function mountChatList(root, {
     subtitle: threadSubtitle(thread),
     rightTop: threadTime(thread),
     rightBottom: threadUnread(thread),
-    className: 'list-entry--chat',
+    className: `list-entry--chat${threadUnread(thread) ? ' chat-thread--unread' : ''}`,
     data: `data-chat-thread="${index}"`,
     aria: `Открыть диалог ${threadTitle(thread)}`,
   }));
@@ -200,9 +200,11 @@ export function mountChatList(root, {
     if (!listHost?.isConnected) return;
     values = Array.isArray(next) ? next : [];
     const items = rowItems();
+    const scroll=listHost.scrollTop;
     listHost.innerHTML = items.length ? v2ListEntries(items) : emptyState(emptyTitle, emptyText);
     bindRows();
     refresh();
+    listHost.scrollTop=scroll;
   } };
 }
 
@@ -222,6 +224,7 @@ export function mountChatThread(root, {
   pending = false,
   showChannelHeader = true,
   supportFiles = false,
+  immediateSend = false,
 } = {}) {
   if (typeof surface !== 'function') throw new Error('Chat surface owner is required');
   if (typeof onSend !== 'function') throw new Error('Chat send owner is required');
@@ -330,22 +333,30 @@ export function mountChatThread(root, {
     const attach = form.querySelector('[data-message-attachment]');
     sending=true;
     if (submit) submit.disabled = true;
-    if(supportFiles&&attach)attach.disabled=true;
-    const reset=()=>{sending=false;if(submit)submit.disabled=false;if(supportFiles&&attach)attach.disabled=false;};
+    if((supportFiles||immediateSend)&&attach)attach.disabled=true;
+    const file=form.querySelector('[data-message-attachment-input]');
+    if(immediateSend&&file)file.disabled=true;
+    const reset=()=>{sending=false;if(submit)submit.disabled=false;if((supportFiles||immediateSend)&&attach)attach.disabled=false;if(immediateSend&&file)file.disabled=false;};
     try {
-      if(supportFiles&&!await getAttachments.waitForReady()){reset();return;}
+      if((supportFiles||immediateSend)&&!await getAttachments.waitForReady()){reset();return;}
       const attachments = getAttachments();
       if(!bodyValue&&!attachments.length){reset();return;}
+      if(immediateSend&&input){input.value='';input.dispatchEvent(new Event('input'));}
       await onSend({
         body: bodyValue,
         attachments,
         replyToId: String(replyTo?.id || ''),
         channel: selectedChannel() || String(channel || 'CHAT').trim().toUpperCase(),
       });
+      if(immediateSend&&form.isConnected){
+        if(file){file.value='';file.dispatchEvent(new Event('change'));}
+        reset();
+      }
     } catch (error) {
+      if(immediateSend&&input?.isConnected){input.value=[bodyValue,input.value].filter(Boolean).join('\n');input.dispatchEvent(new Event('input'));}
       reset();
       openNotice({
-        title: 'Сообщение не отправлено',
+        title: immediateSend?'Отправка не подтверждена':'Сообщение не отправлено',
         message: error instanceof Error && error.message ? error.message : sendErrorMessage,
         action: 'Закрыть',
         variant: 'technical',

@@ -8845,7 +8845,7 @@ try {
   const supportRows=[supportNotice,supportReply],supportPosts=[],supportReads=[];
   const oldSupport={...supportReply,id:'support-archive',body:'Архив поддержки',createdAt:'2021-01-03T10:00:00Z'};
   const supportUnread=()=>supportRows.filter(row=>row.direction!=='inbound'&&!row.readAt).length;
-  let chatHistoryGate=null,chatChannelGate=null,chatAccess='ACTIVE',expiredDemo=false,clientChatAllowed=true,clientListReads=0,legacyNoticeReads=0;
+  let chatSendGate=null,chatSent=null,chatHistoryGate=null,chatChannelGate=null,chatAccess='ACTIVE',expiredDemo=false,clientChatAllowed=true,clientListReads=0,legacyNoticeReads=0;
   const chatRoute=async r=>{
     const url=new URL(r.request().url());
     const path=url.pathname;
@@ -8883,10 +8883,15 @@ try {
         const q=url.searchParams.get('q');
         if(q){assert.equal(url.searchParams.get('phone'),chatPerson.phones[0]);return r.fulfill({status:200,json:{query:q,messages:q==='Архив'?[{...chatMessage,id:'old-matching',body:'Архивное сообщение',createdAt:'2021-01-02T10:00:00Z'}]:[]}});}
         if(chatHistoryGate){const gate=chatHistoryGate;chatHistoryGate=null;await gate;}
-        return r.fulfill({status:200,json:url.searchParams.get('phone')===emptyChatPerson.phones[0]?[]:[chatMessage]});
+        return r.fulfill({status:200,json:url.searchParams.get('phone')===emptyChatPerson.phones[0]?[]:[chatMessage,...(chatSent?[chatSent]:[])]});
       }
       if(path.endsWith('/communications/chat/channels')){if(chatChannelGate){const gate=chatChannelGate;chatChannelGate=null;await gate;}return r.fulfill({status:200,json:{channels:url.searchParams.get('phone')===emptyChatPerson.phones[0]?['EMAIL']:['CHAT','EMAIL','TELEGRAM']}});}
-      if(path.endsWith('/communications/chat/messages'))throw new Error('Messenger UI smoke must not send a message');
+      if(path.endsWith('/communications/chat/messages')){
+        assert.equal(r.request().postDataJSON().channel,'PUSH');
+        if(chatSendGate)await chatSendGate;
+        chatSent={...chatMessage,id:'chat-sent-ack',direction:'outbound',body:r.request().postDataJSON().body,createdAt:new Date().toISOString(),status:'sent'};
+        return r.fulfill({status:201,json:chatSent});
+      }
     }
     return routeFixture(r);
   };
@@ -8898,7 +8903,8 @@ try {
   await chatWorkspace.locator('.v2-header__control--chat .v2-header__badge').filter({hasText:/^5$/}).waitFor();
   await chatWorkspace.locator('[data-v2-workspace-chat]').click();
   await chatScreen.locator('[data-chat-thread]').nth(4).waitFor({state:'visible'});
-  await chatScreen.locator('[data-chat-thread]').first().getByText(/2 новых/).waitFor();
+  await chatScreen.locator('[data-chat-thread]').first().locator('.list-entry__right small').filter({hasText:/^2$/}).waitFor();
+  assert.ok(await chatScreen.locator('[data-chat-thread]').first().locator('.list-entry__right small').evaluate(el=>{const s=getComputedStyle(el),b=el.getBoundingClientRect();return b.width===b.height&&parseFloat(s.borderRadius)>=9&&s.color==='rgb(255, 255, 255)';}),'Unread counter is a single red circle with a number');
   assert.match(await chatScreen.locator('[data-chat-thread]').first().textContent(),/Поддержка/);
   assert.equal(supportReads.length,0,'Listing support is non-mutating');
   assert.equal(legacyNoticeReads,0,'Technical notice retained for support, not auto-acknowledged');
@@ -9005,6 +9011,29 @@ try {
   await chatScreen.locator('[data-message-composer] textarea').click();
   await threadSearch.waitFor({state:'hidden'});
   await chatScreen.locator('[data-message-id="smoke-chat-message"]').waitFor();
+  await switcher.getByRole('button',{name:'Чат',exact:true}).click();
+  const chatInput=chatScreen.locator('[data-message-composer] textarea');
+  await chatInput.fill('Быстрая отправка');
+  await chatInput.evaluate(el=>{
+    Object.defineProperty(navigator,'maxTouchPoints',{configurable:true,value:1});
+    Object.defineProperty(window.visualViewport,'height',{configurable:true,value:500});
+    el.focus({preventScroll:true});window.visualViewport.dispatchEvent(new Event('resize'));
+  });
+  await chatPhone.waitForFunction(()=>{
+    const form=document.querySelector('[data-professional-chat-screen] [data-message-composer]');
+    return document.documentElement.classList.contains('keyboard-open')&&form.getBoundingClientRect().bottom<=window.visualViewport.height+1&&form.querySelector('textarea').getBoundingClientRect().top>=0;
+  });
+  let releaseSend;chatSendGate=new Promise(resolve=>{releaseSend=resolve;});
+  await chatScreen.locator('[data-message-send]').click();
+  await chatScreen.locator('[data-message-id="pending-send"]').waitFor({state:'visible'});
+  assert.equal(await chatInput.inputValue(),'');
+  assert.equal(await chatScreen.locator('[data-message-id="pending-send"] [aria-label="Отправляется"]').count(),1);
+  releaseSend();
+  await chatScreen.locator('[data-message-id="chat-sent-ack"]').waitFor({state:'visible'});
+  assert.equal(await chatScreen.locator('[data-message-id="pending-send"]').count(),0);
+  assert.equal(await chatScreen.locator('[name="messageChannel"]').inputValue(),'PUSH');
+  await chatInput.evaluate(el=>{el.blur();delete navigator.maxTouchPoints;delete window.visualViewport.height;window.visualViewport.dispatchEvent(new Event('resize'));});
+  await chatPhone.waitForFunction(()=>!document.documentElement.classList.contains('keyboard-open'));
   await chatScreen.locator('[data-chat-find]').click();
   await threadSearch.getByRole('searchbox').fill('Архив');
   await chatScreen.getByText('Архивное сообщение',{exact:true}).waitFor();
@@ -9041,7 +9070,7 @@ try {
   assert.equal(supportPosts[0].attachments[0].dataUrl,'data:image/png;base64,'+png.toString('base64'));
   await chatScreen.locator('[data-chat-back]').click();
   await chatScreen.getByRole('button',{name:'Открыть диалог Поддержка',exact:true}).getByText('Снимок ошибки платформы',{exact:true}).waitFor();
-  assert.equal(await chatScreen.getByRole('button',{name:'Открыть диалог Поддержка',exact:true}).getByText(/новых/).count(),0);
+  assert.equal(await chatScreen.getByRole('button',{name:'Открыть диалог Поддержка',exact:true}).locator('.list-entry__right small').count(),0);
   assert.equal(legacyNoticeReads,0,'Support notice is acknowledged only through its exact original ID');
   await chatWorkspace.locator('.v2-header__control--chat .v2-header__badge').filter({hasText:/^3$/}).waitFor();
   await chatScreen.locator('[data-chat-back]').click();
