@@ -685,6 +685,10 @@ try {
         const movement={movementId:command.transferId,sourceId:command.transferId,kind:'TRANSFER',sourceType:'inventory-storage-transfer',status:'completed',occurredAt:plan.occurredAt,lines:plan.lines.flatMap(row=>['OUT','IN'].map(direction=>({itemId:row.itemId,direction,quantity:row.quantity,storageLocationId:direction==='OUT'?plan.from:plan.to,containerDelta:row.containers==null?null:direction==='OUT'?-row.containers:row.containers})))};
         return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({...smokeStock,movements:[movement,...smokeStock.movements]})});
       }
+      if(url.pathname.endsWith('/inventory/stocktake/reconcile')&&r.request().method()==='POST'){
+        smokeStock.items.find(row=>row.itemId==='smoke-stock-a').stocktakeTotals={surplus:20,shortage:0,observations:1};
+        return r.fulfill({status:200,json:smokeStock});
+      }
       if(url.pathname.endsWith('/inventory/movements')&&r.request().method()==='POST'){
         movementWrite=r.request().postDataJSON();
         if(movementWrite.note==='Тестовое списание'&&!correctionFixture){
@@ -1314,6 +1318,7 @@ try {
     await menu.locator('[data-stock-operation="audit"]').click();
     const q=page.locator('.inventory-stocktake-q');
     await q.waitFor({state:'visible'});
+    await q.locator('[data-stock-audit-difference]').filter({hasText:'+20 г'}).first().waitFor({state:'visible'});
     assert.equal(await q.locator('[data-inventory-audit-selection]').count(),0,'No legacy selection stage');
     assert.equal(await q.locator('[data-stock-audit-table] table').count(),mobile?0:1,'Desktop native table; mobile compact operation list');
     assert.equal(await q.locator('[data-stock-mobile-table-scroll]').count(),0,'Stocktake never uses the horizontal editor');
@@ -1335,8 +1340,8 @@ try {
       assert.equal(await q.locator('[data-stock-audit-mobile-list]').count(),1);
       await checkMobileMovementInputs(q,'[data-stock-audit-row="smoke-stock-a"]',2);
       assert.equal(await q.locator('[data-stock-audit-row]').count(),2);
-      assert.ok(await q.locator('[data-stock-audit-row]').evaluateAll(nodes=>nodes.every(node=>Math.abs(node.getBoundingClientRect().height-44)<1)));
-    }else assert.deepEqual(await q.locator('thead th').evaluateAll(nodes=>nodes.map(n=>n.dataset.tableColumn)),['select','name','auditCount','auditWeight']);
+      assert.ok(await q.locator('[data-stock-audit-count-row]').evaluateAll(nodes=>nodes.every(node=>Math.abs(node.getBoundingClientRect().height-44)<1)));
+    }else assert.deepEqual(await q.locator('thead th').evaluateAll(nodes=>nodes.map(n=>n.dataset.tableColumn)),['select','name','auditDifference','auditCount','auditWeight']);
     assert.equal(await q.locator('[data-stock-audit-search],[data-stock-audit-filter],[data-stock-audit-sort]').count(),3);
     assert.ok(await q.locator('[data-table-group-level="manufacturer"]').count()>0,'Manufacturer grouping retained');
     assert.equal(await q.locator('[data-stock-audit-save]').isVisible(),false,'No save without facts');
@@ -1363,7 +1368,8 @@ try {
     assert.equal(await cell.getAttribute('placeholder'),'мл');
     assert.equal(await q.locator('[data-stock-audit-id="smoke-stock-a"][data-stock-audit-kind="count"] input').getAttribute('placeholder'),'шт');
     assert.equal(await q.locator('[data-stock-audit-id="smoke-stock-a"][data-stock-audit-kind="amount"] input').getAttribute('placeholder'),'г');
-    assert.equal(await q.locator('[data-stock-audit-difference]').count(),0);
+    assert.ok(await q.locator('[data-stock-audit-difference]').filter({hasText:'+20 г'}).count()>0,'One current discrepancy visible in inventory');
+    assert.match(await q.textContent(),/Учёт: 100 г/);
     await q.locator('[data-stock-audit-search]').fill('оксидант');
     assert.equal(await q.locator('[data-stock-audit-id="smoke-stock-b"][data-stock-audit-kind="amount"] input').inputValue(),'190','Draft persists through search');
     await q.locator('[data-stock-audit-search]').fill('');

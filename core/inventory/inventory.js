@@ -1595,7 +1595,7 @@ function stockDesktopItemTable(rows,selected,columns,edit=null){
   const tableColumns=edit?.auditOnly?[
     {key:'select',label:'',narrow:true,header:()=>compactCheck({checked:rows.length>0&&rows.every(item=>selected.has(String(item.itemId))),aria:'Выбрать все позиции таблицы',data:'data-stock-select-all'}),render:item=>compactCheck({checked:selected.has(String(item.itemId)),aria:'Выбрать '+item.name,data:'data-stock-item-check="'+escapeHtml(item.itemId)+'"'})},
     {key:'name',label:'Наименование',render:item=>'<span class="stocktake-identity-name">'+escapeHtml(item.name)+'</span><small class="ui-list__secondary" data-stock-audit-balance>'+escapeHtml(stockAuditCurrentBalance(item,edit.auditScope))+'</small>'},
-    {key:'auditDifference',label:'Расхождение',render:item=>escapeHtml(stockAuditDifference(item))},
+    {key:'auditDifference',label:'Расхождение',render:item=>'<span data-stock-audit-difference>'+escapeHtml(stockAuditDifference(item))+'</span><small class="ui-list__secondary">'+escapeHtml(stockAuditBookBalance(item))+'</small>'},
     ...stockAuditTableColumns(edit),
   ]:[
     ...(!edit?.active&&STOCK_VIEW.itemsSort==='position-asc'?[{key:'drag',label:'',narrow:true,render:item=>edit?.drag
@@ -1650,20 +1650,22 @@ function stockAuditDifference(item){
   const signed=n=>(n>0?'+':n<0?'−':'')+numberText(Math.abs(n))+' '+unit;
   return surplus&&shortage?signed(delta)+' ('+signed(surplus)+' / '+signed(-shortage)+')':signed(delta);
 }
-function stockAuditCurrentBalance(item,scope=STOCK_VIEW.storageScope){
-  const current=stocktakeBalanceLabel(item,stockTableBalanceValues(item,scope)),facts=item.stocktakeTotals;
-  if(!facts?.observations)return current;
+function stockAuditBookBalance(item){
+  const facts=item.stocktakeTotals;if(!facts?.observations)return '';
   const booked=Math.round((Number(item.balance)-(Number(facts.surplus)||0)+(Number(facts.shortage)||0))*1000)/1000;
-  return 'Остаток: '+current+' · Учёт: '+numberText(booked)+' '+(item.unit||'');
+  return 'Учёт: '+numberText(booked)+' '+(item.unit||'');
+}
+function stockAuditCurrentBalance(item,scope=STOCK_VIEW.storageScope){
+  return stocktakeBalanceLabel(item,stockTableBalanceValues(item,scope));
 }
 function stockAuditMobileRows(rows,selected,edit){
-  return mobileCatalogTable(rows,'data-stock-audit-mobile-list',item=>mobileCatalogRow({
-    attribute:'data-stock-audit-row="'+escapeHtml(item.itemId)+'"',
+  return mobileCatalogTable(rows,'data-stock-audit-mobile-list',item=>'<div data-stock-audit-row="'+escapeHtml(item.itemId)+'">'+mobileCatalogRow({
+    attribute:'data-stock-audit-count-row',
     check:compactCheck({checked:selected.has(String(item.itemId)),aria:'Выбрать '+item.name,data:'data-stock-item-check="'+escapeHtml(item.itemId)+'"'}),
-    identity:list({className:'ui-list--dense',items:[{title:item.name,secondary:stockAuditCurrentBalance(item,edit.auditScope)+' · Расхождение: '+stockAuditDifference(item)}]}),
+    identity:list({className:'ui-list--dense',items:[{title:item.name,secondary:stockAuditCurrentBalance(item,edit.auditScope)}]}),
     cells:'<div class="inventory-order-mobile-quantity">'+stockTableAuditCell(item,'count',edit)+'</div>'+
       '<div class="inventory-order-mobile-quantity">'+stockTableAuditCell(item,'amount',edit)+'</div>',
-  }));
+  })+(item.stocktakeTotals?.observations?'<div class="stocktake-reconciliation-summary"><span>'+escapeHtml(stockAuditBookBalance(item))+'</span><span data-stock-audit-difference>Расхождение: '+escapeHtml(stockAuditDifference(item))+'</span></div>':'<div class="stocktake-reconciliation-summary"><span data-stock-audit-difference>Не проверено</span></div>')+'</div>');
 }
 function openStockTableAudit(root,{ids=[],manufacturer='',scope=STOCK_VIEW.storageScope,onSaved=()=>{}}={}){
   // The existing stocktake API adjusts the aggregate warehouse only.
