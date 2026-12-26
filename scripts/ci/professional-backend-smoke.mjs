@@ -55,3 +55,5 @@ try {
   if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
 }
 console.log('PASS: independent Professional backend, loopback isolation, health, closed business routes, port collision, process startup/shutdown');
+
+await import('./stocktake-reconciliation-smoke.mjs');

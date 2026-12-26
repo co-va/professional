@@ -14,6 +14,7 @@ let lastStockReadAt = 0;
 let stockRead = null;
 let stockRevision = 0;
 let inventorySubmissionEpoch=0;
+let stocktakeReconciliation=null;
 export const getInventorySessionEpoch=()=>inventorySubmissionEpoch;
 const pendingInventorySubmissions=new Map();
 if (typeof window !== 'undefined') window.addEventListener('professional:auth-logout', () => {
@@ -22,6 +23,7 @@ if (typeof window !== 'undefined') window.addEventListener('professional:auth-lo
   stockRead = null;
   stockRevision++;
   inventorySubmissionEpoch++;
+  stocktakeReconciliation=null;
   pendingInventorySubmissions.clear();
 });
 export function inventorySubmission(scope){
@@ -96,6 +98,20 @@ async function inventoryRequest(path = '', options = {}) {
   const next = applyInventorySnapshot(payload);
   rememberSnapshot(token);
   return next;
+}
+
+// Repair historical projections once per authenticated session on opening the
+// existing Inventory screen, not during recipe or unrelated catalog loads.
+export async function reconcileInventoryStocktakeHistory(){
+  const token=getAuthToken(),epoch=inventorySubmissionEpoch;
+  if(stocktakeReconciliation?.token===token&&stocktakeReconciliation?.epoch===epoch)return stocktakeReconciliation.promise;
+  const entry={token,epoch,promise:null};
+  entry.promise=inventoryRequest('/stocktake/reconcile',{method:'POST',body:'{}',timeoutMs:130000}).catch(error=>{
+    if(stocktakeReconciliation===entry)stocktakeReconciliation=null;
+    throw error;
+  });
+  stocktakeReconciliation=entry;
+  return entry.promise;
 }
 
 export async function loadInventory({ preferRecent = false, force=false } = {}) {
@@ -448,11 +464,13 @@ export async function createInventoryMovement(value = {}) {
         && movement.status === 'completed' && requested.length > 0 && stored.length === requested.length
         && requested.every(line => {
           const saved = stored.find(row => row?.itemId === line.itemId);
-          return saved && matchesQuantity(saved.expectedQuantity,line.expectedQuantity)
+          // The measurement is the acknowledgement, not its derived correction.
+          // Earlier facts can change the expected quantity/direction in the
+          // same transaction; validate the returned adjustment against that fact.
+          const signed=saved?.direction==='OUT'?-Number(saved.quantity):Number(saved?.quantity);
+          return saved && ['IN','OUT'].includes(saved.direction) && saved.expectedQuantity!=null
             && matchesQuantity(saved.actualQuantity,line.actualQuantity)
-            && matchesQuantity(saved.quantity,Math.abs(Number(line.quantity)))
-            && saved.direction === (Number(line.quantity) < 0 ? 'OUT' : 'IN')
-            && (!Object.hasOwn(line,'expectedContainerCount') || matchesQuantity(saved.expectedContainerCount,line.expectedContainerCount))
+            && matchesQuantity(signed,Number(saved.actualQuantity)-Number(saved.expectedQuantity))
             && (!Object.hasOwn(line,'actualContainerCount') || matchesQuantity(saved.actualContainerCount,line.actualContainerCount));
         });
       if (!Array.isArray(payload?.items) || !matches) {

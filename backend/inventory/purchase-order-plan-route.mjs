@@ -1,3 +1,4 @@
+import { planStocktakeReconciliation } from './stocktake-reconciliation-plan.mjs';
 import { planCriteriaRecovery } from './criteria-recovery-plan.mjs';
 import { planSupplierCatalogImport, projectSupplierCatalogPrices } from './supplier-catalog-import-plan.mjs';
 import { planWarehouseImport } from './warehouse-import-plan.mjs';
@@ -68,6 +69,7 @@ const planners = Object.freeze({
   'supplier-catalog-prices-read': projectSupplierCatalogPrices,
   'criteria-recovery': planCriteriaRecovery,
   'physical-movement': planPhysicalMovement,
+  'stocktake-reconciliation': planStocktakeReconciliation,
 });
 
 // Pure calculation, called by Core over the existing Professional HTTPS
