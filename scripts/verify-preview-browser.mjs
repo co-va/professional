@@ -686,7 +686,7 @@ try {
         return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({...smokeStock,movements:[movement,...smokeStock.movements]})});
       }
       if(url.pathname.endsWith('/inventory/stocktake/reconcile')&&r.request().method()==='POST'){
-        smokeStock.items.find(row=>row.itemId==='smoke-stock-a').stocktakeTotals={surplus:20,shortage:0,observations:1};
+        smokeStock.items.find(row=>row.itemId==='smoke-stock-a').stocktakeTotals={surplus:20,shortage:0,observations:1,containerObservations:1,containerDiscrepancy:1};
         return r.fulfill({status:200,json:smokeStock});
       }
       if(url.pathname.endsWith('/inventory/movements')&&r.request().method()==='POST'){
@@ -1370,7 +1370,9 @@ try {
     assert.equal(await q.locator('[data-stock-audit-id="smoke-stock-a"][data-stock-audit-kind="count"] input').getAttribute('placeholder'),'шт');
     assert.equal(await q.locator('[data-stock-audit-id="smoke-stock-a"][data-stock-audit-kind="amount"] input').getAttribute('placeholder'),'г');
     assert.ok(await q.locator('[data-stock-audit-difference]').filter({hasText:'+20 г'}).count()>0,'One current discrepancy visible in inventory');
-    assert.match(await q.textContent(),/Учёт: 100 г/);
+    assert.match(await q.textContent(),/Учёт: 1 шт\. · 100 г/);
+    assert.match(await q.locator('[data-stock-audit-difference]').filter({hasText:'+20 г'}).first().textContent(),/\+1 шт\./);
+    if(!mobile)assert.ok(await q.locator('td[data-table-column="auditDifference"]').evaluateAll(nodes=>nodes.every(node=>node.scrollWidth<=node.clientWidth+1&&node.scrollHeight<=node.clientHeight+1)),'Every reconciliation value fits the desktop cell');
     await q.locator('[data-stock-audit-search]').fill('оксидант');
     assert.equal(await q.locator('[data-stock-audit-id="smoke-stock-b"][data-stock-audit-kind="amount"] input').inputValue(),'190','Draft persists through search');
     await q.locator('[data-stock-audit-search]').fill('');
