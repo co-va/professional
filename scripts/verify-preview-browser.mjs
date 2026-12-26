@@ -8900,12 +8900,21 @@ try {
   const oldSupport={...supportReply,id:'support-archive',body:'Архив поддержки',createdAt:'2021-01-03T10:00:00Z'};
   const supportUnread=()=>supportRows.filter(row=>row.direction!=='inbound'&&!row.readAt).length;
   let chatSendGate=null,chatSent=null,chatHistoryGate=null,chatChannelGate=null,chatAccess='ACTIVE',expiredDemo=false,clientChatAllowed=true,clientListReads=0,legacyNoticeReads=0;
+  let verificationPosts=0,verificationState='pending';
   const chatRoute=async r=>{
     const url=new URL(r.request().url());
     const path=url.pathname;
     if(isApi(url.href)){
       if(path.endsWith('/saas-access/me'))return r.fulfill({status:200,json:{tenantId:'preview-smoke',status:chatAccess,commercialMode:expiredDemo?'DEMO':'LIVE',...(expiredDemo?{demoActivatedAt:'2026-01-01T00:00:00Z',demoExpiresAt:'2026-01-02T00:00:00Z'}:{}),capabilities:['profile.access','journal.day.access','people.access',...(clientChatAllowed?['chat.access']:[])].map(key=>({key,valueType:'BOOLEAN',enabled:true}))}});
       if(expiredDemo&&path.endsWith('/saas-commercial/me'))return r.fulfill({status:200,json:{tenantId:'preview-smoke',access:{commercialMode:'DEMO'},tariffOffers:{professional:[{key:'tariff.start',name:'Start',purchasable:true,periods:[{months:1,totalMinor:10000}]}],periods:[{months:1,accessDays:30,bonusDays:0}]}}});
+      if(path.endsWith('/online-booking/owner/people/smoke-chat-person/email-verification'))
+        return r.fulfill({status:200,json:{state:verificationState}});
+      if(path.endsWith('/online-booking/owner/people/smoke-chat-person/email-verification/request')){
+        assert.equal(r.request().method(),'POST');
+        assert.equal(r.request().postData(),null,'Professional must not supply a recipient or password');
+        verificationPosts++;
+        return r.fulfill({status:201,json:{accepted:true,sent:true,throttled:false}});
+      }
       if(path.endsWith('/platform-support')){
         const last=supportRows.at(-1);
         return r.fulfill({status:200,json:{id:'support',title:'Поддержка',body:last?.body||'',lastMessageAt:last?.createdAt||null,unreadCount:supportUnread()}});
@@ -9136,6 +9145,16 @@ try {
   await contact.click();
   const contactCard=chatWorkspace.locator('[data-v2-z-layer].people-overview-layer');
   await contactCard.locator('[data-person-card]').waitFor({state:'visible'});
+  const verificationButton=contactCard.locator('[data-person-email-verification-send]');
+  await verificationButton.waitFor({state:'visible'});
+  assert.equal(verificationPosts,0,'Opening the card never sends mail');
+  assert.equal(await contactCard.locator('[data-person-email-verification-status]').textContent(),'Email не подтверждён');
+  assert.ok(await verificationButton.evaluate(el=>{const r=el.getBoundingClientRect();return r.left>=0&&r.right<=window.innerWidth&&r.width>0;}),'Confirmation action fits iPhone width');
+  await verificationButton.click();
+  await contactCard.locator('[data-person-email-verification-status]').filter({hasText:'Письмо отправлено. Клиенту нужно подтвердить email.'}).waitFor();
+  assert.equal(verificationPosts,1);
+  assert.equal(await verificationButton.isVisible(),false);
+  console.log('PASS: existing registered contact explicit verification email, one POST without recipient or password');
   await chatWorkspace.locator('[data-v2-workspace-chat]').click();
   await chatScreen.locator('[data-message-composer]').waitFor({state:'visible'});
   await chatScreen.locator('[data-chat-thread-search]').waitFor({state:'hidden'});

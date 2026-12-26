@@ -80,6 +80,7 @@ import { listPersonDeposits } from '../loyalty/deposit/data.js';
 import { peopleHasAssignedDiscount, peopleAssignedPrograms, peopleAssignedProgramCondition, peopleProgramOptions, refreshPeopleLoyaltyData } from './loyalty-filter.js';
 import { openPersonRecordCreation } from './record-creation.js';
 import { canUseRealPersonalData } from '../access.js';
+import { apiRequest, apiResponseJson } from '../auth.js';
 import { isTelegramUserId, loadTelegramUsernames, telegramDisplay } from './telegram-usernames.js';
 
 const name = (person) => [person?.name, person?.surname].filter(Boolean).join(' ').trim() || 'Без имени';
@@ -1750,6 +1751,53 @@ function personOverviewTools(layer, person, options = {}) {
   layer.querySelector('[data-person-overview-delete]')?.addEventListener('click', () => confirmDelete(layer, person, options.onDeleted));
 }
 
+// Only an existing Account linkage can offer verification. A locally
+// entered phone/email or a UEI association is not a recovery identity.
+// For a linked group, select the exact existing member with the sole Account.
+function personEmailVerificationSource(person, all) {
+  const members=[person,...memberPeople(person,all)];
+  const ids=[...new Set(members.flatMap(member=>member.accounts||[]).map(id=>String(id||'').trim()).filter(Boolean))];
+  if(ids.length!==1)return null;
+  return members.find(member=>(member.accounts||[]).includes(ids[0]))||null;
+}
+
+async function bindPersonEmailVerification(host, source) {
+  if(!host||!source)return;
+  const path='/online-booking/owner/people/'+encodeURIComponent(source.key)+'/email-verification';
+  const status=host.querySelector('[data-person-email-verification-status]');
+  const action=host.querySelector('[data-person-email-verification-send]');
+  const renderState=state=>{
+    if(!host.isConnected)return;
+    host.hidden=state==='unavailable';
+    action.hidden=state!=='pending';
+    status.textContent=state==='confirmed'?'Email подтверждён':
+      state==='missing'?'В аккаунте не указан email':
+      state==='pending'?'Email не подтверждён':'';
+  };
+  action.addEventListener('click',async()=>{
+    if(action.disabled)return;
+    action.disabled=true;
+    try{
+      const payload=await apiResponseJson(await apiRequest(path+'/request',{method:'POST',timeoutMs:20000}),
+        'Не удалось отправить подтверждение');
+      if(!host.isConnected)return;
+      if(payload?.alreadyVerified===true){renderState('confirmed');return;}
+      if(payload?.sent===true){status.textContent='Письмо отправлено. Клиенту нужно подтвердить email.';action.hidden=true;return;}
+      if(payload?.throttled===true){status.textContent='Письмо уже запрошено. Повторить можно через 10 минут.';return;}
+      status.textContent='Отправка письма не подтверждена.';
+    }catch(error){
+      if(host.isConnected)status.textContent=error?.message||'Не удалось отправить подтверждение';
+    }finally{if(host.isConnected)action.disabled=false;}
+  });
+  try{
+    const payload=await apiResponseJson(await apiRequest(path),'Не удалось проверить email');
+    if(!['pending','confirmed','missing','unavailable'].includes(payload?.state))throw new Error('Не удалось проверить email');
+    renderState(payload.state);
+  }catch{
+    if(host.isConnected){host.hidden=false;action.hidden=false;status.textContent='Статус email не получен';}
+  }
+}
+
 async function renderPersonOverview(layer, baseRoot, key, options = {}) {
   const person = getAllPeople().find((item) => item.key === key);
   if (!person) {
@@ -1771,9 +1819,11 @@ async function renderPersonOverview(layer, baseRoot, key, options = {}) {
       if (baseRoot.querySelector?.('[data-people-list-host]')) renderPeople(baseRoot, options);
     },
   };
+  const emailSource=personEmailVerificationSource(person,getAllPeople());
   layer.innerHTML = page([
     personQContext(person, desktop && fullPage ? { title: 'Клиент' } : {}),
     overviewCard(person),
+    emailSource ? `<div data-person-email-verification hidden><p data-person-email-verification-status role="status"></p>${actionBlock(button('Отправить подтверждение', {variant:'secondary',data:'data-person-email-verification-send hidden'}))}</div>` : '',
     '<div data-person-relationships></div>',
     actionBlock(
       button('Удалить', { variant: 'danger', data: 'data-person-overview-delete data-ui-keyboard-action="auxiliary"' }),
@@ -1783,6 +1833,7 @@ async function renderPersonOverview(layer, baseRoot, key, options = {}) {
   setV2ZHeaderRows(layer, []);
   bindPersonContext(layer, person, contextOptions);
   personOverviewTools(layer, person, contextOptions);
+  void bindPersonEmailVerification(layer.querySelector('[data-person-email-verification]'),emailSource);
   layer.querySelector('[data-person-card]')?.addEventListener('click', () => {
     openPersonEdit(fullPage ? layer : baseRoot, person.key, {
       onSaved: (nextKey) => void renderPersonOverview(layer, baseRoot, nextKey || person.key, options),
