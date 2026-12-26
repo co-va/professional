@@ -1649,12 +1649,17 @@ function stockAuditDifference(item){
   const surplus=Number(facts.surplus)||0,shortage=Number(facts.shortage)||0,delta=Math.round((surplus-shortage)*1000)/1000;
   const unit=item.unit||'';
   const signed=n=>(n>0?'+':n<0?'−':'')+numberText(Math.abs(n))+' '+unit;
-  return surplus&&shortage?signed(delta)+' ('+signed(surplus)+' / '+signed(-shortage)+')':signed(delta);
+  const quantity=surplus&&shortage?signed(delta)+' ('+signed(surplus)+' / '+signed(-shortage)+')':signed(delta);
+  const tubes=Number(facts.containerDiscrepancy)||0;
+  return facts.containerObservations>0&&isWeighedInventoryItem(item)?quantity+' · '+(tubes>0?'+':tubes<0?'−':'')+numberText(Math.abs(tubes))+' шт.':quantity;
 }
 function stockAuditBookBalance(item){
   const facts=item.stocktakeTotals;if(!facts?.observations)return '';
   const booked=Math.round((Number(item.balance)-(Number(facts.surplus)||0)+(Number(facts.shortage)||0))*1000)/1000;
-  return 'Учёт: '+numberText(booked)+' '+(item.unit||'');
+  const quantity=numberText(booked)+' '+(item.unit||'');
+  const tubes=facts.containerObservations>0&&isWeighedInventoryItem(item)&&item.containerCount!=null
+    ?numberText(Number(item.containerCount)-(Number(facts.containerDiscrepancy)||0))+' шт. · ':'';
+  return 'Учёт: '+tubes+quantity;
 }
 function stockAuditCurrentBalance(item,scope=STOCK_VIEW.storageScope){
   return stocktakeBalanceLabel(item,stockTableBalanceValues(item,scope));
