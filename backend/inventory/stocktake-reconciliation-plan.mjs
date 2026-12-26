@@ -6,7 +6,6 @@ const amount=value=>{
   if(!Number.isFinite(n)||Math.abs(n)>=100000000000)throw Error('Некорректное количество склада');
   return Math.round(n*1000);
 };
-const optional=value=>value!==null&&value!==undefined&&value!==''?Number(value):null;
 const count=value=>value==null?null:Number(value);
 const date=value=>{const n=Date.parse(value);if(!Number.isFinite(n))throw Error('Некорректная дата движения');return n;};
 export const isStocktake=row=>row.movement?.kind==='ADJUSTMENT'&&

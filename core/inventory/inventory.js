@@ -1811,8 +1811,7 @@ function stockTableAuditSet(edit,item,kind,value){
 function inventoryStocktakeLine(item,measurement,expected,beforeTubes){
   const diff=Math.round((measurement.actual-expected)*1000)/1000;
   const hasPhysicalCount=measurement.containers!==undefined;
-  const physicalChanged=hasPhysicalCount&&(beforeTubes==null||beforeTubes!==measurement.containers);
-  if(Math.abs(diff)<0.000001&&!physicalChanged)return null;
+  // Even an exact match is an observed checkpoint for later backdated facts.
   return {itemId:item.itemId,quantity:diff,expectedQuantity:expected,actualQuantity:measurement.actual,
     ...(hasPhysicalCount?{expectedContainerCount:beforeTubes,actualContainerCount:measurement.containers}:{}),
     ...(measurement.note?{note:measurement.note}:{})};
