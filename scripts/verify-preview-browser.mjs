@@ -1338,9 +1338,10 @@ try {
     await checkWarehouseScroll(q,{desktop:!mobile,noteSelector:'[name="stockAuditNote"]',countSelector:'[data-stock-audit-summary]',tableSelector:'[data-stock-audit-table]'});
     if(mobile){
       assert.equal(await q.locator('[data-stock-audit-mobile-list]').count(),1);
-      await checkMobileMovementInputs(q,'[data-stock-audit-row="smoke-stock-a"]',2);
+      await checkMobileMovementInputs(q,'[data-stock-audit-row="smoke-stock-a"] [data-stock-audit-count-row]',2);
       assert.equal(await q.locator('[data-stock-audit-row]').count(),2);
       assert.ok(await q.locator('[data-stock-audit-count-row]').evaluateAll(nodes=>nodes.every(node=>Math.abs(node.getBoundingClientRect().height-44)<1)));
+      assert.ok(await q.locator('.stocktake-reconciliation-summary').evaluateAll(nodes=>nodes.every(node=>node.scrollWidth<=node.clientWidth+1&&node.scrollHeight<=node.clientHeight+1)),'Every reconciliation summary fits its own row');
     }else assert.deepEqual(await q.locator('thead th').evaluateAll(nodes=>nodes.map(n=>n.dataset.tableColumn)),['select','name','auditDifference','auditCount','auditWeight']);
     assert.equal(await q.locator('[data-stock-audit-search],[data-stock-audit-filter],[data-stock-audit-sort]').count(),3);
     assert.ok(await q.locator('[data-table-group-level="manufacturer"]').count()>0,'Manufacturer grouping retained');
