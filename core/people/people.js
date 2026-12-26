@@ -80,6 +80,7 @@ import { listPersonDeposits } from '../loyalty/deposit/data.js';
 import { peopleHasAssignedDiscount, peopleAssignedPrograms, peopleAssignedProgramCondition, peopleProgramOptions, refreshPeopleLoyaltyData } from './loyalty-filter.js';
 import { openPersonRecordCreation } from './record-creation.js';
 import { canUseRealPersonalData } from '../access.js';
+import { apiRequest, apiResponseJson } from '../auth.js';
 import { isTelegramUserId, loadTelegramUsernames, telegramDisplay } from './telegram-usernames.js';
 
 const name = (person) => [person?.name, person?.surname].filter(Boolean).join(' ').trim() || 'Без имени';
@@ -99,6 +100,7 @@ function sortOptions() {
     ['ueiDesc', 'UEI ↓'],
     ['lastAsc', 'Последнее посещение ↑'],
     ['lastDesc', 'Последнее посещение ↓'],
+    ['emailPending','Email — неподтверждённые сначала'],
     ...[['first','Первое посещение'],['visitCount','Количество посещений'],['paidTotal','Оплачено'],['debt','Задолженность']].flatMap(([key,label])=>[[key+'Asc',label+' ↑'],[key+'Desc',label+' ↓']]),
   ].map(([value, label]) => ({ value, label }));
 }
@@ -508,7 +510,7 @@ function recordFilterPersonKeys({ procedure = '', workplace = '', recordPeriod =
   return matched;
 }
 
-function applyPeopleFilters(items = [], filters = currentPeopleFilters(),visitIndex=null) {
+function applyPeopleFilters(items = [], filters = currentPeopleFilters(),visitIndex=null,emailStatuses=null) {
   const selectedMonth = Number(filters.birthday);
   const recordKeys = recordFilterPersonKeys(filters);
   const presenceKeys=['phone','telegram','link','note','account'];
@@ -534,6 +536,8 @@ function applyPeopleFilters(items = [], filters = currentPeopleFilters(),visitIn
     const emailSpecified=linked.some(p=>(p.emails||[]).some(value=>String(value||'').trim()));
     if (filters.noEmail === 'yes' && emailSpecified) return false;
     if (filters.noEmail === 'has' && !emailSpecified) return false;
+    if (filters.noEmail === 'pending' && emailStatuses?.get(personEmailVerificationSource(person,all)?.key)!=='pending') return false;
+    if (filters.noEmail === 'confirmed' && emailStatuses?.get(personEmailVerificationSource(person,all)?.key)!=='confirmed') return false;
     if(['visitCount','paidTotal','debt'].some(key=>{
       const min=filters[key+'Min'],max=filters[key+'Max'];
       if(!min&&!max)return false;
@@ -1120,7 +1124,13 @@ function bindDesktopPeopleTable(root, host, items) {
 
 function visiblePeople(root, visitIndex = null) {
   const query = root.peopleSearchInput?.value || '';
-  return filterPeople(applyPeopleFilters(sortItems(getPeople(), getPeopleSortMode(), visitIndex),currentPeopleFilters(),visitIndex), query);
+  const mode=getPeopleSortMode(),all=getAllPeople(),statuses=root.peopleEmailStatuses;
+  const sorted=sortItems(getPeople(),mode==='emailPending'?'nameAsc':mode,visitIndex);
+  if(mode==='emailPending'){
+    const rank=person=>statuses?.get(personEmailVerificationSource(person,all)?.key)==='pending'?0:1;
+    sorted.sort((a,b)=>rank(a)-rank(b));
+  }
+  return filterPeople(applyPeopleFilters(sorted,currentPeopleFilters(),visitIndex,statuses), query);
 }
 
 function bindPeopleInlineControls(root,host,items){
@@ -1157,6 +1167,25 @@ function refreshPeopleList(root) {
     return;
   }
   const filters=currentPeopleFilters(),sort=getPeopleSortMode();
+  const needsEmail=sort==='emailPending'||['pending','confirmed'].includes(filters.noEmail);
+  if(needsEmail&&!root.peopleEmailStatuses){
+    closePeopleBulkActions(root);updatePeopleCount(root,null);
+    if(root.peopleEmailStatusError){host.textContent='Не удалось проверить email. Повторите выбор фильтра или сортировки.';return;}
+    host.textContent='Проверяем email…';
+    if(!root.peopleEmailStatusLoading){
+      root.peopleEmailStatusLoading=true;
+      void apiRequest('/online-booking/owner/people/email-verification').then(response=>apiResponseJson(response,'Не удалось проверить email')).then(payload=>{
+        if(!Array.isArray(payload?.statuses))throw new Error('Не удалось проверить email');
+        if(!host.isConnected||root.querySelector('[data-people-list-host]')!==host)return;
+        root.peopleEmailStatuses=new Map(payload.statuses.map(item=>[item.personKey,item.state]));
+        root.peopleEmailStatusLoading=false;refreshPeopleList(root);
+      }).catch(()=>{
+        if(!host.isConnected||root.querySelector('[data-people-list-host]')!==host)return;
+        root.peopleEmailStatusError=true;root.peopleEmailStatusLoading=false;refreshPeopleList(root);
+      });
+    }
+    return;
+  }
   const needsFinance=['paidTotal','debt'].some(key=>sort.startsWith(key)||filters[key+'Min']||filters[key+'Max']);
   if(needsFinance&&!root.peopleFinanceReady){
     closePeopleBulkActions(root);host.textContent=root.peopleFinanceError?'Не удалось загрузить показатели оплат.':'Загружаем показатели оплат…';updatePeopleCount(root,null);return;
@@ -1228,6 +1257,7 @@ export function renderPeople(root, options = {}) {
   root.peopleOptions = options;
   const wide = isV2DesktopWorkspace(root.closest('[data-v2-app]'));
   root.peopleVisitIndex = null;
+  root.peopleEmailStatuses=null;root.peopleEmailStatusLoading=false;root.peopleEmailStatusError=false;
   root.peopleFinanceReady = false;root.peopleFinanceError=false;
   root.peopleMetricsDispose?.();
   root.innerHTML = page([
@@ -1352,6 +1382,7 @@ function openSortSettings(root, anchor = null) {
     const layer = mountModal(anchor,modal(markup,{title:'Сортировка',variant:'x',surface:'app',xRole:'action',className:'people-action-popup people-sort-popup'}));
     layer?.querySelectorAll('[data-people-sort-choice]').forEach(node=>node.addEventListener('click',()=>{
       setPeopleSortMode(node.dataset.peopleSortChoice);
+      if(!root.peopleEmailStatusLoading){root.peopleEmailStatuses=null;root.peopleEmailStatusError=false;}
       layer.v2Close?.();
       refreshPeopleList(root);
     }));
@@ -1366,6 +1397,7 @@ function openSortSettings(root, anchor = null) {
   })}</div>`, { title: 'Сортировка', variant: 'x', surface: 'app' }));
   layer?.querySelector('[data-people-sort-settings]')?.addEventListener('change', (event) => {
     setPeopleSortMode(event.target.value);
+    if(!root.peopleEmailStatusLoading){root.peopleEmailStatuses=null;root.peopleEmailStatusError=false;}
     refreshPeopleList(root);
   });
   return layer;
@@ -1406,7 +1438,7 @@ function peopleFilterFields(filters = {}) {
     <div data-people-program-filter${filters.loyaltyMode==='program'?'':' hidden'}>
       ${filters.loyaltyMode==='program'?peopleProgramSelect(filters):''}
     </div>
-    ${select({ label: 'Email', name: 'peopleNoEmailFilter', value: filters.noEmail, options: [{ value: '', label: 'Без фильтра' }, { value: 'has', label: 'Указан' }, { value: 'yes', label: 'Не указан' }] })}
+    ${select({ label: 'Email', name: 'peopleNoEmailFilter', value: filters.noEmail, options: [{ value: '', label: 'Без фильтра' }, { value: 'has', label: 'Указан' }, { value: 'yes', label: 'Не указан' }, {value:'pending',label:'Не подтверждён'}, {value:'confirmed',label:'Подтверждён'}] })}
     ${[['phone','Телефон'],['telegram','Telegram'],['link','Ссылка'],['note','Примечание'],['account','Аккаунт']].map(([key,label])=>select({label,name:'peoplePresence-'+key,value:filters[key],options:[{value:'',label:'Без фильтра'},{value:'has',label:'Есть'},{value:'none',label:'Нет'}]})).join('')}
     ${select({ label: 'Посещения', name: 'peopleRecordPeriodFilter', value: filters.recordPeriod, options: [
       { value: '', label: 'Без фильтра' },
@@ -1465,6 +1497,7 @@ function openFilterSettings(root, anchor = null) {
     if(!validMetrics(next))return;
     if (sameFilters(next, applied)) return;
     applied = setPeopleFilters(next);
+    if(!root.peopleEmailStatusLoading){root.peopleEmailStatuses=null;root.peopleEmailStatusError=false;}
     root.peopleLoyaltyLoading = Boolean(applied.loyaltyMode) && !loyaltyReady && !loyaltyError;
     root.peopleLoyaltyError = applied.loyaltyMode && loyaltyError ? 'Не удалось загрузить программы. Повторите попытку.' : '';
     refreshPeopleList(root);
@@ -1531,6 +1564,7 @@ function openFilterSettings(root, anchor = null) {
     if (!desktopMenu && !sameFilters(draft, applied)) {
       if (action.disabled) return;
       applied = setPeopleFilters(draft);
+      if(!root.peopleEmailStatusLoading){root.peopleEmailStatuses=null;root.peopleEmailStatusError=false;}
       root.peopleLoyaltyLoading=false;
       root.peopleLoyaltyError='';
       refreshPeopleList(root);
@@ -1748,6 +1782,53 @@ function personOverviewTools(layer, person, options = {}) {
     finally { if (control.isConnected) control.disabled = false; }
   });
   layer.querySelector('[data-person-overview-delete]')?.addEventListener('click', () => confirmDelete(layer, person, options.onDeleted));
+}
+
+// Only an existing Account linkage can offer verification. A locally
+// entered phone/email or a UEI association is not a recovery identity.
+// For a linked group, select the exact existing member with the sole Account.
+function personEmailVerificationSource(person, all) {
+  const members=[person,...memberPeople(person,all)];
+  const ids=[...new Set(members.flatMap(member=>member.accounts||[]).map(id=>String(id||'').trim()).filter(Boolean))];
+  if(ids.length!==1)return null;
+  return members.find(member=>(member.accounts||[]).includes(ids[0]))||null;
+}
+
+// The action belongs immediately below the existing Email fields, not
+// to the modal's floating Save/Delete footer.
+async function bindPersonEmailVerification(host,source,form){
+  if(!host||!source||!form)return;
+  const path='/online-booking/owner/people/'+encodeURIComponent(source.key)+'/email-verification';
+  const action=host.querySelector('[data-person-email-verification-send]');
+  const status=host.querySelector('[data-person-email-verification-status]');
+  let registered='',sent=false;
+  const matches=()=>registered&&collectRepeatedEntries(form,'emails').some(entry=>String(entry.value||'').trim().toLowerCase()===registered);
+  const sync=()=>{
+    const row=[...form.querySelectorAll('[data-repeated-name="emails"] [data-repeated-row]')].find(item=>String(item.querySelector('input[name="emails"]')?.value||'').trim().toLowerCase()===registered);
+    if(row&&registered&&row.nextElementSibling!==host)row.after(host);
+    host.hidden=!registered||!row;action.hidden=sent;
+  };
+  form.addEventListener('input',sync);
+  form.addEventListener('change',sync);
+  action.addEventListener('click',async()=>{
+    if(action.disabled||!matches())return;
+    action.disabled=true;
+    try{
+      const payload=await apiResponseJson(await apiRequest(path+'/request',{method:'POST',timeoutMs:20000}),
+        'Не удалось отправить подтверждение');
+      if(!host.isConnected)return;
+      if(payload?.alreadyVerified===true){host.hidden=true;registered='';return;}
+      if(payload?.sent===true){status.textContent='Письмо отправлено';sent=true;sync();return;}
+      if(payload?.throttled===true){status.textContent='Письмо уже запрошено. Повторить через 10 мин.';return;}
+      status.textContent='Отправка не подтверждена';
+    }catch(error){if(host.isConnected)status.textContent=error?.message||'Не удалось отправить подтверждение';}
+    finally{if(host.isConnected)action.disabled=false;}
+  });
+  try{
+    const payload=await apiResponseJson(await apiRequest(path),'Не удалось проверить email');
+    if(!host.isConnected||payload?.state!=='pending')return;
+    registered=String(payload.email||'').trim().toLowerCase();sync();
+  }catch{/* No verified server status, no action and no extra placeholder. */}
 }
 
 async function renderPersonOverview(layer, baseRoot, key, options = {}) {
@@ -1968,6 +2049,7 @@ function personDataFields(person, all) {
       repeatedField({ label: 'Телефон', name: 'phones', values: businessEntries(person, all, 'phones'), type: 'tel', addInHeader: true })
       + repeatedField({ label: 'Telegram', name: 'telegrams', values: telegramEntries(person, all), addInHeader: true })
       + repeatedField({ label: 'Email', name: 'emails', values: businessEntries(person, all, 'emails'), type: 'email', addInHeader: true })
+      + (personEmailVerificationSource(person, all) ? `<div data-person-email-verification hidden><span data-person-email-verification-status role="status"></span>${button('Подтвердить', {variant:'secondary',className:'ui-button--content-width',aria:'Отправить подтверждение email',data:'data-person-email-verification-send'})}</div>` : '')
       + links({ links: person.links || [], name: 'person-links', label: 'Ссылки', compact: true, addInHeader: true })),
     v2Section('Ярлыки', tags({ tags: getTags(), selected: person.tags || [], name: 'person-tags', allowCreate: true })),
   ].join('');
@@ -2135,6 +2217,7 @@ function openPersonEdit(baseRoot, key, callbacks = {}) {
   }
 
   const form = layer.querySelector('[data-person-edit-form]');
+  void bindPersonEmailVerification(layer.querySelector('[data-person-email-verification]'),personEmailVerificationSource(person,all),form);
   const action = layer.querySelector('[data-person-q-save]');
   const actions = action?.closest('.modal-actions');
   moveDesktopQTool(action, { actionBelowTitle: true });
