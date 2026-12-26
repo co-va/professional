@@ -1628,7 +1628,7 @@ function stockDesktopItemTable(rows,selected,columns,edit=null){
     ...(!edit?.active&&!edit?.audit?[{key:'edit',label:'',narrow:true,render:item=>compactButton({kind:'edit',className:'people-table-edit',data:'data-inventory-item="'+escapeHtml(item.itemId)+'"',aria:'Редактировать '+item.name})}]:[]),
   ];
   const widths={drag:36,select:44,edit:36,position:62,sku:142,name:180,catalogName:240,classification:154,storageLocations:136,receiptUnit:88,packageQuantity:76,grossWeight:118,tareWeight:98,unit:76,consumeQuantity:76,canConsume:84,supplierNames:200,price:108,basePrice:110,salePrice:118,targetStock:120,minStock:120,balance:100,completion:80,auditCount:92,auditWeight:92,auditDifference:144};
-  const auditWidths={select:44,name:110,auditDifference:110,auditCount:72,auditWeight:72};
+  const auditWidths={select:44,name:78,auditDifference:102,auditCount:92,auditWeight:92};
   const width=c=>edit?.auditOnly?(auditWidths[c.key]||widths[c.key]||144):edit?.active?stockEditorColumnWidth(c.key):(widths[c.key]||144);
   const total=tableColumns.reduce((sum,c)=>sum+width(c),0);
   const flexible=edit?.active&&!edit.auditOnly?null:['name','catalogName','supplierNames'].find(key=>tableColumns.some(c=>c.key===key));
