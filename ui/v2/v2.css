@@ -2961,4 +2961,5 @@ html.keyboard-open{--ui-order-end-clearance:var(--v2-z-body-section-gap,20px)}
    reconciliation line has the full row width on a phone. */
 .inventory-stocktake-q .stocktake-reconciliation-summary{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 12px;padding:4px 8px;font-size:14px;color:var(--text);border-bottom:1px solid var(--border);min-width:0}
 .inventory-stocktake-q [data-stock-audit-difference]{font-weight:600;white-space:normal;overflow-wrap:anywhere}
-.inventory-stocktake-q td[data-table-column="auditDifference"] .ui-list__secondary{display:block;color:var(--text);white-space:normal}
+.v2-app--workspace .inventory-stocktake-q [data-stock-audit-table] td[data-table-column="auditDifference"]{height:auto;max-height:none;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;word-break:normal;line-height:16px;vertical-align:middle;padding-inline:4px}
+.v2-app--workspace .inventory-stocktake-q [data-stock-audit-table] td[data-table-column="auditDifference"]>:is([data-stock-audit-difference],.ui-list__secondary){display:block;max-width:100%;height:auto;max-height:none;white-space:normal;overflow:visible;overflow-wrap:anywhere;text-overflow:clip;line-height:16px;margin:0;color:var(--text)}

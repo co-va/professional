@@ -1372,7 +1372,7 @@ try {
     assert.ok(await q.locator('[data-stock-audit-difference]').filter({hasText:'+20 г'}).count()>0,'One current discrepancy visible in inventory');
     assert.match(await q.textContent(),/Учёт: 1 шт\. · 100 г/);
     assert.match(await q.locator('[data-stock-audit-difference]').filter({hasText:'+20 г'}).first().textContent(),/\+1 шт\./);
-    if(!mobile)assert.ok(await q.locator('td[data-table-column="auditDifference"]').evaluateAll(nodes=>nodes.every(node=>node.scrollWidth<=node.clientWidth+1&&node.scrollHeight<=node.clientHeight+1)),'Every reconciliation value fits the desktop cell');
+    if(!mobile){const overflow=await q.locator('td[data-table-column="auditDifference"]').evaluateAll(nodes=>nodes.filter(node=>node.scrollWidth>node.clientWidth+1||node.scrollHeight>node.clientHeight+1).map(node=>({text:node.textContent,width:node.clientWidth,scrollWidth:node.scrollWidth,height:node.clientHeight,scrollHeight:node.scrollHeight})));assert.deepEqual(overflow,[],'Every reconciliation value fits the desktop cell');}
     await q.locator('[data-stock-audit-search]').fill('оксидант');
     assert.equal(await q.locator('[data-stock-audit-id="smoke-stock-b"][data-stock-audit-kind="amount"] input').inputValue(),'190','Draft persists through search');
     await q.locator('[data-stock-audit-search]').fill('');
