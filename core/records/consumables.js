@@ -370,9 +370,9 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
         data:'data-record-consumption-replace="'+row.k+'" aria-expanded="false"',
       }).replace('aria-haspopup="dialog"',''):escapeHtml(row.title)},
       {key:'usage',label:'Расход',narrow:true,render:usage},
-      {key:'cost',label:'Себестоимость',narrow:true,render:row=>editing?
+      ...(!editing||desktop?[{key:'cost',label:'Себестоимость',narrow:true,render:row=>editing?
         '<output data-record-draft-cost="'+escapeHtml(row.k)+'">'+expenseCostMarkup([row.cost])+'</output>':
-        priceSources.get(row.k)?.pricePeriod?'<button type="button" class="service-consumable-replace" data-record-expense-source="'+escapeHtml(row.k)+'">'+expenseCostMarkup([row.cost])+'</button>':expenseCostMarkup([row.cost])},
+        priceSources.get(row.k)?.pricePeriod?'<button type="button" class="service-consumable-replace" data-record-expense-source="'+escapeHtml(row.k)+'">'+expenseCostMarkup([row.cost])+'</button>':expenseCostMarkup([row.cost])}]:[]),
       ...(editing?[{key:'remove',label:'',narrow:true,render:row=>editable(row)?compactButton({kind:'remove',data:'data-record-consumption-remove="'+row.k+'"',aria:'Убрать '+row.title}):''}]:[]),
     ];
     host.toggleAttribute('data-record-expense-view',!editing);

@@ -5494,7 +5494,7 @@ try {
   assert.equal(await expenseTable.locator('[data-record-consumption-row]:visible').count(),3,'Adding a group reopens the parent service');
   assert.equal(await expenseTable.locator('[data-record-consumption-recipe] details:not([open])').count(),0);
   await expenseTable.locator('[data-record-consumption-remove-group="0:2"]').click();
-  assert.equal(await expenseTable.locator('col[data-table-column="cost"]').count(),1,'The same cost column remains in edit mode');
+  assert.equal(await expenseTable.locator('col[data-table-column="cost"]').count(),0,'Mobile edit prioritizes material names and grams; costs remain in read mode');
   const recipeNames=()=>expenseTable.locator('input[data-record-consumption-name]').evaluateAll(nodes=>nodes.map(node=>node.value));
   assert.deepEqual(await recipeNames(),['Мытьё','Укладка']);
   const dragTo=async(from,to)=>{
@@ -5665,7 +5665,7 @@ try {
   await cellDrop.locator('[data-record-consumption-choice="smoke-stock-b"]').click();
   assert.equal(await expenseSlots.first().locator('[data-record-consumption-quantity]').inputValue(),'11','Filling another row preserves quantity');
   const nameWidth=await expenseSlots.first().locator('[data-table-column="name"]').evaluate(node=>node.getBoundingClientRect().width);
-  assert.ok(nameWidth>=112,'Mobile product name receives remaining table width, not a few letters: '+nameWidth);
+  assert.ok(nameWidth>=170,'Mobile product name receives remaining table width, not a few letters: '+nameWidth);
   await expenseTable.locator('[data-record-consumption-add="0"]').click();
   await expenseTable.locator('[data-record-consumption-pick="0:1"]').click();
   await expenseTable.locator('[data-record-consumption-row="0:1"] [data-record-consumption-replace]').click();
@@ -5836,12 +5836,12 @@ try {
   await expenseAction.click();
   const draftQuantity=expenseTable.locator('[data-record-consumption-quantity="0:0:0"]');
   await draftQuantity.fill('15');
-  await page.waitForFunction(()=>document.querySelector('.record-consumption-q [data-record-draft-cost="0:0:0"]')?.textContent?.trim()==='150 ₽');
+  await page.waitForFunction(()=>document.querySelector('.record-consumption-q [data-record-consumption-cost="0"]')?.textContent?.includes('350 ₽'));
   assert.ok(await draftQuantity.evaluate(node=>document.activeElement===node),'Price refresh must not replace the input');
   await expenseQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await expenseQ.waitFor({state:'detached'});
   uploadedBackdatedFixture=false;
-  console.log('PASS: reopening after a backdated catalog updates the old record and changing grams shows cost before save');
+  console.log('PASS: reopening after a backdated catalog updates the old record and changing grams updates the procedure cost before save');
   const readsBeforeCoverage=[costReads,quoteReads];
   await existingRecordQ.locator('[data-record-client-profile]').click();
   const clientOverview=page.locator('.people-overview-q,.people-desktop-overview-q').last();
