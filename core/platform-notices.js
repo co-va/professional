@@ -1,6 +1,8 @@
 import { apiRequest, apiResponseJson as jsonResponse } from './auth.js';
+import { getPlatformSupportSummary } from './communications/platform-support.js';
 import { button, escapeHtml, modal, mountModal } from '../ui/ui.js';
 
+const SUPPORT_NOTICE_TYPES=new Set(['ACCESS_STATUS_CHANGED','CAPABILITY_CHANGED','LIVE_ENABLED']);
 const PLATFORM_PUSH_OPT_OUT_KEY = 'va-tools.platform.push.opt-out';
 let platformPushConfigurationCache = null;
 
@@ -174,8 +176,8 @@ function pushSetupModal(initialStatus = '') {
     <p>Включите уведомления, чтобы получать важные сообщения, даже когда приложение закрыто.</p>
   </div>
   <div class="modal-actions">
+    ${button('Не сейчас', { data: 'data-platform-push-later', variant: 'secondary' })}
     ${button('Включить', { data: 'data-platform-push-enable' })}
-    ${button('Не сейчас', { data: 'data-platform-push-later' })}
   </div>
   <div class="muted" data-platform-push-status aria-live="polite">${escapeHtml(initialStatus)}</div>`;
 }
@@ -197,6 +199,21 @@ export function startPlatformNotices({
   let timer = null;
   let pushPromptShown = false;
   const shown = new Set();
+  const refreshedSupportNotices = new Set();
+  let supportAvailable = null;
+  const refreshSupportAccess=async(items)=>{
+    const pending=items.filter(item=>item?.id&&!refreshedSupportNotices.has(item.id));
+    if(!pending.length)return;
+    pending.forEach(item=>refreshedSupportNotices.add(item.id));
+    try{await onAccessChanged(pending[0]);}
+    catch{pending.forEach(item=>refreshedSupportNotices.delete(item.id));}
+  };
+  const onSupportRead=event=>{
+    supportAvailable=true;
+    const ids=Array.isArray(event.detail)?event.detail:[];
+    void refreshSupportAccess(ids.map(id=>({id,type:'SUPPORT_NOTICE_READ'})));
+  };
+  window.addEventListener('va-tools:platform-support-notices-read',onSupportRead);
 
   if (platformPushSupported()) {
     void navigator.serviceWorker.register('/service-worker.js', { scope:'/' }).catch(() => undefined);
@@ -224,7 +241,7 @@ export function startPlatformNotices({
     const layer = mountModal(document.body, modal(pushSetupModal(initialStatus), {
       title: 'Уведомления на телефоне',
       variant: 'x',
-      xRole: 'action',
+      xRole: 'editor',
       surface: 'app',
     }));
     if (!layer) {
@@ -266,9 +283,22 @@ export function startPlatformNotices({
     busy = true;
     try {
       const rows = await listNotices();
-      const unread = (Array.isArray(rows) ? rows : [])
+      let unread = (Array.isArray(rows) ? rows : [])
         .filter((item) => !item.readAt && !shown.has(item.id))
         .sort((a, b) => Date.parse(b.createdAt || 0) - Date.parse(a.createdAt || 0));
+      const supportNotices=unread.filter(item=>SUPPORT_NOTICE_TYPES.has(item.type));
+      if(supportNotices.length){
+        // Do not open or auto-ack a technical message twice once the exact
+        // original is available in Support. Old servers retain their modal.
+        if(supportAvailable!==true){
+          try{supportAvailable=Boolean(await getPlatformSupportSummary());}
+          catch{supportAvailable=null;}
+        }
+        if(supportAvailable!==false){
+          await refreshSupportAccess(supportNotices);
+          unread=unread.filter(item=>!SUPPORT_NOTICE_TYPES.has(item.type));
+        }
+      }
       const item = unread[0];
       if (!item) return;
 
@@ -323,5 +353,6 @@ export function startPlatformNotices({
   return () => {
     disposed = true;
     if (timer) window.clearInterval(timer);
+    window.removeEventListener('va-tools:platform-support-notices-read',onSupportRead);
   };
 }

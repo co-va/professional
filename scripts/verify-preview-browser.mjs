@@ -872,6 +872,7 @@ try {
         counterpartyCreated={id:'smoke-new-company',...r.request().postDataJSON()};
         return r.fulfill({status:201,json:counterpartyCreated});
       }
+      if(url.pathname.endsWith('/notifications/routing/booking.smoke')&&r.request().method()==='PUT')return r.fulfill({status:200,json:{eventType:'booking.smoke',enabled:r.request().postDataJSON().enabled}});
       const body=url.pathname.endsWith('/inventory/counterparties')?[{id:'smoke-company',name:'Тестовый контрагент',kind:'SUPPLIER',phone:'+79990000000',email:'orders@example.com',website:'https://example.com',extraPhones:['+79990000001'],extraEmails:['accounts@example.com'],extraLinks:[{type:'Instagram',url:'https://www.instagram.com/supplier/'},{type:'Telegram',url:'@supplier'},{type:'Telegram',url:'https://t.me/supplier_orders'}],priceLists:sourceLists()},{id:'smoke-company-2',name:'Второй контрагент',kind:'SUPPLIER'},{id:'smoke-company-3',name:'Без заказов',kind:'STORE'},...(counterpartyCreated?[counterpartyCreated]:[])]:
         url.pathname.endsWith('/inventory/counterparties/smoke-company/catalog')?(()=>{
           const items=url.searchParams.get('excluded')==='true'?[...(hiddenFlag?[hiddenFixture]:[]),untouchedHidden]:[...companyCatalogRows,...(!hiddenFlag?[hiddenFixture]:[])];
@@ -911,13 +912,15 @@ try {
         url.pathname.endsWith('/notifications/catalog')?[
           {type:'booking.smoke',title:'Тестовая запись',group:'Запись',defaultTitle:'Запись',defaultBody:'Подтверждена'},
           {type:'finance.smoke',title:'Тестовая оплата',group:'Финансы',defaultTitle:'Оплата',defaultBody:'Получена'},
-          {type:'deposit.smoke',title:'Тестовый депозит',group:'Лояльность',defaultTitle:'Депозит',defaultBody:'Пополнен'},
+          {type:'deposit.smoke',title:'Личный счёт или задолженность изменены',description:'После изменения личного счёта или задолженности клиента',group:'Лояльность',defaultTitle:'Программа лояльности',defaultBody:'Для вас изменена программа лояльности {{program}}.',variables:['program','date','person.name','person.surname']},
+          {type:'investment.smoke',title:'Участие в инвестиции',description:'После предложения участия или решения участника',group:'Лояльность',defaultTitle:'Инвестиция',defaultBody:'Участие изменено'},
           {type:'documents.smoke',title:'Тестовый документ',group:'Документы и согласия',defaultTitle:'Документ',defaultBody:'Готов'},
         ]:
         url.pathname.endsWith('/notifications/routing')?[
           {eventType:'booking.smoke',enabled:false,mode:'always',channels:['PUSH'],titleTemplate:'Запись',bodyTemplate:'Подтверждена',delayMinutes:0},
           {eventType:'finance.smoke',enabled:false,mode:'always',channels:['PUSH'],titleTemplate:'Оплата',bodyTemplate:'Получена',delayMinutes:0},
-          {eventType:'deposit.smoke',enabled:false,mode:'always',channels:['PUSH'],titleTemplate:'Депозит',bodyTemplate:'Пополнен',delayMinutes:0},
+          {eventType:'deposit.smoke',enabled:false,mode:'always',channels:['PUSH'],titleTemplate:'Программа лояльности',bodyTemplate:'Для вас изменена программа лояльности {{program}}.',delayMinutes:0},
+          {eventType:'investment.smoke',enabled:false,mode:'always',channels:['PUSH'],titleTemplate:'Инвестиция',bodyTemplate:'Участие изменено',delayMinutes:0},
           {eventType:'documents.smoke',enabled:false,mode:'always',channels:['PUSH'],titleTemplate:'Документ',bodyTemplate:'Готов',delayMinutes:0},
         ]:
         url.pathname.endsWith('/notifications/routing/__delivery__')?{eventType:'__delivery__',mode:'always',channels:['PUSH']}:
@@ -8521,7 +8524,7 @@ try {
   const mobileCards=settingsH.locator('[data-settings-h-scroll] .settings-overview-card');
   await mobileCards.first().waitFor({state:'visible'});
   assert.deepEqual(await mobileCards.evaluateAll(nodes=>nodes.map(node=>node.dataset.settingsSectionOwner)),
-    ['online-booking','integrations','notifications','tags','documents']);
+    ['online-booking','integrations','tags','documents']);
   assert.ok(await settingsH.evaluate(node=>!node.closest('[data-v2-z]')&&Boolean(node.parentElement.querySelector('[data-v2-front][hidden]'))));
   assert.ok(await mobileCards.evaluateAll(nodes=>nodes.every((node,i)=>!i||node.getBoundingClientRect().top>nodes[i-1].getBoundingClientRect().bottom)));
   const hBefore=(await settingsPhone.locator('[data-v2-header]').boundingBox()).y;
@@ -8538,10 +8541,17 @@ try {
     const style=getComputedStyle(node);
     return style.backgroundColor==='rgba(0, 0, 0, 0)'&&style.color==='rgb(224, 214, 214)';
   }));
-  await settingsH.locator('[data-settings-tile="notifications"]').click();
-  const notificationCard=settingsH.locator('.settings-notification-card');
-  const notificationTitle=notificationCard.locator('[data-settings-tile="notifications"]');
-  const settingsNotice=notificationCard.locator('[data-settings-panel="notifications"]');
+  assert.equal(await settingsH.locator('[data-settings-section-owner="notifications"]').count(),0);
+  await settingsPhone.evaluate(()=>{location.hash='journal';});
+  await settingsPhone.locator('[data-v2-workspace-support]').click();
+  const notificationScreen=settingsPhone.locator('[data-professional-chat-screen]');
+  await notificationScreen.locator('[data-chat-settings]').click();
+  await settingsPhone.getByRole('menuitem',{name:'Уведомления',exact:true}).click();
+  const notificationCard=notificationScreen.locator('.settings-notification-card');
+  const settingsNotice=notificationScreen.locator('[data-settings-panel="notifications"]');
+  await settingsNotice.waitFor({state:'visible'});
+  assert.ok(await notificationScreen.locator('[data-notification-delivery-report]').isVisible());
+  assert.ok(await notificationScreen.locator('[data-notification-card-info]').isVisible());
   assert.equal(await settingsNotice.locator('[data-settings-detail-close]').count(),0);
   assert.equal(await notificationCard.locator('.settings-inline-heading').count(),1,'One heading in the single expandable card');
   const noticeTable=settingsNotice.locator('table');
@@ -8553,28 +8563,72 @@ try {
   const firstGroup=await noticeTable.locator('tr[data-table-group-level]').first().boundingBox();
   assert.ok(firstGroup.height<=31,'Notification group headings use the compact group row');
   const firstNotice=noticeTable.locator('[data-notification-item]').first();
-  const firstNoticeHeight=(await firstNotice.boundingBox()).height;
-  assert.ok(firstNoticeHeight>=44&&firstNoticeHeight<=64,`Notification row uses compact spacing, got ${firstNoticeHeight}px`);
-  await firstNotice.locator('[data-notification-open]').click();
-  assert.ok(await firstNotice.locator('[data-notification-editor]').isVisible());
   const groupSummaries=noticeTable.locator('.dds-table-disclosure > summary.inventory-editor-summary');
   assert.equal(await groupSummaries.count(),4,'Notification groups use the same disclosure as the stock tables');
+  assert.ok(await groupSummaries.evaluateAll(nodes=>nodes.every(node=>!node.parentElement.open)),'All groups initially collapsed');
+  assert.ok(await groupSummaries.evaluateAll(nodes=>nodes.every((node,index)=>node.querySelector('.notification-group-count').textContent===node.closest('table').tBodies[index].querySelectorAll('[data-notification-item]').length+' / 0')),'Exact count per group, including disabled notifications');
+  assert.equal(await noticeTable.locator('tr[data-table-group-level]>th').first().evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(224, 214, 214)');
+  const masterLabel=settingsNotice.locator('.notification-desktop-master .ui-compact-check__label');
+  assert.equal(await masterLabel.evaluate(node=>getComputedStyle(node).whiteSpace),'nowrap');
+  assert.ok(await masterLabel.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'Service heading fits on one line');
   const bookingGroup=groupSummaries.filter({hasText:'Запись'});
   const financeGroup=groupSummaries.filter({hasText:'Финансы'});
   assert.equal(await bookingGroup.evaluate(node=>getComputedStyle(node).display),'list-item');
   const financeNotice=noticeTable.locator('[data-notification-item="finance.smoke"]');
-  await bookingGroup.click();
-  assert.ok(await bookingGroup.evaluate(node=>!node.parentElement.open));
   await firstNotice.waitFor({state:'hidden'});
-  assert.ok(await financeNotice.isVisible());
+  await financeNotice.waitFor({state:'hidden'});
+  await bookingGroup.click();
+  await firstNotice.waitFor({state:'visible'});
+  assert.equal(await settingsNotice.locator('[data-notification-total]').textContent(),'5 / 0');
+  await firstNotice.locator('[data-notification-enabled]').check();
+  await settingsPhone.waitForFunction(()=>document.querySelector('[data-notification-total]')?.textContent==='5 / 1');
+  assert.equal(await bookingGroup.locator('.notification-group-count').textContent(),'1 / 1');
+  await firstNotice.locator('[data-notification-enabled]').uncheck();
+  await settingsPhone.waitForFunction(()=>document.querySelector('[data-notification-total]')?.textContent==='5 / 0');
+  assert.equal(await bookingGroup.locator('.notification-group-count').textContent(),'1 / 0');
+  const firstNoticeHeight=(await firstNotice.boundingBox()).height;
+  assert.ok(firstNoticeHeight>=44&&firstNoticeHeight<=64,`Notification row uses compact spacing, got ${firstNoticeHeight}px`);
+  await firstNotice.locator('[data-notification-open]').click();
+  assert.ok(await firstNotice.locator('[data-notification-editor]').isVisible());
+  await bookingGroup.click();
+  await firstNotice.waitFor({state:'hidden'});
+  await financeGroup.click();
+  await financeNotice.waitFor({state:'visible'});
   await financeGroup.click();
   await financeNotice.waitFor({state:'hidden'});
   await bookingGroup.click();
   await firstNotice.waitFor({state:'visible'});
   assert.ok(!await financeNotice.isVisible());
-  await notificationTitle.click();
-  await settingsNotice.waitFor({state:'hidden'});
-  assert.equal(await notificationTitle.getAttribute('aria-expanded'),'false');
+  await groupSummaries.filter({hasText:'Лояльность'}).click();
+  const longNotice=noticeTable.locator('[data-notification-item="deposit.smoke"]');
+  const nextNotice=noticeTable.locator('[data-notification-item="investment.smoke"]');
+  await longNotice.waitFor({state:'visible'});
+  assert.ok(await longNotice.evaluate(node=>{
+    const row=node.querySelector('.notification-desktop-row').getBoundingClientRect();
+    return [...node.querySelectorAll('.list-entry__main strong,.list-entry__main small')].every(el=>{
+      const rect=el.getBoundingClientRect();
+      return rect.top>=row.top&&rect.bottom<=row.bottom&&rect.right<=row.right;
+    });
+  }),'Long notification title and description are contained within the row');
+  await longNotice.locator('[data-notification-open]').click();
+  const longEditor=longNotice.locator('[data-notification-editor]');
+  await longEditor.waitFor({state:'visible'});
+  const editorBox=await longEditor.boundingBox(),nextBox=await nextNotice.boundingBox();
+  assert.ok(editorBox.y+editorBox.height<=nextBox.y+1,'Expanded editor cannot overlap the next notification');
+  assert.ok(await longEditor.evaluate(node=>{
+    const bounds=node.getBoundingClientRect();
+    const controls=[...node.querySelectorAll('input:not([type="hidden"]),textarea,button,.notification-editor-preview')].filter(el=>el.getClientRects().length);
+    return controls.length>8&&controls.every(el=>{const rect=el.getBoundingClientRect();return rect.left>=bounds.left-1&&rect.right<=bounds.right+1;});
+  }),'Every editor control, including variable chips and timing bell, is inside the white editor');
+  await longEditor.locator('[data-notification-timing-toggle]').click();
+  assert.ok(await longEditor.locator('[data-notification-timing-fields]').isVisible());
+  assert.ok(await longEditor.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'Delay fields cannot widen the editor');
+  await notificationScreen.locator('[data-chat-back]').click();
+  await notificationScreen.locator('[data-chat-settings]').waitFor({state:'visible'});
+  await notificationScreen.locator('[data-chat-back]').click();
+  await notificationScreen.waitFor({state:'detached'});
+  await settingsPhone.evaluate(()=>{location.hash='settings';window.dispatchEvent(new HashChangeEvent('hashchange'));});
+  await settingsH.waitFor({state:'visible'});
   const settingsStage=settingsPhone.locator('.v2-app__stage');
   const baseSettingsZ=settingsStage.locator('[data-v2-front] > [data-v2-z]');
   for (const [trigger,form,action,label] of [
@@ -8741,7 +8795,7 @@ try {
   await settingsBack.click();
   await settingsH.waitFor({state:'detached'});
   assert.ok(await settingsPhone.locator('[data-v2-app].is-deck-open').isVisible());
-  console.log('PASS: Mobile settings open on H, the top is fixed, five sections scroll and notifications use one grouped table');
+  console.log('PASS: Mobile settings H scrolls independently; Chat owns the two notification sectors and grouped table');
   await settingsPhone.close();
   const desktopSettingsPage=await browser.newPage({serviceWorkers:'block',viewport:{width:1280,height:900}});
   await installLocalUuid(desktopSettingsPage);
@@ -8776,6 +8830,339 @@ try {
   await desktopDocumentEditor.evaluate(node=>node.v2Close());
   console.log('PASS: document Save and existing tag Edit use the header at both widths');
   await desktopSettingsPage.close();
+
+  // Messenger uses its own H surface and keeps the originating workspace/card alive.
+  const chatPhone=await browser.newPage({serviceWorkers:'block',viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  await installLocalUuid(chatPhone);
+  await chatPhone.addInitScript(()=>localStorage.setItem('va-tools.auth.token','preview-smoke-synthetic-token'));
+  chatPhone.on('pageerror',e=>errors.push(e.message));
+  const chatPerson={key:'smoke-chat-person',name:'Тестовый контакт',uei:'CHAT01',phones:['+79995550999'],accounts:['chat-account'],photo:'data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20width=%2236%22%20height=%2236%22%3E%3Crect%20width=%2236%22%20height=%2236%22%20fill=%22%23e0d6d6%22/%3E%3C/svg%3E'};
+  const emptyChatPerson={key:'smoke-empty-chat-person',name:'Анна без переписки',phones:['+79995550998']};
+  const chatMessage={id:'smoke-chat-message',threadKey:'account:chat-account',personPhone:chatPerson.phones[0],uei:chatPerson.uei,display:chatPerson.name,channel:'CHAT',direction:'inbound',body:'Длинное сообщение для проверки однострочного превью. '.repeat(5),createdAt:new Date(Date.now()-3600000).toISOString(),unreadCount:2};
+  const chatRows=[chatMessage,{id:'chat-old-mail',threadKey:'account:old-mail',display:'Борис',channel:'EMAIL',body:'Письмо',createdAt:new Date(Date.now()-3*86400000).toISOString(),unreadCount:0},{id:'chat-telegram',threadKey:'telegram:smoke-ext',externalThreadId:'smoke-ext',display:'Вера',channel:'TELEGRAM',body:'Telegram',createdAt:new Date(Date.now()-7200000).toISOString(),unreadCount:1}];
+  const supportNotice={id:'notice:technical-1',conversationId:'support',direction:'system',kind:'notification',body:'Доступ к платформе обновлён',attachments:[],createdAt:new Date(Date.now()-10000).toISOString(),readAt:null,status:'delivered',channel:'IN_APP'};
+  const supportReply={...supportNotice,id:'support-reply-1',direction:'outbound',kind:'message',body:'Ответ от администратора',createdAt:new Date().toISOString()};
+  const supportRows=[supportNotice,supportReply],supportPosts=[],supportReads=[];
+  const oldSupport={...supportReply,id:'support-archive',body:'Архив поддержки',createdAt:'2021-01-03T10:00:00Z'};
+  const supportUnread=()=>supportRows.filter(row=>row.direction!=='inbound'&&!row.readAt).length;
+  let chatSendGate=null,chatSent=null,chatHistoryGate=null,chatChannelGate=null,chatAccess='ACTIVE',expiredDemo=false,clientChatAllowed=true,clientListReads=0,legacyNoticeReads=0;
+  const chatRoute=async r=>{
+    const url=new URL(r.request().url());
+    const path=url.pathname;
+    if(isApi(url.href)){
+      if(path.endsWith('/saas-access/me'))return r.fulfill({status:200,json:{tenantId:'preview-smoke',status:chatAccess,commercialMode:expiredDemo?'DEMO':'LIVE',...(expiredDemo?{demoActivatedAt:'2026-01-01T00:00:00Z',demoExpiresAt:'2026-01-02T00:00:00Z'}:{}),capabilities:['profile.access','journal.day.access','people.access',...(clientChatAllowed?['chat.access']:[])].map(key=>({key,valueType:'BOOLEAN',enabled:true}))}});
+      if(expiredDemo&&path.endsWith('/saas-commercial/me'))return r.fulfill({status:200,json:{tenantId:'preview-smoke',access:{commercialMode:'DEMO'},tariffOffers:{professional:[{key:'tariff.start',name:'Start',purchasable:true,periods:[{months:1,totalMinor:10000}]}],periods:[{months:1,accessDays:30,bonusDays:0}]}}});
+      if(path.endsWith('/platform-support')){
+        const last=supportRows.at(-1);
+        return r.fulfill({status:200,json:{id:'support',title:'Поддержка',body:last?.body||'',lastMessageAt:last?.createdAt||null,unreadCount:supportUnread()}});
+      }
+      if(path.endsWith('/platform-support/messages')){
+        if(r.request().method()==='POST'){
+          const payload=r.request().postDataJSON();supportPosts.push(payload);
+          assert.deepEqual(Object.keys(payload).sort(),['attachments','body','clientMessageId'],'No person or tenant in support sends');
+          assert.match(payload.clientMessageId,/^[A-Za-z0-9_-]+$/);
+          const sent={...supportReply,id:'support-sent',direction:'inbound',body:payload.body,attachments:payload.attachments,createdAt:new Date().toISOString(),status:'sent'};
+          supportRows.push(sent);return r.fulfill({status:201,json:sent});
+        }
+        const query=url.searchParams.get('q');
+        return r.fulfill({status:200,json:query?(query==='Архив поддержки'?[oldSupport]:[]):supportRows});
+      }
+      if(path.endsWith('/platform-support/read')){
+        assert.equal(r.request().method(),'POST');
+        const {messageIds}=r.request().postDataJSON();supportReads.push(messageIds);
+        assert.ok(messageIds.every(id=>supportRows.some(row=>row.id===id&&row.direction!=='inbound')));
+        supportRows.forEach(row=>{if(messageIds.includes(row.id))row.readAt=new Date().toISOString();});
+        return r.fulfill({status:200,json:{unreadCount:supportUnread()}});
+      }
+      if(path.endsWith('/platform-notices'))return r.fulfill({status:200,json:[{id:'technical-1',type:'CAPABILITY_CHANGED',title:'Доступ обновлён',body:supportNotice.body,createdAt:supportNotice.createdAt,readAt:supportNotice.readAt}]});
+      if(path.endsWith('/platform-notices/technical-1/read')){legacyNoticeReads++;return r.fulfill({status:200,json:{}});}
+      if(path.endsWith('/communications/messenger/conversations'))return r.fulfill({status:clientChatAllowed?200:403,json:clientChatAllowed?chatRows:[]});
+      if(path.endsWith('/business-state')||path.endsWith('/business-state/journal'))return r.fulfill({status:200,json:{people:[chatPerson,emptyChatPerson],uei:journalRegistry(),records:[],recordEvents:[],events:[],notes:[]}});
+      if(path.endsWith('/communications/chat/threads')){clientListReads++;return r.fulfill({status:200,json:chatRows});}
+      if(path.endsWith('/communications/chat/thread')){
+        const q=url.searchParams.get('q');
+        if(q){assert.equal(url.searchParams.get('phone'),chatPerson.phones[0]);return r.fulfill({status:200,json:{query:q,messages:q==='Архив'?[{...chatMessage,id:'old-matching',body:'Архивное сообщение',createdAt:'2021-01-02T10:00:00Z'}]:[]}});}
+        if(chatHistoryGate){const gate=chatHistoryGate;chatHistoryGate=null;await gate;}
+        return r.fulfill({status:200,json:url.searchParams.get('phone')===emptyChatPerson.phones[0]?[]:[chatMessage,...(chatSent?[chatSent]:[])]});
+      }
+      if(path.endsWith('/communications/chat/channels')){if(chatChannelGate){const gate=chatChannelGate;chatChannelGate=null;await gate;}return r.fulfill({status:200,json:{channels:url.searchParams.get('phone')===emptyChatPerson.phones[0]?['EMAIL']:['CHAT','EMAIL','TELEGRAM']}});}
+      if(path.endsWith('/communications/chat/messages')){
+        assert.equal(r.request().postDataJSON().channel,'PUSH');
+        if(chatSendGate)await chatSendGate;
+        chatSent={...chatMessage,id:'chat-sent-ack',direction:'outbound',body:r.request().postDataJSON().body,createdAt:new Date().toISOString(),status:'sent'};
+        return r.fulfill({status:201,json:chatSent});
+      }
+    }
+    return routeFixture(r);
+  };
+  await chatPhone.route('**/*',chatRoute);
+  await chatPhone.goto(target,{waitUntil:'domcontentloaded'});
+  await chatPhone.locator('[data-journal-view]').first().waitFor({state:'visible',timeout:20000});
+  const chatWorkspace=chatPhone.locator('.v2-app--workspace');
+  const chatScreen=chatPhone.locator('[data-professional-chat-screen]');
+  await chatWorkspace.locator('.v2-header__control--chat .v2-header__badge').filter({hasText:/^5$/}).waitFor();
+  await chatWorkspace.locator('[data-v2-workspace-chat]').click();
+  await chatScreen.locator('[data-chat-thread]').nth(4).waitFor({state:'visible'});
+  await chatScreen.locator('[data-chat-thread]').first().locator('.list-entry__right small').filter({hasText:/^2$/}).waitFor();
+  assert.ok(await chatScreen.locator('[data-chat-thread]').first().locator('.list-entry__right small').evaluate(el=>{const s=getComputedStyle(el),b=el.getBoundingClientRect();return b.width===b.height&&parseFloat(s.borderRadius)>=9&&s.color==='rgb(255, 255, 255)';}),'Unread counter is a single red circle with a number');
+  assert.match(await chatScreen.locator('[data-chat-thread]').first().textContent(),/Поддержка/);
+  assert.equal(supportReads.length,0,'Listing support is non-mutating');
+  assert.equal(legacyNoticeReads,0,'Technical notice retained for support, not auto-acknowledged');
+  assert.equal(await chatScreen.locator('[data-v2-z], [data-v2-z-layer]').count(),0);
+  assert.equal(await chatScreen.locator('h1').textContent(),'Чат');
+  assert.equal(await chatWorkspace.evaluate(node=>node.inert),true);
+
+  assert.equal(await chatScreen.locator('[data-chat-thread]').count(),5,'Official support plus exact history and all local contacts, account deduplication');
+  assert.equal(await chatScreen.locator('[data-chat-contacts],[data-chat-create]').count(),0,'No duplicate contact picker');
+  const chatToolbar=chatScreen.locator('.professional-chat-toolbar');
+  const toolbarGeometry=await chatToolbar.evaluate(node=>{
+    const [search,filter,sort]=[...node.children].map(el=>el.getBoundingClientRect());
+    const style=getComputedStyle(node.firstElementChild),center=r=>r.top+r.height/2;
+    return {inline:search.right<=filter.left&&filter.right<=sort.left,
+      aligned:Math.abs(center(search)-center(filter))<2&&Math.abs(center(filter)-center(sort))<2,
+      color:style.backgroundColor,radius:parseFloat(style.borderRadius),rects:[search.toJSON(),filter.toJSON(),sort.toJSON()]};
+  });
+  assert.ok(toolbarGeometry.inline&&toolbarGeometry.aligned&&toolbarGeometry.color==='rgb(255, 255, 255)'&&toolbarGeometry.radius>=10,JSON.stringify(toolbarGeometry));
+  for(const control of ['[data-chat-back]','[data-chat-settings]','[data-chat-filter]','[data-chat-sort]'])
+    assert.equal(await chatScreen.locator(control).evaluate(el=>getComputedStyle(el).color),'rgb(224, 214, 214)');
+  const chatMenu=chatPhone.locator('.ui-action-dropdown[role="menu"]');
+  const pick=async (control,label)=>{
+    await chatScreen.locator(control).click();
+    await chatMenu.waitFor({state:'visible'});
+    await chatMenu.getByText(label,{exact:true}).click();
+    await chatMenu.waitFor({state:'detached'});
+  };
+  assert.equal(await chatScreen.locator('[data-chat-settings] svg circle').count(),3,'Shared ellipsis, not account settings');
+  await chatScreen.locator('[data-chat-settings]').click();
+  await chatMenu.waitFor({state:'visible'});
+  assert.deepEqual(await chatMenu.getByRole('menuitem').allTextContents(),['Рассылка','Группы людей','Шаблоны сообщений']);
+  await chatMenu.getByRole('menuitem',{name:'Рассылка'}).click();
+  await chatScreen.locator('[data-recipient-many]').waitFor({state:'visible'});
+  assert.equal(await chatScreen.locator('[data-recipient-one]').count(),0);
+  await chatScreen.locator('[data-v2-layer]').evaluate(el=>el.v2Close());
+  await pick('[data-chat-filter]','Непрочитанные');
+  assert.equal(await chatScreen.locator('[data-chat-thread]:visible').count(),3);
+  await pick('[data-chat-filter]','Чат');
+  await pick('[data-chat-filter]','За 24 часа');
+  assert.equal(await chatScreen.locator('[data-chat-thread]:visible').count(),2);
+  await pick('[data-chat-sort]','Имя: от Я до А');
+  assert.equal(await chatScreen.locator('[data-chat-thread]:visible').count(),2,'Changing sort retains combined filters');
+  await pick('[data-chat-filter]','Все контакты');
+  await pick('[data-chat-filter]','Все каналы');
+  await pick('[data-chat-filter]','За всё время');
+  assert.equal(await chatScreen.locator('[data-chat-thread]:visible').count(),5);
+  assert.match(await chatScreen.locator('[data-chat-thread]:visible').first().textContent(),/Поддержка/,'Official row stays first after sorting');
+  const chatSearch=chatScreen.locator('[name="chatThreadSearch"]');
+  await chatSearch.fill('Анна');
+  assert.equal(await chatScreen.locator('[data-chat-thread]:visible').count(),1);
+  await chatScreen.locator('[data-chat-thread]:visible').click();
+  await chatScreen.locator('[data-message-composer]').waitFor({state:'visible'});
+  assert.equal(await chatScreen.locator('[name="messageChannel"]').inputValue(),'EMAIL','No invented native channel for contact without account');
+  assert.equal(await chatScreen.locator('.professional-chat-avatar').count(),0,'No invented profile photo');
+  await chatScreen.locator('[data-chat-back]').click();
+  await chatScreen.locator('[data-chat-thread]').first().waitFor({state:'attached'});
+  assert.equal(await chatSearch.inputValue(),'Анна','List query survives thread Back');
+  await chatSearch.fill('');
+  // History and support summary resolve independently; measure only the connected row after redraw.
+  await chatPhone.waitForFunction(()=>{
+    const row=[...document.querySelectorAll('[data-professional-chat-screen] [data-chat-thread]')].find(el=>el.textContent.includes('Тестовый контакт'));
+    const node=row?.querySelector('.list-entry__text small');
+    if(!node?.isConnected||!node.clientHeight)return false;
+    const style=getComputedStyle(node);
+    return style.whiteSpace==='nowrap'&&style.textOverflow==='ellipsis'&&style.overflow==='hidden';
+  });
+  const previewStyle=await chatPhone.evaluate(()=>{
+    const node=[...document.querySelectorAll('[data-professional-chat-screen] [data-chat-thread]')].find(el=>el.textContent.includes('Тестовый контакт')).querySelector('.list-entry__text small');
+    const style=getComputedStyle(node);return {whiteSpace:style.whiteSpace,textOverflow:style.textOverflow,overflow:style.overflow,row:node.closest('[data-chat-thread]').className,height:node.clientHeight,scrollWidth:node.scrollWidth,clientWidth:node.clientWidth};
+  });
+  assert.equal(previewStyle.whiteSpace,'nowrap',JSON.stringify(previewStyle));
+  assert.equal(previewStyle.textOverflow,'ellipsis',JSON.stringify(previewStyle));
+  assert.equal(previewStyle.overflow,'hidden',JSON.stringify(previewStyle));
+  let releaseHistory,releaseChannels;
+  chatHistoryGate=new Promise(resolve=>{releaseHistory=resolve;});
+  chatChannelGate=new Promise(resolve=>{releaseChannels=resolve;});
+  await chatScreen.locator('[data-chat-thread]').filter({hasText:'Тестовый контакт'}).click();
+  await chatScreen.locator('.professional-chat-body--thread [data-chat-log]').waitFor({state:'visible'});
+  assert.equal(await chatScreen.getByText('Получаем переписку.',{exact:true}).count(),0);
+  assert.ok(await chatScreen.locator('[data-message-send]').isDisabled(),'Composer cannot send until channel resolution');
+  releaseHistory();
+  await chatScreen.locator('[data-message-id="smoke-chat-message"]').waitFor({state:'visible'});
+  assert.ok(await chatScreen.locator('[data-message-send]').isDisabled(),'History does not wait for the slow channel list');
+  releaseChannels();
+  assert.equal(await chatScreen.locator('[name="messageChannel"]').inputValue(),'PUSH');
+  assert.equal(await chatScreen.locator('.professional-chat-avatar').getAttribute('src'),chatPerson.photo);
+  assert.ok(await chatScreen.locator('h1').evaluate(el=>{const s=getComputedStyle(el);return s.whiteSpace==='nowrap'&&s.fontSize==='18px';}));
+  assert.equal(await chatScreen.locator('[data-chat-settings]').count(),0,'No global menu inside personal conversation');
+  const switcher=chatScreen.locator('[data-chat-channel-header]>.segment-control');
+  assert.ok(await switcher.evaluate(el=>{const style=getComputedStyle(el);return style.backgroundColor==='rgba(0, 0, 0, 0)'&&style.borderColor==='rgb(224, 214, 214)'&&style.borderTopWidth==='1px'&&getComputedStyle(el.querySelector('.is-active')).backgroundColor==='rgb(224, 214, 214)';}));
+  await switcher.getByRole('button',{name:'Email',exact:true}).click();
+  assert.equal(await chatScreen.locator('[name="messageChannel"]').inputValue(),'EMAIL');
+  assert.equal(await switcher.getByRole('button',{name:'Email',exact:true}).evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(224, 214, 214)');
+  assert.ok(await chatScreen.locator('.professional-chat-body--thread').evaluate(el=>{const s=getComputedStyle(el);return s.borderTopLeftRadius===s.borderBottomLeftRadius&&s.borderTopRightRadius===s.borderBottomRightRadius&&parseFloat(s.borderBottomLeftRadius)>0;}));
+  assert.equal(await chatScreen.locator('[data-message-attachment] svg').count(),1);
+  const threadSearch=chatScreen.locator('[data-chat-thread-search]');
+  await threadSearch.waitFor({state:'hidden'});
+  await chatScreen.locator('[data-chat-find]').click();
+  assert.ok(await threadSearch.evaluate(el=>!el.closest('.professional-chat-body')&&el.previousElementSibling.matches('[data-chat-channel-header]')));
+  await threadSearch.getByRole('searchbox').fill('Архив');
+  await chatScreen.getByText('Архивное сообщение',{exact:true}).waitFor();
+  await threadSearch.getByRole('searchbox').fill('Не существует');
+  await chatScreen.getByText('Ничего не найдено',{exact:true}).waitFor();
+  await chatScreen.locator('[data-message-composer] textarea').click();
+  await threadSearch.waitFor({state:'hidden'});
+  await chatScreen.locator('[data-message-id="smoke-chat-message"]').waitFor();
+  await switcher.getByRole('button',{name:'Чат',exact:true}).click();
+  const chatInput=chatScreen.locator('[data-message-composer] textarea');
+  await chatInput.fill('Быстрая отправка');
+  await chatInput.evaluate(el=>{
+    Object.defineProperty(navigator,'maxTouchPoints',{configurable:true,value:1});
+    Object.defineProperty(window.visualViewport,'height',{configurable:true,value:500});
+    el.focus({preventScroll:true});window.visualViewport.dispatchEvent(new Event('resize'));
+  });
+  await chatPhone.waitForFunction(()=>{
+    const form=document.querySelector('[data-professional-chat-screen] [data-message-composer]');
+    return document.documentElement.classList.contains('keyboard-open')&&form.getBoundingClientRect().bottom<=window.visualViewport.height+1&&form.querySelector('textarea').getBoundingClientRect().top>=0;
+  });
+  let releaseSend;chatSendGate=new Promise(resolve=>{releaseSend=resolve;});
+  await chatScreen.locator('[data-message-send]').click();
+  await chatScreen.locator('[data-message-id="pending-send"]').waitFor({state:'visible'});
+  assert.equal(await chatInput.inputValue(),'');
+  assert.equal(await chatScreen.locator('[data-message-id="pending-send"] [aria-label="Отправляется"]').count(),1);
+  releaseSend();
+  await chatScreen.locator('[data-message-id="chat-sent-ack"]').waitFor({state:'visible'});
+  assert.equal(await chatScreen.locator('[data-message-id="pending-send"]').count(),0);
+  assert.equal(await chatScreen.locator('[name="messageChannel"]').inputValue(),'PUSH');
+  await chatInput.evaluate(el=>{el.blur();delete navigator.maxTouchPoints;delete window.visualViewport.height;window.visualViewport.dispatchEvent(new Event('resize'));});
+  await chatPhone.waitForFunction(()=>!document.documentElement.classList.contains('keyboard-open'));
+  await chatScreen.locator('[data-chat-find]').click();
+  await threadSearch.getByRole('searchbox').fill('Архив');
+  await chatScreen.getByText('Архивное сообщение',{exact:true}).waitFor();
+  await chatScreen.locator('[data-chat-back]').click();
+  await chatScreen.locator('[data-chat-thread]').first().waitFor({state:'visible'});
+  assert.equal(supportReads.length,0,'Client thread/search cannot read official support');
+  const supportReadAck=chatPhone.waitForResponse(response=>response.url().includes('/platform-support/read')&&response.ok());
+  await chatScreen.getByRole('button',{name:'Открыть диалог Поддержка',exact:true}).click();
+  await chatScreen.locator('[data-message-id="support-reply-1"]').waitFor({state:'visible'});
+  await supportReadAck;
+  assert.equal(await chatScreen.locator('h1').textContent(),'Поддержка');
+  assert.equal(await chatScreen.locator('[data-message-id="smoke-chat-message"],[name="messageChannel"]').count(),0);
+  assert.deepEqual(supportReads,[['notice:technical-1','support-reply-1']]);
+  assert.equal(await chatScreen.locator('[data-message-id="notice:technical-1"].message-bubble--system').count(),1);
+  assert.equal(await chatScreen.locator('[data-platform-notice-modal]').count(),0);
+  await chatScreen.locator('[data-chat-find]').click();
+  await threadSearch.getByRole('searchbox').fill('Архив поддержки');
+  await chatScreen.getByText('Архив поддержки',{exact:true}).waitFor();
+  assert.equal(supportReads.length,1,'Searching older support does not acknowledge search results');
+  await chatScreen.locator('[data-message-composer] textarea').fill('Снимок ошибки платформы');
+  await chatScreen.locator('[data-message-composer] textarea').click();
+  await threadSearch.waitFor({state:'hidden'});
+  assert.equal(await chatScreen.locator('[data-message-attachment-input]').getAttribute('accept'),'image/png,image/jpeg,image/webp,image/gif,application/pdf,video/mp4,video/quicktime,video/webm');
+  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0c0AAAAASUVORK5CYII=','base64');
+  await chatScreen.locator('[data-message-attachment-input]').setInputFiles({name:'error.png',mimeType:'image/png',buffer:png});
+  await chatScreen.getByText('error.png',{exact:true}).waitFor();
+  const supportSendAck=chatPhone.waitForResponse(response=>response.url().includes('/platform-support/messages')&&response.request().method()==='POST'&&response.ok());
+  await chatScreen.locator('[data-message-send]').click();
+  await supportSendAck;
+  await chatScreen.locator('[data-message-id="support-sent"] .message-bubble__body').waitFor();
+  assert.equal(await chatScreen.locator('[data-message-id="support-sent"].message-bubble--outgoing').count(),1);
+  assert.equal(supportPosts.length,1);
+  assert.equal(supportPosts[0].body,'Снимок ошибки платформы');
+  assert.equal(supportPosts[0].attachments[0].dataUrl,'data:image/png;base64,'+png.toString('base64'));
+  await chatScreen.locator('[data-chat-back]').click();
+  await chatScreen.getByRole('button',{name:'Открыть диалог Поддержка',exact:true}).getByText('Снимок ошибки платформы',{exact:true}).waitFor();
+  assert.equal(await chatScreen.getByRole('button',{name:'Открыть диалог Поддержка',exact:true}).locator('.list-entry__right small').count(),0);
+  assert.equal(legacyNoticeReads,0,'Support notice is acknowledged only through its exact original ID');
+  await chatWorkspace.locator('.v2-header__control--chat .v2-header__badge').filter({hasText:/^3$/}).waitFor();
+  await chatScreen.locator('[data-chat-back]').click();
+  await chatScreen.waitFor({state:'detached'});
+  assert.equal(await chatWorkspace.evaluate(node=>node.inert),false);
+  await chatPhone.evaluate(()=>{location.hash='people';});
+  const contact=chatWorkspace.locator('[data-person="smoke-chat-person"]');
+  await contact.waitFor({state:'visible'});
+  await contact.click();
+  const contactCard=chatWorkspace.locator('[data-v2-z-layer].people-overview-layer');
+  await contactCard.locator('[data-person-card]').waitFor({state:'visible'});
+  await chatWorkspace.locator('[data-v2-workspace-chat]').click();
+  await chatScreen.locator('[data-message-composer]').waitFor({state:'visible'});
+  await chatScreen.locator('[data-chat-thread-search]').waitFor({state:'hidden'});
+  assert.equal(await chatScreen.locator('[data-chat-thread-search] input').inputValue(),'');
+  await chatScreen.locator('[data-chat-back]').click();
+  await chatScreen.waitFor({state:'detached'});
+  await contactCard.waitFor({state:'visible'});
+  assert.equal(await chatWorkspace.evaluate(node=>node.inert),false);
+  console.log('PASS: Professional messenger H list, one-line preview, channel selection and direct-contact Back preserve the original surface');
+  await chatPhone.close();
+
+  chatRows.push(...Array.from({length:40},(_,i)=>({id:'extra-'+i,threadKey:'account:extra-'+i,display:'Длинный список '+i,channel:'EMAIL',body:'Письмо',createdAt:new Date(Date.now()-86400000-i*60000).toISOString(),unreadCount:0})));
+  const chatDesktop=await browser.newPage({serviceWorkers:'block',viewport:{width:1280,height:900}});
+  await installLocalUuid(chatDesktop);
+  await chatDesktop.addInitScript(()=>localStorage.setItem('va-tools.auth.token','preview-smoke-synthetic-token'));
+  await chatDesktop.route('**/*',chatRoute);
+  chatDesktop.on('pageerror',e=>errors.push(e.message));
+  await chatDesktop.goto(target,{waitUntil:'domcontentloaded'});
+  await chatDesktop.locator('[data-journal-view]').first().waitFor({state:'visible',timeout:20000});
+  await chatDesktop.locator('.v2-app--workspace [data-v2-workspace-chat]').click();
+  const wideChat=chatDesktop.locator('[data-professional-chat-screen]');
+  await wideChat.locator('[data-chat-thread]').first().waitFor({state:'visible'});
+  assert.ok(await wideChat.locator('.professional-chat-toolbar').evaluate(node=>{
+    const [search,filter,sort]=[...node.children].map(el=>el.getBoundingClientRect());
+    return search.right<=filter.left&&filter.right<=sort.left&&Math.abs((search.top+search.height/2)-(sort.top+sort.height/2))<2;
+  }));
+  const longList=wideChat.locator('[data-chat-thread-list]');
+  await wideChat.locator('[data-chat-thread]').nth(44).waitFor({state:'attached'});
+  const fixedBefore=await wideChat.locator('.professional-chat-toolbar').boundingBox();
+  await longList.evaluate(el=>{el.scrollTop=el.scrollHeight;});
+  assert.ok(await longList.evaluate(el=>el.scrollTop>0),'Long contact list scrolls');
+  assert.equal(await wideChat.locator('.professional-chat-body--list').evaluate(el=>el.scrollTop),0,'Only contact list scrolls');
+  assert.equal((await wideChat.locator('.professional-chat-toolbar').boundingBox()).y,fixedBefore.y,'Search/filter/sort remain fixed');
+  await wideChat.locator('[data-chat-settings]').click();
+  await chatDesktop.locator('.ui-action-dropdown[role="menu"]').waitFor({state:'visible'});
+  await chatDesktop.close();
+  // Support is an authenticated platform action, not the client chat readiness.
+  clientChatAllowed=false;const clientListsBefore=clientListReads;
+  const restricted=await browser.newPage({serviceWorkers:'block',viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  await installLocalUuid(restricted);
+  await restricted.addInitScript(()=>localStorage.setItem('va-tools.auth.token','preview-smoke-synthetic-token'));
+  await restricted.route('**/*',chatRoute);
+  restricted.on('pageerror',e=>errors.push(e.message));
+  const supportLink=new URL(target);supportLink.searchParams.set('support','1');
+  await restricted.goto(supportLink.toString(),{waitUntil:'domcontentloaded'});
+  const restrictedChat=restricted.locator('[data-platform-support-active]');
+  try {await restrictedChat.getByRole('heading',{name:'Поддержка'}).waitFor();}
+  catch(error){console.error('Support deep-link entry diagnostics',await restricted.evaluate(()=>({url:location.href,heading:document.querySelector('h1')?.textContent,app:document.querySelector('#app')?.innerText.slice(0,800),screens:[...document.querySelectorAll('[data-professional-chat-screen]')].map(el=>el.outerHTML.slice(0,500))})));throw error;}
+  await restrictedChat.locator('[data-message-id="support-sent"]').waitFor();
+  assert.equal(await restricted.locator('[data-v2-workspace-chat]').count(),0);
+  assert.equal(await restricted.evaluate(()=>new URL(location.href).searchParams.has('support')),false);
+  await restrictedChat.locator('[data-chat-back]').click();
+  await restricted.locator('[data-v2-workspace-support]').click();
+  await restrictedChat.getByRole('heading',{name:'Поддержка'}).waitFor();
+  assert.equal(clientListReads,clientListsBefore,'NOT_READY client chat never opens its contact list');
+  await restricted.close();
+  chatAccess='SUSPENDED';
+  const suspended=await browser.newPage({serviceWorkers:'block',viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  await installLocalUuid(suspended);await suspended.addInitScript(()=>localStorage.setItem('va-tools.auth.token','preview-smoke-synthetic-token'));
+  await suspended.route('**/*',chatRoute);suspended.on('pageerror',e=>errors.push(e.message));
+  await suspended.goto(target,{waitUntil:'domcontentloaded'});
+  await suspended.locator('[data-v2-workspace-support]').click();
+  await suspended.locator('[data-platform-support-active]').getByRole('heading',{name:'Поддержка'}).waitFor();
+  await suspended.locator('[data-platform-support-active] [data-chat-back]').click();
+  await suspended.getByText('Рабочее пространство временно недоступно',{exact:true}).waitFor();
+  assert.equal(clientListReads,clientListsBefore);
+  await suspended.close();
+  chatAccess='ACTIVE';expiredDemo=true;
+  const trial=await browser.newPage({serviceWorkers:'block',viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  await installLocalUuid(trial);await trial.addInitScript(()=>localStorage.setItem('va-tools.auth.token','preview-smoke-synthetic-token'));
+  await trial.route('**/*',chatRoute);trial.on('pageerror',e=>errors.push(e.message));
+  await trial.goto(target,{waitUntil:'domcontentloaded'});
+  await trial.locator('[data-commercial-support]').click();
+  await trial.locator('[data-platform-support-active]').getByRole('heading',{name:'Поддержка'}).waitFor();
+  await trial.locator('[data-platform-support-active] [data-chat-back]').click();
+  await trial.locator('[data-commercial-support]').waitFor({state:'visible'});
+  assert.equal(await trial.locator('[data-modal-close]:visible').count(),0,'Returning from Support restores required tariff prompt');
+  assert.equal(clientListReads,clientListsBefore);
+  await trial.close();
+  console.log('PASS: Official support exact native send and screenshot, scoped read/search, pinned contact, restricted and suspended access, push link preserves client readiness');
+  console.log('PASS: Messenger all known contacts, no plus, pink search/filter/sort controls, connected filters and anchored menu on both widths');
   assert.equal(errors.length,0,errors.join('\n'));
 } finally {await browser.close();}
 

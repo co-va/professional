@@ -42,6 +42,8 @@ export function unlockV2StageInteraction(app, stage) {
 }
 
 export function activeV2ModalSurface(root = null) {
+  const chat = document.querySelector('[data-professional-chat-screen]');
+  if (chat) return chat;
   const explicit = root?.matches?.('[data-v2-z-layer], [data-v2-z]')
     ? root
     : root?.closest?.('[data-v2-z-layer], [data-v2-z]');

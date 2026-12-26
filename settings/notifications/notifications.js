@@ -511,7 +511,7 @@ function desktopCatalogMarkup(catalog,routing,{groupedTable=false}={}) {
     })+'</div>'
     : groups.map(([group,events])=>`<section class="notification-desktop-group"><h3>${escapeHtml(group)}</h3>${v2ListEntries(events.map(event=>desktopRow(event,routing)))}</section>`).join('');
 
-  return `<div class="notification-desktop-master">${compactCheck({label:'Сервисные уведомления',checked:allEventsEnabled(catalog,routing),data:'data-notification-service-enabled',aria:'Все сервисные уведомления'})}</div>
+  return `<div class="notification-desktop-master">${compactCheck({label:'Сервисные уведомления',checked:allEventsEnabled(catalog,routing),data:'data-notification-service-enabled',aria:'Все сервисные уведомления'})}<span class="notification-master-count" data-notification-total></span></div>
     <div class="muted" data-notification-catalog-status aria-live="polite"></div>
     ${editors}`;
 }
@@ -572,17 +572,29 @@ function desktopEditor(panel,event,routing,close) {
 
 function bindNotificationGroups(host) {
   const table=host.querySelector('.settings-notification-grouped table');
-  if (!table) return;
-  const entries=[...table.querySelectorAll('tr[data-table-group-level]')].map((tr,index)=>{
+  const entries=table?[...table.querySelectorAll('tr[data-table-group-level]')].map((tr,index)=>{
     const cell=tr.cells[0];
-    const {details}=createTableGroupDisclosure(cell.ownerDocument,{label:cell.textContent,open:true});
-    cell.replaceChildren(details);
+    const {details,summary}=createTableGroupDisclosure(cell.ownerDocument,{label:cell.textContent});
     const leaves=[...table.tBodies[index].rows].filter(row=>row.firstElementChild?.matches('td[data-table-column="event"]'));
-    return {details,tr,leaves,ancestors:[]};
-  });
+    const count=cell.ownerDocument.createElement('span');
+    count.className='notification-group-count';
+    summary.append(count);
+    cell.replaceChildren(details);
+    return {details,tr,leaves,count,ancestors:[]};
+  }):[];
   const sync=()=>syncTableGroupVisibility(entries);
   for (const {details} of entries) details.addEventListener('toggle',sync);
   sync();
+  const showCount=(node,checks)=>{
+    if(!node)return;
+    const enabled=checks.filter(check=>check.checked).length;
+    node.textContent=checks.length+' / '+enabled;
+    node.setAttribute('aria-label',`Всего: ${checks.length}, включено: ${enabled}`);
+  };
+  return ()=>{
+    showCount(host.querySelector('[data-notification-total]'),[...host.querySelectorAll('[data-notification-enabled]')]);
+    for(const {count,leaves} of entries)showCount(count,leaves.map(row=>row.querySelector('[data-notification-enabled]')).filter(Boolean));
+  };
 }
 
 function bindDesktopEditors(root,host,catalog,routing) {
@@ -645,6 +657,7 @@ function bindCatalog(root, host, catalog, routing, {desktop=false}={}) {
   const byType = new Map(catalog.map((event) => [event.type, event]));
   const serviceToggle = host.querySelector('[data-notification-service-enabled]');
   const eventToggles = [...host.querySelectorAll('[data-notification-enabled]')];
+  const syncCounts = desktop ? bindNotificationGroups(host) : ()=>{};
 
   const catalogStatus=host.querySelector('[data-notification-catalog-status]');
   const setCatalogStatus = message => {
@@ -659,6 +672,7 @@ function bindCatalog(root, host, catalog, routing, {desktop=false}={}) {
       serviceToggle.checked = allEventsEnabled(catalog, routing);
       serviceToggle.indeterminate = !serviceToggle.checked && catalog.some(event=>policyFor(routing,event).enabled);
     }
+    syncCounts();
   };
   syncServiceState();
 
@@ -696,13 +710,13 @@ function bindCatalog(root, host, catalog, routing, {desktop=false}={}) {
         syncServiceState();
       } catch (error) {
         checkbox.checked = previous;
+        syncServiceState();
         setCatalogStatus(error?.message||'Не удалось изменить уведомление');
       } finally {lock(false);}
     });
   });
 
   if(desktop){
-    bindNotificationGroups(host);
     bindDesktopEditors(root,host,catalog,routing);
     return;
   }
@@ -746,9 +760,21 @@ export async function render(root) {
     ]);
     if (!host) return;
     validateNotificationRouting(catalog,routing);
-    host.innerHTML = desktop?desktopCatalogMarkup(catalog,routing,{groupedTable:Boolean(root.closest('[data-v2-settings-h]'))}):`${serviceControlMarkup(catalog, routing)}<div class="muted" data-notification-catalog-status aria-live="polite" hidden></div>${catalogMarkup(catalog, routing)}`;
+    host.innerHTML = desktop?desktopCatalogMarkup(catalog,routing,{groupedTable:Boolean(root.closest('[data-v2-settings-h],[data-chat-notifications]'))}):`${serviceControlMarkup(catalog, routing)}<div class="muted" data-notification-catalog-status aria-live="polite" hidden></div>${catalogMarkup(catalog, routing)}`;
     bindCatalog(root, host, catalog, routing,{desktop});
   } catch (error) {
     if (host) host.innerHTML = emptyState('Настройки недоступны', error instanceof Error ? error.message : 'Не удалось загрузить уведомления.');
   }
+}
+
+/** Existing delivery and rules owners on two white sectors of Chat H. */
+export function renderChatNotificationSettings(root) {
+  root.innerHTML = '<div class="settings-overview settings-overview--mobile"><section class="settings-overview-card settings-notification-card" data-settings-section-owner="notifications"><div class="settings-inline-heading settings-notification-card-heading"><strong>Доставка</strong><div class="settings-notification-card-actions">'+button('Сохранить',{type:'submit',className:'settings-h-action',data:'data-notification-card-save form="settings-notification-delivery-form" hidden'})+'</div></div><div data-notification-delivery-card></div></section><section class="settings-overview-card settings-notification-rules" data-settings-panel="notifications" data-settings-section-owner="notifications"><div data-settings-embedded></div></section></div>';
+  const screen=root.closest('[data-professional-chat-screen]');
+  screen.querySelector('[data-notification-delivery-report]').addEventListener('click',openDeliveryReport);
+  screen.querySelector('[data-notification-card-info]').addEventListener('click',openPushInfo);
+  const host=root.querySelector('[data-notification-delivery-card]');
+  host.innerHTML=emptyState('Загрузка','Загружаем настройки доставки.');
+  void renderDeliveryCard(host);
+  void render(root.querySelector('[data-settings-embedded]'));
 }

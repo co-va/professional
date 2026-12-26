@@ -41,6 +41,8 @@ function messageStatusMarkup(message = {}, outgoing = false, system = false) {
   if (sent) {
     return '<span class="message-bubble__status message-bubble__status--sent" role="img" aria-label="Отправлено" title="Отправлено">✓</span>';
   }
+  if (status==='processing') return '<span class="message-bubble__status" role="img" aria-label="Отправляется" title="Отправляется">◷</span>';
+  if (status==='unknown') return '<span class="message-bubble__status" role="img" aria-label="Отправка не подтверждена" title="Отправка не подтверждена">?</span>';
   return '';
 }
 
@@ -153,8 +155,9 @@ async function fileAttachment(file) {
   return { name: file.name || 'Файл', type: file.type || '', size: file.size || 0, dataUrl };
 }
 
-export function bindMessageAttachments(form) {
+export function bindMessageAttachments(form,{supportFiles=false}={}) {
   const selected = [];
+  let selectionReady=Promise.resolve(true),selectionVersion=0;
   const input = form?.querySelector('[data-message-attachment-input]');
   const trigger = form?.querySelector('[data-message-attachment]');
   const preview = form?.querySelector('[data-message-attachment-preview]');
@@ -163,13 +166,21 @@ export function bindMessageAttachments(form) {
     preview.innerHTML = selected.map((item) => `<span class="message-composer__attachment-chip">${text(item.name || 'Медиа')}</span>`).join('');
   };
   trigger?.addEventListener('click', () => input?.click());
-  input?.addEventListener('change', async () => {
-    const files = [...(input.files || [])].slice(0, 3);
+  input?.addEventListener('change', () => {
+    const version=++selectionVersion;
+    const selectedFiles=[...(input.files||[])];
+    const files = selectedFiles.slice(0, 3);
+    const preparation=(async()=>{
     try {
+      if(supportFiles&&(selectedFiles.length>3||files.some(file=>!['image/png','image/jpeg','image/webp','image/gif','application/pdf','video/mp4','video/quicktime','video/webm'].includes(String(file.type).toLowerCase())))){
+        throw new Error('В поддержку можно прикрепить до 3 файлов PNG, JPEG, WebP, GIF, PDF, MP4, MOV или WebM, до 8 МБ каждый');
+      }
       const next = (await Promise.all(files.map(fileAttachment))).filter(Boolean);
+      if(version!==selectionVersion)return false;
       selected.splice(0, selected.length, ...next);
-      redraw();
+      redraw();return true;
     } catch (error) {
+      if(version!==selectionVersion)return false;
       selected.splice(0, selected.length);
       if (input) input.value = '';
       redraw();
@@ -179,9 +190,15 @@ export function bindMessageAttachments(form) {
         action: 'Закрыть',
         variant: 'technical',
       });
+      return false;
     }
+    })();
+    selectionReady=preparation;
+    void preparation.finally(()=>{if(selectionReady===preparation)selectionReady=Promise.resolve(true);});
   });
-  return () => [...selected];
+  const attachments=()=>[...selected];
+  attachments.waitForReady=()=>selectionReady;
+  return attachments;
 }
 
 export function initMessageComposer(root = document) {
@@ -205,11 +222,12 @@ export function messageComposer({
   sendData = 'data-message-send',
   attachments = false,
   attachmentTrigger = 'composer',
+  supportFiles = false,
 } = {}) {
   const externalAttachmentTrigger = attachments && attachmentTrigger === 'external';
   const classes = [
     'message-composer',
     attachments && !externalAttachmentTrigger ? 'message-composer--with-attachments' : 'message-composer--plain',
   ].filter(Boolean).join(' ');
-  return `<form class="${classes}" ${data}>${attachments ? `<input class="sr-only" type="file" accept="image/*,video/*,application/pdf,.pdf" multiple data-message-attachment-input><button type="button" class="message-composer__attach${externalAttachmentTrigger ? ' sr-only' : ''}" data-message-attachment aria-label="Прикрепить файл">📎</button>` : ''}<textarea class="message-composer__input" name="message" rows="1" placeholder="${text(placeholder)}" aria-label="${text(placeholder)}"></textarea>${button('➤', { className: 'message-composer__send', type: 'submit', data: sendData, aria: 'Отправить' })}${attachments ? '<div class="message-composer__attachments" data-message-attachment-preview></div>' : ''}</form>`;
+  return `<form class="${classes}" ${data}>${attachments ? `<input class="sr-only" type="file" accept="${supportFiles?'image/png,image/jpeg,image/webp,image/gif,application/pdf,video/mp4,video/quicktime,video/webm':'image/*,video/*,application/pdf,.pdf'}" multiple data-message-attachment-input><button type="button" class="message-composer__attach${externalAttachmentTrigger ? ' sr-only' : ''}" data-message-attachment aria-label="Прикрепить файл"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8.5 12.5 6.2-6.2a3.2 3.2 0 0 1 4.5 4.5l-8.3 8.3a5 5 0 0 1-7.1-7.1l8.1-8.1"></path></svg></button>` : ''}<textarea class="message-composer__input" name="message" rows="1" placeholder="${text(placeholder)}" aria-label="${text(placeholder)}"></textarea>${button('➤', { className: 'message-composer__send', type: 'submit', data: sendData, aria: 'Отправить' })}${attachments ? '<div class="message-composer__attachments" data-message-attachment-preview></div>' : ''}</form>`;
 }

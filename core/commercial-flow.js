@@ -1,4 +1,4 @@
-import { apiRequest } from './auth.js';
+import { apiRequest, getAuthToken } from './auth.js';
 import { actionBlock, button, escapeHtml, initSegmentControls, modal, mountModal, segmentControl, v2Section } from '../ui/ui.js';
 import { moveDesktopQTool } from '../ui/v2/z-layout.js';
 
@@ -170,24 +170,55 @@ export function openCommercialLiveFlow({required = false,manage = false} = {}) {
     if (data.access?.commercialMode === 'LIVE' && data.access?.paidAccessExpired !== true && !manage) {
       return {access:data.access,commercial:data,order:data.order || null};
     }
+    const token=getAuthToken();
+    // A required tariff prompt remains required, but a person who opened
+    // Support from a push must be able to ask before returning to that prompt.
+    if(required&&new URL(location.href).searchParams.get('support')==='1'){
+      await new Promise(resolve=>requestAnimationFrame(resolve));
+    }
+    while(required&&document.querySelector('[data-platform-support-active]')){
+      await new Promise(resolve=>window.addEventListener('va-tools:platform-support-closed',resolve,{once:true}));
+    }
     return new Promise(resolve => {
-      const compact = !required && isManagedStatus(data, manage);
-      const layer = mountModal(document.body,modal(content(data,{manage}),{
-        variant:compact?'x':'q',title:'LIVE',surface:'app',
-      }));
-      if (!layer) return resolve({cancelled:true});
-      const close = layer.querySelector('[data-modal-close]');
-      if (required) close?.remove();
-      else {
-        const closeSheet = layer.v2Close;
-        layer.v2Close = () => {
-          closeSheet?.();
-          // An explicit Continue resolves with the current access in the same click.
-          queueMicrotask(() => resolve({cancelled:true}));
-        };
-      }
-      placeCommercialAction(layer);
-      bind(layer,data,resolve,{manage});
+      const show=()=>{
+        if(!token||getAuthToken()!==token)return resolve({cancelled:true});
+        const compact = !required && isManagedStatus(data, manage);
+        const layer = mountModal(document.body,modal(content(data,{manage}),{
+          variant:compact?'x':'q',title:'LIVE',surface:'app',
+        }));
+        if (!layer) return resolve({cancelled:true});
+        const close = layer.querySelector('[data-modal-close]');
+        if(required){
+          const host=close?.parentElement||layer.querySelector('[data-v2-q-header]');
+          close?.remove();
+          if(host){
+            host.insertAdjacentHTML('beforeend',button('Поддержка',{variant:'secondary',data:'data-commercial-support'}));
+            const support=host.querySelector('[data-commercial-support]');
+            support?.addEventListener('click',async()=>{
+              if(support.disabled)return;
+              support.disabled=true;
+              try{
+                const {openPlatformSupportScreen}=await import('../chat/chat.js');
+                if(!layer.isConnected||getAuthToken()!==token)return;
+                layer.v2Close?.();
+                // Only the platform conversation is interactive in this step.
+                // Back restores the same required payment workflow, never the tools.
+                if(!openPlatformSupportScreen(document.querySelector('#app'),{onClose:show}))show();
+              }catch{if(support.isConnected)support.disabled=false;else show();}
+            });
+          }
+        }else{
+          const closeSheet = layer.v2Close;
+          layer.v2Close = () => {
+            closeSheet?.();
+            // An explicit Continue resolves with the current access in the same click.
+            queueMicrotask(() => resolve({cancelled:true}));
+          };
+        }
+        placeCommercialAction(layer);
+        bind(layer,data,resolve,{manage});
+      };
+      show();
     });
   })().finally(() => {activeFlow = null;});
   return activeFlow;

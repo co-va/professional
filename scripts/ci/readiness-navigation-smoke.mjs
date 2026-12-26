@@ -152,6 +152,6 @@ assert.ok(syncedStack);
 const desktopReset = source.match(/function resetDesktopNavigationStack\(\) \{[\s\S]*?\n\}/)?.[0];
 assert.ok(desktopReset);
 assert.match(desktopReset, /if \(!isV2DesktopWorkspace\(shell\)\) return;/);
-assert.match(source, /if \(!sectionAllowed\(next\)\) return;\s*resetDesktopNavigationStack\(\);/);
+assert.match(source, /if \(!sectionAllowed\(next\)\) return;\s*if \(next === 'chat'\) \{\s*openChatScreen\(app, \{ personKey: chatPersonKey \}\);[\s\S]*?return;\s*\}\s*closeChatScreen\(app\);\s*resetDesktopNavigationStack\(\);/, 'Chat preserves its origin after the readiness guard; ordinary navigation still disposes the prior stack');
 assert.match(source, /function selectSecondary\(id\)[\s\S]*?resetDesktopNavigationStack\(\);\s*renderWorkspace\(\);/);
 console.log('Desktop F/E navigation stack disposal PASS');
