@@ -480,7 +480,7 @@ async function openThread(root, state, thread, previousMessages=[]) {
   }
 
   let messages=previousMessages,pendingMessage=null,revision=0,refreshBusy=false,loaded=false;
-  const target={phone,uei,externalThreadId},valid=()=>root.isConnected&&request===state.request;
+  const token=getAuthToken(),target={phone,uei,externalThreadId},valid=()=>root.isConnected&&request===state.request&&getAuthToken()===token;
   const {setChannels}=mountChatThread(root,{
     title,messages,viewer:'profile',pending:true,immediateSend:true,
     surface:surface=>renderChatSurface(root,{...surface,photo,a:{kind:'search',data:'data-chat-find',aria:'Поиск по переписке'}}),
@@ -501,14 +501,18 @@ async function openThread(root, state, thread, previousMessages=[]) {
   const updateHistory=bindThreadSearch(root,q=>getCommunicationThread({...target,q,limit:1000}),{preserveScroll:true});
   const draw=()=>{updateHistory?.(pendingMessage?[...messages,pendingMessage]:messages);const log=root.querySelector('[data-chat-log]');if(log)log.scrollTop=log.scrollHeight;};
   const refresh=async()=>{
-    if(!valid()||document.hidden||refreshBusy||pendingMessage)return;
+    if(!valid()||document.hidden||refreshBusy||pendingMessage||!updateHistory?.isShowingHistory())return;
     const started=revision;refreshBusy=true;
     try{
       const rows=await getCommunicationThread(target);
       if(!valid()||started!==revision)return;
-      const changed=!loaded||JSON.stringify(rows)!==JSON.stringify(messages);
+      const key=row=>JSON.stringify([row.id,row.status,row.readAt,row.deliveredAt,row.sentAt,row.failedAt,row.body,row.editedAt,row.deletedAt]);
+      const changed=!loaded||rows.length!==messages.length||rows.some((row,i)=>key(row)!==key(messages[i]));
+      const seen=new Set(messages.map(row=>row.id));
+      const received=!loaded||rows.some(row=>row.direction==='inbound'&&!seen.has(row.id));
       messages=rows;loaded=true;
       if(changed)updateHistory?.(rows);
+      if(received)window.dispatchEvent(new CustomEvent('va-tools:chat-unread-refresh'));
     }catch(error){if(valid()&&!loaded&&!pendingMessage)updateHistory?.(messages,error);}
     finally{refreshBusy=false;if(valid()&&started!==revision&&!pendingMessage)void refresh();}
   };
@@ -645,7 +649,8 @@ async function renderThreads(root,state) {
       const threads=await getCommunicationThreads();
       if(!valid())return;
       const next=Array.isArray(threads)?threads:[];
-      const changed=!normalLoaded||JSON.stringify(normalThreads)!==JSON.stringify(next);
+      const key=row=>JSON.stringify([row.id,row.threadKey,row.display,row.personPhone,row.uei,row.externalThreadId,row.body,row.channel,row.createdAt,row.lastMessageAt,row.unreadCount]);
+      const changed=!normalLoaded||normalThreads.length!==next.length||next.some((row,i)=>key(row)!==key(normalThreads[i]));
       normalThreads=next;state.normalThreads=normalThreads;normalLoaded=true;normalFailed=false;
       if(changed)redraw();
     }catch{if(valid()&&!normalLoaded){normalFailed=true;redraw();}}
