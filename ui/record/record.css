@@ -73,6 +73,14 @@
 @media(min-width:768px) and (min-height:600px){
   .v2-app--workspace .record-consumption-q [data-record-consumption-services] :is(th,td,col)[data-table-column="usage"]{width:112px}
 }
+/* Keep the phone editor's name column flexible; only the numeric/action columns are fixed. */
+@media(max-width:767px){
+  .v2-app--workspace .record-consumption-q.service-consumables-q [data-record-consumption-services]:not([data-record-expense-view]) :is(th,td,col)[data-table-column="usage"]{width:64px}
+  .v2-app--workspace .record-consumption-q.service-consumables-q [data-record-consumption-services]:not([data-record-expense-view]) :is(th,td,col)[data-table-column="remove"]{width:30px}
+  .v2-app--workspace .record-consumption-q.service-consumables-q [data-record-consumption-services]:not([data-record-expense-view]) td:is([data-table-column="name"],[data-table-column="usage"]){padding-inline:3px}
+  .record-consumption-q .record-consumption-cell-selector .ui-select__control{padding-inline:4px;gap:3px}
+  .record-consumption-q .record-consumption-cell-selector .ui-select__value{text-align:left}
+}
 /* Record expense read mode: quantities are the primary figures, costs
    secondary, and the service heading is the existing Q surface. */
 .v2-app--workspace .record-consumption-q tr[data-record-expense-service]{--table-level-bg:var(--v2-inner-surface);--table-level-ink:var(--text)}
