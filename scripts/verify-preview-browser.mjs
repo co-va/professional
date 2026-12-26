@@ -8890,7 +8890,7 @@ try {
   await installLocalUuid(chatPhone);
   await chatPhone.addInitScript(()=>localStorage.setItem('va-tools.auth.token','preview-smoke-synthetic-token'));
   chatPhone.on('pageerror',e=>errors.push(e.message));
-  const chatPerson={key:'smoke-chat-person',name:'Тестовый контакт',uei:'CHAT01',phones:['+79995550999'],accounts:['chat-account'],photo:'data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20width=%2236%22%20height=%2236%22%3E%3Crect%20width=%2236%22%20height=%2236%22%20fill=%22%23e0d6d6%22/%3E%3C/svg%3E'};
+  const chatPerson={key:'smoke-chat-person',name:'Тестовый контакт',uei:'CHAT01',phones:['+79995550999'],emails:['client@example.invalid'],accounts:['chat-account'],photo:'data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20width=%2236%22%20height=%2236%22%3E%3Crect%20width=%2236%22%20height=%2236%22%20fill=%22%23e0d6d6%22/%3E%3C/svg%3E'};
   const emptyChatPerson={key:'smoke-empty-chat-person',name:'Анна без переписки',phones:['+79995550998']};
   const chatMessage={id:'smoke-chat-message',threadKey:'account:chat-account',personPhone:chatPerson.phones[0],uei:chatPerson.uei,display:chatPerson.name,channel:'CHAT',direction:'inbound',body:'Длинное сообщение для проверки однострочного превью. '.repeat(5),createdAt:new Date(Date.now()-3600000).toISOString(),unreadCount:2};
   const chatRows=[chatMessage,{id:'chat-old-mail',threadKey:'account:old-mail',display:'Борис',channel:'EMAIL',body:'Письмо',createdAt:new Date(Date.now()-3*86400000).toISOString(),unreadCount:0},{id:'chat-telegram',threadKey:'telegram:smoke-ext',externalThreadId:'smoke-ext',display:'Вера',channel:'TELEGRAM',body:'Telegram',createdAt:new Date(Date.now()-7200000).toISOString(),unreadCount:1}];
@@ -8907,8 +8907,9 @@ try {
     if(isApi(url.href)){
       if(path.endsWith('/saas-access/me'))return r.fulfill({status:200,json:{tenantId:'preview-smoke',status:chatAccess,commercialMode:expiredDemo?'DEMO':'LIVE',...(expiredDemo?{demoActivatedAt:'2026-01-01T00:00:00Z',demoExpiresAt:'2026-01-02T00:00:00Z'}:{}),capabilities:['profile.access','journal.day.access','people.access',...(clientChatAllowed?['chat.access']:[])].map(key=>({key,valueType:'BOOLEAN',enabled:true}))}});
       if(expiredDemo&&path.endsWith('/saas-commercial/me'))return r.fulfill({status:200,json:{tenantId:'preview-smoke',access:{commercialMode:'DEMO'},tariffOffers:{professional:[{key:'tariff.start',name:'Start',purchasable:true,periods:[{months:1,totalMinor:10000}]}],periods:[{months:1,accessDays:30,bonusDays:0}]}}});
+      if(path.endsWith('/online-booking/owner/people/email-verification'))return r.fulfill({status:200,json:{statuses:[{personKey:'smoke-chat-person',state:verificationState}]}});
       if(path.endsWith('/online-booking/owner/people/smoke-chat-person/email-verification'))
-        return r.fulfill({status:200,json:{state:verificationState}});
+        return r.fulfill({status:200,json:{state:verificationState,email:'client@example.invalid'}});
       if(path.endsWith('/online-booking/owner/people/smoke-chat-person/email-verification/request')){
         assert.equal(r.request().method(),'POST');
         assert.equal(r.request().postData(),null,'Professional must not supply a recipient or password');
@@ -9142,19 +9143,46 @@ try {
   await chatPhone.evaluate(()=>{location.hash='people';});
   const contact=chatWorkspace.locator('[data-person="smoke-chat-person"]');
   await contact.waitFor({state:'visible'});
+  await chatWorkspace.locator('[data-people-desktop-sort]').click();
+  await chatPhone.locator('[data-people-sort-choice="emailPending"]').click();
+  await chatPhone.waitForFunction(()=>document.querySelector('[data-people-list-host] [data-person]')?.dataset.person==='smoke-chat-person');
+  await chatWorkspace.locator('[data-people-desktop-filter]').click();
+  const emailFilters=chatPhone.locator('[data-people-filter-fields]');
+  await emailFilters.locator('[name="peopleNoEmailFilter"]').locator('..').locator('[data-ui-select-trigger]').click();
+  await chatPhone.locator('[data-ui-selector] [data-ui-select-option][data-value="pending"]').click();
+  await chatPhone.locator('[data-people-filter-action]').click();
+  await chatPhone.waitForFunction(()=>document.querySelectorAll('[data-people-list-host] [data-person]').length===1);
+  assert.equal(await chatWorkspace.locator('[data-people-list-host] [data-person]').first().getAttribute('data-person'),'smoke-chat-person');
   await contact.click();
   const contactCard=chatWorkspace.locator('[data-v2-z-layer].people-overview-layer');
   await contactCard.locator('[data-person-card]').waitFor({state:'visible'});
-  const verificationButton=contactCard.locator('[data-person-email-verification-send]');
+  assert.equal(await contactCard.locator('[data-person-email-verification-send]').count(),0,'No duplicate confirmation action in overview/footer');
+  await contactCard.locator('[data-person-card]').click();
+  const verificationEditor=chatPhone.locator('.people-edit-q').last();
+  const verificationButton=verificationEditor.locator('[data-person-email-verification-send]');
   await verificationButton.waitFor({state:'visible'});
   assert.equal(verificationPosts,0,'Opening the card never sends mail');
-  assert.equal(await contactCard.locator('[data-person-email-verification-status]').textContent(),'Email не подтверждён');
-  assert.ok(await verificationButton.evaluate(el=>{const r=el.getBoundingClientRect();return r.left>=0&&r.right<=window.innerWidth&&r.width>0;}),'Confirmation action fits iPhone width');
+  await verificationButton.scrollIntoViewIfNeeded();
+  assert.ok(await verificationButton.evaluate(el=>{
+    const row=el.closest('[data-person-email-verification]').previousElementSibling;
+    const field=row?.querySelector('input[name="emails"]')?.getBoundingClientRect();
+    const rect=el.getBoundingClientRect();
+    return field&&rect.top>=field.bottom-1&&Math.abs(rect.right-field.right)<2&&rect.width<180&&
+      !el.closest('.modal-actions')&&rect.right<=window.innerWidth;
+  }),'Confirmation action is compact, directly under the Email at the right, outside the fixed footer');
+  const actualEmail=verificationEditor.locator('input[name="emails"]').first();
+  await actualEmail.fill('other@example.invalid');
+  await verificationButton.waitFor({state:'hidden'});
+  await actualEmail.fill('client@example.invalid');
+  await verificationButton.waitFor({state:'visible'});
   await verificationButton.click();
-  await contactCard.locator('[data-person-email-verification-status]').filter({hasText:'Письмо отправлено. Клиенту нужно подтвердить email.'}).waitFor();
+  await verificationEditor.locator('[data-person-email-verification-status]').filter({hasText:'Письмо отправлено'}).waitFor();
   assert.equal(verificationPosts,1);
   assert.equal(await verificationButton.isVisible(),false);
-  console.log('PASS: existing registered contact explicit verification email, one POST without recipient or password');
+  assert.equal(await verificationEditor.locator('[data-person-q-save]:visible').count(),0,'Confirmation never makes the contact dirty');
+  await verificationEditor.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await verificationEditor.waitFor({state:'detached'});
+  console.log('PASS: registered email only; compact action below Email, no fixed footer, one explicit POST');
   await chatWorkspace.locator('[data-v2-workspace-chat]').click();
   await chatScreen.locator('[data-message-composer]').waitFor({state:'visible'});
   await chatScreen.locator('[data-chat-thread-search]').waitFor({state:'hidden'});
