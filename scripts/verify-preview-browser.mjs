@@ -1058,6 +1058,10 @@ try {
       await editor.locator('[data-packing-add-records]').click();
       await editor.locator('[data-packing-clients]').getByText('Запись',{exact:true}).waitFor();
       assert.equal(await editor.locator('[data-packing-remove-client]').count(),1,'Expected and booked visit must not duplicate');
+      await editor.locator('[data-packing-edit-item="0:0"]').click();
+      await pg.locator('[name="packingQuantity"]').fill('15');
+      await pg.locator('[data-packing-confirm-item]').click();
+      assert.match(await editor.locator('[data-packing-totals]').innerText(),/35 г/);
       const packed=editor.locator('[data-packing-packed="smoke-stock-a"]');
       await packed.fill('10');await packed.blur();
       await pg.locator('[data-packing-save]:visible').click();
@@ -1066,6 +1070,8 @@ try {
       assert.equal(packingPlans[0].clients.length,1);
       assert.equal(packingPlans[0].clients[0].recordId,'smoke-packing-visit');
       assert.equal(packingPlans[0].packed[0].quantity,10);
+      assert.equal(packingPlans[0].clients[0].recipeItems[0].quantity,15);
+      assert.equal(previewRecords()[0].consumableTemplates[0].groups[0].items[0].quantity,10,'Historical recipe remains unchanged');
       await pg.locator('[data-packing-open]').click();
       await pg.locator('[data-packing-packed="smoke-stock-a"]').waitFor();
       assert.equal(await pg.locator('[data-packing-packed="smoke-stock-a"]').inputValue(),'10');
