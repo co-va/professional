@@ -1,7 +1,7 @@
 import { inventoryDesktop, inventoryDesktopHeader, inventoryDesktopFilter, inventoryDesktopSort, inventoryTable, inventoryRowButton, bindInventoryTableRows } from './desktop.js';
 import { button, compactButton, emptyState, escapeHtml, field, modal, mountModal, page, select, setV2ZHeaderRows, workspaceHeaderContext } from '../../ui/ui.js';
 import { openActionDropdown } from '../../ui/selectors/action-dropdown.js';
-import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
+import { bindDesktopQStickyCatalog, moveDesktopQTool } from '../../ui/v2/z-layout.js';
 import { apiRequest, apiResponseJson, getAuthToken } from '../auth.js';
 import { getInventoryItems } from './data.js';
 import { getInventorySessionEpoch, loadInventory } from './service.js';
@@ -49,9 +49,9 @@ function openPackingEditor(current,onSaved){
     pick('packingStorage','Склад назначения',locations.map(p=>option(p.locationId,storageName(p))),draft.storageLocationId),
     '</div></div>',
     '<div>'+heading('Клиенты и услуги <span data-packing-client-count></span>',compactButton({kind:'add',data:'data-packing-add-client aria-haspopup="menu" aria-expanded="false"',aria:'Добавить клиента или запись'}))+
-    '<div data-packing-clients></div></div>',
-    '<div>'+heading('Дополнительно',compactButton({kind:'add',data:'data-packing-add-extra',aria:'Добавить расходник'}))+'<div data-packing-extras></div></div>',
-    '<div>'+heading('Список сбора')+'<div data-packing-totals></div></div><p class="form-error" role="alert" data-packing-error hidden></p>',
+    '<div data-packing-clients data-v2-layer-gesture-ignore></div></div>',
+    '<div>'+heading('Дополнительно',compactButton({kind:'add',data:'data-packing-add-extra',aria:'Добавить расходник'}))+'<div data-packing-extras data-v2-layer-gesture-ignore></div></div>',
+    '<div>'+heading('Список сбора')+'<div data-packing-totals data-v2-layer-gesture-ignore></div></div><p class="form-error" role="alert" data-packing-error hidden></p>',
     '</div>',button('Применить',{data:'data-packing-save'}),
     current?'<div class="people-overview-footer ui-header-actions">'+button('Удалить',{variant:'danger',data:'data-packing-delete'})+'</div>':'',
   ].join('');
@@ -59,6 +59,7 @@ function openPackingEditor(current,onSaved){
   if(!layer)return;
   const host=layer.querySelector('[data-packing-editor]'),clients=host.querySelector('[data-packing-clients]'),extras=host.querySelector('[data-packing-extras]'),totals=host.querySelector('[data-packing-totals]'),error=host.querySelector('[data-packing-error]');
   const save=layer.querySelector('[data-packing-save]');
+  bindDesktopQStickyCatalog(host,host.querySelector('.ui-table-totals'),{wide:true});
   moveDesktopQTool(save,{compactHeader:true});
   const fail=err=>{error.textContent=err?.message||String(err);error.hidden=!error.textContent};
   const clearError=()=>{error.textContent='';error.hidden=true};
@@ -111,7 +112,7 @@ function openPackingEditor(current,onSaved){
       {key:'need',label:'Расход',render:r=>escapeHtml(amount(r.need,r))},
       {key:'have',label:'На месте',render:r=>escapeHtml(amount(r.have,r))},
       {key:'collect',label:'Собрать',render:r=>'<strong>'+escapeHtml(amount(r.collect,r))+'</strong>'+(r.packages!==null?'<br><small>'+escapeHtml('≈ '+r.packages+' '+r.packageUnit)+'</small>':'')},
-      {key:'gathered',label:'Собрано',render:r=>field({name:'packed_'+r.itemId,label:'Собрано',type:'number',min:'0',step:'0.001',inputmode:'decimal',value:r.gathered||'',data:'data-packing-packed="'+escapeHtml(r.itemId)+'"'})+'<small data-packing-remaining="'+escapeHtml(r.itemId)+'">'+escapeHtml('Осталось: '+amount(r.remaining,r))+'</small>'},
+      {key:'gathered',label:'Собрано',render:r=>(desktop?'':'<span class="ui-list__secondary">Собрано</span>')+'<div class="inventory-order-mobile-quantity">'+field({name:'packed_'+r.itemId,type:'number',min:'0',step:'0.001',inputmode:'decimal',value:r.gathered||'',data:'data-packing-packed="'+escapeHtml(r.itemId)+'" aria-label="Собрано"'}).replace('<span></span>','')+'</div><small data-packing-remaining="'+escapeHtml(r.itemId)+'">'+escapeHtml('Осталось: '+amount(r.remaining,r))+'</small>'},
     ];
     const mobileColumns=[
       {key:'name',render:r=>'<strong>'+escapeHtml(r.name)+'</strong><br><span class="ui-list__secondary">'+escapeHtml('На месте: '+amount(r.have,r)+' · Расход: '+amount(r.need,r))+'</span><br><strong>'+escapeHtml('Собрать: '+amount(r.collect,r))+'</strong>'+(r.packages!==null?' <span class="ui-list__secondary">'+escapeHtml('≈ '+r.packages+' '+r.packageUnit)+'</span>':'')},
