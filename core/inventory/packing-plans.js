@@ -40,7 +40,7 @@ function openPackingEditor(current,onSaved){
   const stock=catalog(),people=getPeople(),procedures=getProcedures(),places=getWorkplaces(),locations=inventoryLocations();
   const records=getRecords();
   const draft=clone(current||{id:crypto.randomUUID(),name:'',workplaceId:'',storageLocationId:'',from:null,to:null,clients:[],extras:[],packed:[]});
-  const heading=(label,action='')=>'<div class="inventory-movement-counterparty-heading"><strong>'+label+'</strong>'+action+'</div>';
+  const heading=(label,action='')=>'<div class="ui-table-totals" data-table-totals-align="'+(action?'edges':'start')+'"><output>'+label+'</output>'+action+'</div>';
   const body=['<div class="compact-form inventory-stocktake-form" data-packing-editor>',
     '<div class="inventory-order-catalog-controls">',
     field({name:'packingName',label:'Название',value:draft.name,required:true,maxlength:'160'}),
@@ -48,7 +48,7 @@ function openPackingEditor(current,onSaved){
     pick('packingWorkplace','Пространство',places.map(p=>option(p.key,[p.name,p.city].filter(Boolean).join(' · '))),draft.workplaceId),
     pick('packingStorage','Склад назначения',locations.map(p=>option(p.locationId,storageName(p))),draft.storageLocationId),
     '</div></div>',
-    '<div>'+heading('Клиенты и услуги <output data-packing-client-count></output>',compactButton({kind:'add',data:'data-packing-add-client aria-haspopup="menu" aria-expanded="false"',aria:'Добавить клиента или запись'}))+
+    '<div>'+heading('Клиенты и услуги <span data-packing-client-count></span>',compactButton({kind:'add',data:'data-packing-add-client aria-haspopup="menu" aria-expanded="false"',aria:'Добавить клиента или запись'}))+
     '<div data-packing-clients></div></div>',
     '<div>'+heading('Дополнительно',compactButton({kind:'add',data:'data-packing-add-extra',aria:'Добавить расходник'}))+'<div data-packing-extras></div></div>',
     '<div>'+heading('Список сбора')+'<div data-packing-totals></div></div><p class="form-error" role="alert" data-packing-error hidden></p>',
@@ -86,7 +86,7 @@ function openPackingEditor(current,onSaved){
       {key:'quantity',label:'Кол-во',width:68,render:row=>row.kind==='client'
         ?''
         :escapeHtml(row.entry.quantity==null?'—':qty(row.entry.quantity)+' '+row.entry.unit)},
-      {key:'actions',label:'',width:112,render:row=>'<div class="ui-header-actions ui-header-actions--end">'+(row.kind==='client'
+      {key:'actions',label:'',width:120,render:row=>'<div class="ui-header-actions people-overview-tools ui-header-actions--end">'+(row.kind==='client'
         ?select({name:'packingRecipe'+row.index,value:row.client.recipeRecordId||'',options:choices(row.client).map(r=>option(r.id,dateLabel(r.date)+' '+text(r.from))),searchable:true,triggerKind:'history',aria:'Выбрать рецепт'})+
           compactButton({kind:'add',data:'data-packing-add-item="'+row.index+'"',aria:'Добавить расходник'})+
           removeButton('data-packing-remove-client',row.index)
@@ -271,7 +271,7 @@ export function renderPackingPlans(root){
     count.textContent='Планов: '+rows.length;
     const period=p=>[dateLabel(p.from),dateLabel(p.to)].filter(Boolean).join(' — ');
     const cols=desktop?[{key:'name',label:'Комплектация',render:p=>inventoryRowButton(p.name,'data-packing-open',p.id)},{key:'period',label:'Период',render:p=>escapeHtml(period(p))},{key:'clients',label:'Услуг',render:p=>String(rowItems(p.clients).length)}]:[{key:'name',render:p=>'<button class="stock-mobile-identity" type="button" data-packing-open="'+escapeHtml(p.id)+'"><strong>'+escapeHtml(p.name)+'</strong><span>'+escapeHtml(period(p))+'</span></button>'},{key:'clients',width:80,render:p=>String(rowItems(p.clients).length)}];
-    host.innerHTML=rows.length?inventoryTable(rows,cols,'Комплектация',{columnLayout:true,headerless:!desktop}):emptyState('Планы не найдены','Создайте комплектацию кнопкой «+».');
+    host.innerHTML=rows.length?inventoryTable(rows,cols,'Комплектация',{columnLayout:true,headerless:!desktop}):'<p class="ui-list__secondary">Планы не найдены</p>';
     bindInventoryTableRows(host,'[data-packing-open]',node=>openPackingEditor(plans.find(p=>p.id===node.dataset.packingOpen),refresh));
   };
   const refresh=async()=>{

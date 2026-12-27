@@ -1065,7 +1065,8 @@ try {
       assert.ok(plus.width<=36&&plus.height<=36,'Add uses a canonical compact icon');
       assert.equal(await editor.locator('[name="packingFrom"],[name="packingTo"]').count(),0,'Manual document has no period fields');
       assert.equal(await editor.locator('[data-packing-add-client]').isDisabled(),true,'Choose workspace before client services');
-      await pg.screenshot({path:'packing-empty-'+width+'.jpg',type:'jpeg',quality:65});
+      await pg.waitForFunction(()=>{const r=document.querySelector('[data-packing-editor]')?.getBoundingClientRect();return r&&r.right<=innerWidth+1&&r.left>=0});
+      await pg.screenshot({path:'packing-empty-'+width+'.jpg',type:'jpeg',quality:65,animations:'disabled'});
       await editor.locator('[name="packingName"]').fill('Анапа - тест');
       await choose(pg,'packingStorage','primary');
       await choose(pg,'packingWorkplace','packing-space-b');
@@ -1124,8 +1125,9 @@ try {
       assert.equal(packingPlans[0].packed[0].quantity,11,'Updated saved plan');
       await pg.locator('[data-packing-open]').click();
       await pg.locator('[data-packing-packed="smoke-stock-a"]').waitFor();
-      await pg.screenshot({path:'packing-populated-'+width+'.jpg',type:'jpeg',quality:65});
-      if(width<768){await pg.locator('[data-packing-packed="smoke-stock-a"]').scrollIntoViewIfNeeded();await pg.screenshot({path:'packing-totals-'+width+'.jpg',type:'jpeg',quality:65});}
+      await pg.waitForFunction(()=>{const r=document.querySelector('[data-packing-editor]')?.getBoundingClientRect();return r&&r.right<=innerWidth+1&&r.left>=0});
+      await pg.screenshot({path:'packing-populated-'+width+'.jpg',type:'jpeg',quality:65,animations:'disabled'});
+      if(width<768){await pg.locator('[data-packing-packed="smoke-stock-a"]').scrollIntoViewIfNeeded();await pg.screenshot({path:'packing-totals-'+width+'.jpg',type:'jpeg',quality:65,animations:'disabled'});}
       pg.once('dialog',d=>d.dismiss());await pg.locator('[data-packing-delete]').click();
       assert.equal(packingPlans.length,1,'Cancel deletion preserves saved plan');
       pg.once('dialog',d=>d.accept());await pg.locator('[data-packing-delete]').click();
