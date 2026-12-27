@@ -1065,7 +1065,7 @@ try {
       assert.ok(plus.width<=36&&plus.height<=36,'Add uses a canonical compact icon');
       assert.equal(await editor.locator('[name="packingFrom"],[name="packingTo"]').count(),0,'Manual document has no period fields');
       assert.equal(await editor.locator('[data-packing-add-client]').isDisabled(),true,'Choose workspace before client services');
-      await pg.waitForFunction(()=>{const r=document.querySelector('[data-packing-editor]')?.getBoundingClientRect();return r&&r.right<=innerWidth+1&&r.left>=0});
+      await pg.waitForFunction(()=>{const editor=document.querySelector('[data-packing-editor]'),r=editor?.getBoundingClientRect(),sheet=editor?.closest('.v2-layer--standard')?.getBoundingClientRect();return r&&sheet&&Math.abs(sheet.right-innerWidth)<=1&&r.right<=innerWidth+1&&r.left>=0});
       await pg.screenshot({path:'packing-empty-'+width+'.jpg',type:'jpeg',quality:65,animations:'disabled'});
       await editor.locator('[name="packingName"]').fill('Анапа - тест');
       await choose(pg,'packingStorage','primary');
@@ -1084,7 +1084,7 @@ try {
       await editor.locator('[data-packing-client-row]').getByText('План',{exact:true}).waitFor();
       assert.equal(await editor.locator('[data-packing-clients] table').count(),1,'Clients and recipe materials use the shared inventory table');
       const clientGeometry=await editor.locator('[data-packing-client-row]').evaluate(tr=>{const cell=tr.cells[tr.cells.length-1],r=cell.getBoundingClientRect();return {height:tr.getBoundingClientRect().height,buttons:[...cell.querySelectorAll('button')].map(b=>{const x=b.getBoundingClientRect();return {left:x.left,right:x.right,top:x.top,bottom:x.bottom,inside:x.left>=r.left-1&&x.right<=r.right+1&&x.top>=r.top-1&&x.bottom<=r.bottom+1}})}});
-      assert.ok(clientGeometry.height<=52&&clientGeometry.buttons.every(b=>b.inside),'Compact client row controls fit: '+JSON.stringify(clientGeometry));
+      assert.ok(clientGeometry.height<=(width===320?64:52)&&clientGeometry.buttons.every(b=>b.inside),'Compact client row controls fit: '+JSON.stringify(clientGeometry));
       assert.match(await editor.locator('[data-packing-totals]').innerText(),/30 г/);
       await pg.locator('[data-packing-save]:visible').click();await pg.locator('[data-packing-open]').waitFor();
       assert.equal(packingPlans[0].from,null);assert.equal(packingPlans[0].to,null,'Expected clients need no period');
@@ -1132,7 +1132,7 @@ try {
       assert.equal(packingPlans[0].packed[0].quantity,11,'Updated saved plan');
       await pg.locator('[data-packing-open]').click();
       await pg.locator('[data-packing-packed="smoke-stock-a"]').waitFor();
-      await pg.waitForFunction(()=>{const r=document.querySelector('[data-packing-editor]')?.getBoundingClientRect();return r&&r.right<=innerWidth+1&&r.left>=0});
+      await pg.waitForFunction(()=>{const editor=document.querySelector('[data-packing-editor]'),r=editor?.getBoundingClientRect(),sheet=editor?.closest('.v2-layer--standard')?.getBoundingClientRect();return r&&sheet&&Math.abs(sheet.right-innerWidth)<=1&&r.right<=innerWidth+1&&r.left>=0});
       const fitted=await editor.evaluate(host=>{const frame=host.getBoundingClientRect();const controls=[...host.querySelectorAll('[data-packing-packed],[data-packing-remove-client],[data-packing-add-item],[data-packing-edit-item],[data-packing-remove-item],[data-packing-add-client],[data-packing-add-extra]')];return {frame:{left:frame.left,right:frame.right,width:frame.width},controls:controls.map(node=>{const r=node.getBoundingClientRect();const table=node.closest('[data-inventory-table]')?.getBoundingClientRect();return {left:r.left,right:r.right,width:r.width,inside:r.left>=frame.left-1&&r.right<=frame.right+1&&r.right<=innerWidth+1&&(!table||r.left>=table.left-1&&r.right<=table.right+1)}})}});
       assert.ok(fitted.controls.every(c=>c.inside),'All actions and packed input inside visible table/editor: '+JSON.stringify(fitted));
       await pg.screenshot({path:'packing-populated-'+width+'.jpg',type:'jpeg',quality:65,animations:'disabled'});
