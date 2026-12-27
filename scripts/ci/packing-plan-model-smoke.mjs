@@ -29,6 +29,7 @@ assert.equal(packingTotals({clients:expected},stock).rows[0].need,70);
 const noHistory=latestExpectedClient({key:'new',name:'Новый'},groupedHistory,[{id:'colour'}],['new'],'2026-12-27',stock);
 assert.equal(noHistory.length,1);assert.equal(noHistory[0].procedureId,'');assert.equal(packingTotals({clients:noHistory},stock).warnings.length,0);
 assert.equal(groupPackingClients(expected).length,1);assert.equal(addExpectedClients(expected,expected).length,2);
+const aliasRows=expected.map(row=>({...row,personKey:'alias'}));const linked=key=>['p1','alias'].includes(key)?['p1','alias']:[key];assert.equal(addExpectedClients(expected,aliasRows,linked).length,2);
 const booked=mergeBookedClients(expected,[{...expected[0],key:'booked',recordId:'actual',recipeItems:[{...recipe,quantity:999}]}]);
 assert.equal(groupPackingClients(booked).length,1);assert.equal(booked.every(row=>row.recordId==='actual'),true);assert.equal(packingTotals({clients:booked},stock).rows[0].need,70,'Local recipe draft survives actual visit matching');
 assert.equal(mergeBookedClients(booked,[{...booked[0],key:'again'}]).length,booked.length);
