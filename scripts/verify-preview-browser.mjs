@@ -396,7 +396,10 @@ try {
   const routeFixture=async r=>{
     const url=new URL(r.request().url());
     if(isApi(url.href)) {
-      if(packingFixture&&url.pathname.endsWith('/inventory/packing-plans')){
+      if(packingFixture&&/\/inventory\/packing-plans(?:\/[^/]+)?$/.test(url.pathname)){
+        const method=r.request().method(),id=url.pathname.split('/').at(-1);
+        if(method==='PUT'){const plan={...packingPlans.find(p=>p.id===id),...r.request().postDataJSON(),updatedAt:'2026-12-27T00:01:00Z'};packingPlans=packingPlans.map(p=>p.id===id?plan:p);return r.fulfill({status:200,json:{plan}})}
+        if(method==='DELETE'){packingPlans=packingPlans.filter(p=>p.id!==id);return r.fulfill({status:200,json:{id,deleted:true}})}
         if(r.request().method()==='POST'){const plan={...r.request().postDataJSON(),updatedAt:'2026-12-27T00:00:00Z',createdAt:'2026-12-27T00:00:00Z'};packingPlans.push(plan);return r.fulfill({status:200,json:{plan}})}
         return r.fulfill({status:200,json:{plans:packingPlans}});
       }
@@ -1043,9 +1046,13 @@ try {
       if(!await sentinel.isVisible())await shell.locator('[data-v2-root-item="inventory"]').click();
       await sentinel.click();
       await pg.getByText('Планы не найдены',{exact:true}).waitFor();
+      assert.equal(await pg.locator('[data-packing-search]:visible').count(),1);
+      assert.equal(await pg.locator('[data-packing-filter]:visible').count(),1);
+      assert.equal(await pg.locator('[data-packing-sort]:visible').count(),1);
       await pg.locator('[data-packing-new]:visible').click();
       const editor=pg.locator('[data-packing-editor]');
       await editor.waitFor();
+      assert.equal(await pg.locator('[data-packing-save]').evaluate(node=>Boolean(node.closest('[data-v2-q-header]'))),true,'Apply belongs in Q header');
       await editor.locator('[name="packingName"]').fill('Анапа - тест');
       await editor.locator('[name="packingFrom"]').fill('2026-12-29');
       await editor.locator('[name="packingTo"]').fill('2026-12-29');
@@ -1075,9 +1082,19 @@ try {
       await pg.locator('[data-packing-open]').click();
       await pg.locator('[data-packing-packed="smoke-stock-a"]').waitFor();
       assert.equal(await pg.locator('[data-packing-packed="smoke-stock-a"]').inputValue(),'10');
+      await pg.locator('[data-packing-packed="smoke-stock-a"]').fill('11');await pg.locator('[data-packing-packed="smoke-stock-a"]').blur();
+      await pg.locator('[data-packing-save]:visible').click();
+      await pg.locator('[data-packing-open]').waitFor();
+      assert.equal(packingPlans[0].packed[0].quantity,11,'Updated saved plan');
+      await pg.locator('[data-packing-open]').click();
+      await pg.locator('[data-packing-packed="smoke-stock-a"]').waitFor();
+      await pg.screenshot({path:'packing-'+width+'.png'});
+      pg.once('dialog',d=>d.dismiss());await pg.locator('[data-packing-delete]').click();
+      assert.equal(packingPlans.length,1,'Cancel deletion preserves saved plan');
+      pg.once('dialog',d=>d.accept());await pg.locator('[data-packing-delete]').click();
+      await pg.getByText('Планы не найдены',{exact:true}).waitFor();assert.equal(packingPlans.length,0);
       assert.equal(JSON.stringify(smokeStock),stockBefore,'Planning must not change actual inventory');
       assert.deepEqual(packingErrors,[]);
-      await pg.screenshot({path:'packing-'+width+'.png'});
       await pg.close();
       console.log('PASS: Packing real browser '+width+'px, historical recipe, booking dedupe, saved checklist and no warehouse mutation');
     }
