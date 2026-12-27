@@ -10,6 +10,8 @@ import { getPeople, getIdentityMemberKeys, getIdentityPeople } from '../people/d
 import { getWorkplaces } from '../profile/workplaces/data.js';
 import { getRecords, getRecordsInRange } from '../record/read.js';
 import { getProcedures } from '../service/procedures/data.js';
+import { loadRecordCreationOperationalState } from '../runtime/operational-state.js';
+import { loadBusinessState } from '../runtime/business-state.js';
 import { recipeChoices, normalizeRecipe, upcomingRows, addPlannedClient, packingTotals } from './packing-plan-model.js';
 
 const PATH='/inventory/packing-plans';
@@ -215,7 +217,7 @@ export function renderPackingPlans(root){
   };
   const refresh=async()=>{
     if(disposed)return;host.innerHTML=emptyState('Загрузка','Загружаем комплектацию.');
-    try{const [result]=await Promise.all([request(),loadInventory({preferRecent:true})]);if(disposed)return;plans=rowItems(result.plans);ready=true;render();}
+    try{const [result]=await Promise.all([request(),loadInventory({preferRecent:true}),loadRecordCreationOperationalState(),loadBusinessState()]);if(disposed)return;plans=rowItems(result.plans);ready=true;render();}
     catch(error){if(!disposed)host.innerHTML=emptyState('Не удалось загрузить комплектацию',error.message);}
   };
   header?.querySelector('[data-packing-search]')?.addEventListener('input',render);
