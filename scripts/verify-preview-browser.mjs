@@ -1020,7 +1020,7 @@ try {
       if(term)await pg.locator('[data-ui-selector-search]').fill(term);
       await pg.locator('[data-ui-selector] [data-ui-select-option][data-value="'+value+'"]').click();
     };
-    for(const viewport of [{width:1280,height:900},{width:390,height:844}]){
+    for(const viewport of [{width:1280,height:900},{width:390,height:844},{width:320,height:844}]){
       packingPlans=[];
       const pg=await browser.newPage({serviceWorkers:'block',viewport});
       const width=viewport.width;
@@ -1108,7 +1108,7 @@ try {
       assert.equal(await packed.evaluate(node=>document.activeElement===node),true,'Packed input retains focus');
       assert.equal(await editor.locator('[data-packing-remaining="smoke-stock-a"]').textContent(),'Осталось: 25 г');
       if(width<768){
-        const fieldGeometry=await packed.evaluate(field=>{const r=field.getBoundingClientRect(),cell=field.closest('td').getBoundingClientRect(),remaining=field.closest('td').querySelector('[data-packing-remaining]').getBoundingClientRect();return {height:r.height,fieldInside:r.top>=cell.top-1&&r.bottom<=cell.bottom+1,remainingInside:remaining.bottom<=cell.bottom+1&&remaining.top>=r.bottom-1}});
+        const fieldGeometry=await packed.evaluate(field=>{const r=field.getBoundingClientRect(),cell=field.closest('td').getBoundingClientRect(),remainingNode=field.closest('tr').querySelector('[data-packing-remaining]'),remaining=remainingNode.getBoundingClientRect(),nameCell=remainingNode.closest('td').getBoundingClientRect();return {height:r.height,fieldInside:r.top>=cell.top-1&&r.bottom<=cell.bottom+1,remainingInside:remaining.bottom<=nameCell.bottom+1&&remaining.top>=nameCell.top-1&&remaining.left>=nameCell.left-1&&remaining.right<=nameCell.right+1}});
         assert.ok(fieldGeometry.height===36&&fieldGeometry.fieldInside&&fieldGeometry.remainingInside,'Collected input and remaining text fit the cell: '+JSON.stringify(fieldGeometry));
         await packed.evaluate(field=>{Object.defineProperty(navigator,'maxTouchPoints',{configurable:true,value:1});Object.defineProperty(window.visualViewport,'height',{configurable:true,value:500});field.focus({preventScroll:true});window.visualViewport.dispatchEvent(new Event('resize'));});
         try{await pg.waitForFunction(()=>{const field=document.activeElement,body=field?.closest('[data-v2-q-body]');if(!body||!field.hasAttribute('data-packing-packed'))return false;const bounds=body.getBoundingClientRect(),r=field.getBoundingClientRect();return document.documentElement.classList.contains('keyboard-open')&&window.scrollY===0&&r.top>=bounds.top-1&&r.bottom<=Math.min(bounds.bottom,window.visualViewport.height)+1;},null,{timeout:5000});}
