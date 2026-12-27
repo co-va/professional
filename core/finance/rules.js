@@ -200,6 +200,7 @@ export function calculateSettlementPaymentState(settlement = null, movements = [
   const totals = calculateSettlementTotals(settlement, movements);
   const paidTotal = financialMoney(totals.factTotal);
   const remaining = financialMoney(financialMoney(settlement?.planTotal) - paidTotal);
+  const overpaidTotal = financialMoney(paidTotal - financialMoney(settlement?.planTotal));
   const tipsIncome = (Array.isArray(movements) ? movements : [])
     .filter((item) => item?.movementType === 'income')
     .reduce((sum, item) => sum + Math.max(0, financialNumber(item?.tips)), 0);
@@ -215,6 +216,7 @@ export function calculateSettlementPaymentState(settlement = null, movements = [
     ...totals,
     paidTotal,
     remaining,
+    overpaidTotal,
     tipsTotal,
     fullyPaid,
     partiallyPaid: paidTotal > 0.009 && !fullyPaid,

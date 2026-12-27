@@ -115,6 +115,10 @@ function settlementDiscountLabel(settlement = null) {
 function recordReportStatusRows(record, state) {
   const paidTotal = Math.max(0, Number(state?.paidTotal) || 0);
   const remaining = Math.max(0, Number(state?.remaining) || 0);
+  if (Number(state?.overpaidTotal) > 0.009) return [
+    { label: 'Оплачено', value: formatReportRubles(paidTotal) },
+    { label: 'Переплата', value: formatReportRubles(state.overpaidTotal) },
+  ];
   if (remaining <= 0.009) {
     return paidTotal > 0.009 || state?.fullyPaid
       ? [{ label: 'Оплачено', value: formatReportRubles(paidTotal) }]
@@ -480,16 +484,14 @@ export function openRecordView(record, {
         openNotice({ message: 'В проведённой записи нельзя заменить клиента через это меню.' });
         return;
       }
-      if (scheduleOnly && initialStep) {
-        openNotice({ message: 'Услугу проведённой записи нельзя заменить здесь. Дату, время и рабочее пространство можно изменить в меню записи.' });
-        return;
-      }
+      const historicalProcedureCorrection = initialStep === 'procedures' && (scheduleOnly || recordHasEnded(latest));
       openRecords({
         context: 'professional',
         record: latest,
         initialStep,
         correctionTarget,
         scheduleOnly,
+        historicalProcedureCorrection,
         professionalActions: true,
         onSaved: onProcedureSaved,
       });
@@ -616,7 +618,6 @@ export function openRecordView(record, {
     if (!capabilities.procedureSettings) return;
     const source = syncCurrent();
     if (source.status === 'cancelled' || readOnlyHistory) return;
-    const durationOnly = source.completed || getRecordPaymentState(source).hasPayments;
     const procedures = Array.isArray(source.procedures) ? source.procedures : [];
     const settlement = resolveRecordSettlement(source);
     const byId = new Map((Array.isArray(settlement?.items) ? settlement.items : [])
@@ -632,7 +633,7 @@ export function openRecordView(record, {
     }));
     const menu = mountModal(document.body, modal(
       (rows.length ? v2ListEntries(rows) : emptyState('Услуги пока не выбраны'))
-        + (durationOnly ? '' : actionBlock(button('Добавить услугу', { data: 'data-record-view-add-service' }))),
+        + actionBlock(button('Добавить услугу', { data: 'data-record-view-add-service' })),
       { variant: 'x', surface: 'app', title: 'Услуги' },
     ));
     if (!menu) return;

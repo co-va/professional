@@ -1,5 +1,7 @@
+import { applyFinancePatch } from '../finance/data.js';
+import { refreshFinanceState } from '../finance/service.js';
 import { checkTimeAvailability } from '../time/index.js';
-import { applyConfirmedRecordDeletion, hydrateRecordStateFromServer, insertRecordRow, patchRecordRow, patchRecordRowConfirmed } from './data.js';
+import { applyConfirmedProcedureCorrection, applyConfirmedRecordDeletion, hydrateRecordStateFromServer, insertRecordRow, patchRecordRow, patchRecordRowConfirmed } from './data.js';
 import { appendRecordEvent, RECORD_EVENT_TYPES } from './events.js';
 import { getRecord, getRecords } from './read.js';
 import { getBusinessSessionEpoch,getBusinessMutationRevision,awaitBusinessPersistenceIdle,flushBusinessPersistence,isBusinessServerReady,beginBusinessMutation } from '../business-persistence.js';
@@ -286,6 +288,41 @@ function finishRecordUpdate(id, current, patch, actionContext) {
     });
   }
   return updated;
+}
+
+const correctingProcedureIds = new Set();
+export async function correctRecordProcedure(id, command) {
+  const recordId = normalizeId(id), token = getAuthToken(), epoch = getBusinessSessionEpoch();
+  if (!recordId || !getRecord(recordId) || !token || !isBusinessServerReady()) throw Error('Запись недоступна. Откройте журнал заново.');
+  if (correctingProcedureIds.has(recordId)) throw Error('Подождите подтверждения изменения записи.');
+  correctingProcedureIds.add(recordId);
+  const assertSession = () => { if (token !== getAuthToken() || epoch !== getBusinessSessionEpoch()) throw Error('Сеанс изменился. Откройте журнал заново.'); };
+  try {
+    await flushBusinessPersistence();
+    assertSession();
+    const endMutation = beginBusinessMutation();
+    try {
+      const current = getRecord(recordId);
+      if (!current || current.status === 'cancelled') throw Error('Запись недоступна.');
+      const response = await apiRequest('/business-state/records/'+encodeURIComponent(recordId)+'/procedure-correction', {
+        method: 'PUT', body: JSON.stringify(command), timeoutMs: 65000,
+      });
+      const receipt = await responseJson(response, 'Не удалось сохранить услугу.');
+      assertSession();
+      if (normalizeId(receipt?.record?.id) !== recordId || receipt?.event?.id !== command.requestId ||
+        receipt?.event?.payload?.before?.id !== command.fromProcedureId || receipt?.event?.payload?.after?.id !== command.toProcedureId ||
+        !receipt?.record?.procedures?.some(item => normalizeId(item?.id) === command.toProcedureId) ||
+        receipt?.record?.procedures?.some(item => normalizeId(item?.id) === command.fromProcedureId))
+        throw Error('Сервер не подтвердил исправление услуги. Обновите журнал.');
+      if (!applyConfirmedProcedureCorrection(receipt.record, receipt.event)) throw Error('Откройте журнал заново.');
+      if (receipt.settlement) applyFinancePatch({ settlement: { source: { type: 'record', id: recordId }, settlement: receipt.settlement } });
+      notify('professional:records-changed', { action: 'procedure-corrected', recordId });
+    } finally { endMutation(); }
+    let refreshPending = false;
+    try { await refreshFinanceState(); assertSession(); } catch { refreshPending = true; }
+    assertSession();
+    return { record: getRecord(recordId), refreshPending };
+  } finally { correctingProcedureIds.delete(recordId); }
 }
 
 export function setRecordConfirmed(id, confirmed, options = {}) {

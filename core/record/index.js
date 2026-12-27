@@ -18,6 +18,7 @@ export {
   moveRecord,
   removeRecord,
   refreshRecordsFromServer,
+  correctRecordProcedure,
   recordScheduleChanged,
   setRecordAttendance,
   setRecordConfirmed,
