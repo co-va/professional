@@ -1147,6 +1147,11 @@ try {
       assert.equal(await editor.locator('[data-packing-reserve-count="smoke-stock-b"]').count(),0);
       await editor.locator('[data-packing-reserve-loose="smoke-stock-b"]').fill('7');
       assert.match(await editor.locator('[data-packing-collect="smoke-stock-b"]').innerText(),/7 мл/);
+      for(const field of await editor.locator('[data-packing-reserve-count],[data-packing-reserve-loose],[data-packing-packed]').all()){
+        await field.scrollIntoViewIfNeeded();
+        const geometry=await field.evaluate(node=>{const r=node.getBoundingClientRect(),cell=node.closest('td').getBoundingClientRect(),panel=node.closest('.v2-layer--standard').getBoundingClientRect();const hit=(x,y)=>document.elementFromPoint(x,y)===node;return {r:{left:r.left,right:r.right,top:r.top,bottom:r.bottom},cell:{left:cell.left,right:cell.right,top:cell.top,bottom:cell.bottom},panel:{left:panel.left,right:panel.right},contained:r.left>=cell.left-1&&r.right<=cell.right+1&&r.top>=cell.top-1&&r.bottom<=cell.bottom+1&&r.left>=panel.left&&r.right<=panel.right&&hit(r.left+3,r.top+3)&&hit(r.right-3,r.bottom-3)};});
+        assert.ok(geometry.contained,'Packing field clipped '+width+': '+JSON.stringify(geometry));
+      }
       await screenshot(pg,'two-products',width);
       await editor.locator('[data-packing-remove-reserve="smoke-stock-b"]').click();
       assert.equal(await editor.locator('[data-packing-total-row]').count(),1);

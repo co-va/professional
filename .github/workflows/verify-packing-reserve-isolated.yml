@@ -11,12 +11,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 2b2a1faf16a833dac3866190e6d3b32c49c6877a
+          ref: 9a5fb008c802fab27cdd8a205fe5923953906ad3
           fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - run: test "$(git rev-parse HEAD)" = "2b2a1faf16a833dac3866190e6d3b32c49c6877a"
+      - run: test "$(git rev-parse HEAD)" = "9a5fb008c802fab27cdd8a205fe5923953906ad3"
       - run: npm install --no-save --no-package-lock esbuild@0.25.12 playwright@1.56.1 eslint@9.39.1 globals@16.5.0 postcss@8.5.6
       - run: npx playwright install chromium
       - run: |
@@ -50,12 +50,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 2b2a1faf16a833dac3866190e6d3b32c49c6877a
+          ref: 9a5fb008c802fab27cdd8a205fe5923953906ad3
           fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - run: test "$(git rev-parse HEAD)" = "2b2a1faf16a833dac3866190e6d3b32c49c6877a"
+      - run: test "$(git rev-parse HEAD)" = "9a5fb008c802fab27cdd8a205fe5923953906ad3"
       - run: npm install --no-save --no-package-lock esbuild@0.25.12 playwright@1.56.1 eslint@9.39.1 globals@16.5.0 postcss@8.5.6
       - run: npx playwright install chromium
       - name: Original actual Record and full native application regression

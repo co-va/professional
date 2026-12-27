@@ -100,10 +100,10 @@ function openPackingEditor(current,onSaved){
     const remaining=r=>'<small data-packing-remaining="'+escapeHtml(r.itemId)+'">'+escapeHtml(remainingLabel(r))+'</small>';
     const metric=(attr,r,value)=>'<span '+attr+'="'+escapeHtml(r.itemId)+'">'+escapeHtml(value)+'</span>';
     const input=(r,kind,value,unit,integer=false)=>field({name:kind+'_'+r.itemId,type:'number',min:'0',step:integer?'1':'0.001',inputmode:integer?'numeric':'decimal',value:value||'',placeholder:unit,data:'data-packing-'+kind+'="'+escapeHtml(r.itemId)+'" aria-label="'+escapeHtml((kind==='packed'?'Собрано':'Резерв')+', '+unit+': '+r.name)+'"'}).replace('<span></span>','');
-    const reserveFields=r=>'<div class="ui-header-actions">'+
-      (r.reserveBreakdown?'<div class="inventory-order-mobile-quantity"><small>'+escapeHtml(r.reserveBreakdown.packageUnit)+'</small>'+input(r,'reserve-count',r.reserveBreakdown.count,r.reserveBreakdown.packageUnit,true)+'</div>':'')+
-      '<div class="inventory-order-mobile-quantity"><small>'+escapeHtml(r.unit)+'</small>'+input(r,'reserve-loose',r.reserveBreakdown?r.reserveBreakdown.loose:r.extra,r.unit,['шт.','уп.'].includes(r.unit))+'</div></div>';
-    const packedField=r=>'<div class="inventory-order-mobile-quantity">'+(!desktop?'<small>Собрано</small>':'')+input(r,'packed',r.gathered,r.unit)+'</div>';
+    const reserveFields=r=>'<div class="form-grid'+(r.reserveBreakdown?' form-grid--two':'')+'" data-packing-reserve-fields>'+
+      (r.reserveBreakdown?'<div class="stock-inline-cell"><small>'+escapeHtml(r.reserveBreakdown.packageUnit)+'</small>'+input(r,'reserve-count',r.reserveBreakdown.count,r.reserveBreakdown.packageUnit,true)+'</div>':'')+
+      '<div class="stock-inline-cell"><small>'+escapeHtml(r.unit)+'</small>'+input(r,'reserve-loose',r.reserveBreakdown?r.reserveBreakdown.loose:r.extra,r.unit,['шт.','уп.'].includes(r.unit))+'</div></div>';
+    const packedField=r=>'<div class="stock-inline-cell">'+(!desktop?'<small>Собрано</small>':'')+input(r,'packed',r.gathered,r.unit)+'</div>';
     const remover=r=>r.forecast===0?removeButton('data-packing-remove-reserve',escapeHtml(r.itemId),'Убрать '+r.name):'';
     const columns=[
       {key:'name',label:'Наименование',render:r=>'<strong>'+escapeHtml(r.name)+'</strong>'+remover(r)+'<br><span class="ui-list__secondary">'+escapeHtml(forecastLabel(r))+'</span>'},
