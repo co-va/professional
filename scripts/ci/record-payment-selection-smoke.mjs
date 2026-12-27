@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { isProfessionalPreviewHost } from '../../core/environment.js';
 import { operationRequestId } from '../../core/finance/operation-request-id.js';
 const source = readFileSync(new URL('../../core/payment/record-payment.js', import.meta.url), 'utf8');
 const read = readFileSync(new URL('../../core/finance/read.js', import.meta.url), 'utf8');
@@ -10,6 +11,7 @@ const payments = [
 ];
 const edits=[];
 const deps = {
+  isProfessionalPreviewHost,
   operationRequestId,
   financialMoney:Number,
   paymentDateValue:p=>p.occurredAt.slice(0,10),
