@@ -11,22 +11,24 @@ export function recipeChoices(records,personIds,procedureId,excludedRecordId='')
   return list(records).filter(record=>text(record.id)!==excludedRecordId&&record.status!=='cancelled'&&personKeys(record).some(id=>identities.has(id)))
     .sort((a,b)=>moment(b).localeCompare(moment(a))).flatMap(record=>{
       const template=list(record.consumableTemplates).find(template=>text(template.procedureId)===text(procedureId));
-      const items=list(template?.groups).flatMap(group=>list(group.items)).filter(item=>text(item?.itemId));
+      const items=list(template?.groups).flatMap(group=>list(group.items)).filter(item=>item&&[item.itemId,item.itemName,item.name].some(v=>text(v)));
       return items.length?[{id:text(record.id),date:record.date,from:record.from,items}]:[];
     });
 }
-export function normalizeRecipe(items,catalog){
+export function normalizeRecipe(items,catalog,{allowUnresolved=false}={}){
   const mapped=new Map(catalog.map(item=>[text(item.itemId),item]));
   return list(items).map(row=>{
     const item=mapped.get(text(row.itemId));
-    if(!item) throw Error('В рецепте есть отсутствующая складская позиция. Выберите её вручную.');
-    const quantity=number(row.quantity);
-    if(!(quantity>0))throw Error('В рецепте есть позиция без количества. Укажите её вручную.');
-    const unit=canonicalInventoryUnit(row.unit);
-    if(!unit)throw Error('В рецепте неизвестная единица расхода.');
-    const converted=stockQuantityForUnit(item,quantity,unit,false);
-    if(!(converted>0)||!Number.isFinite(converted))throw Error('Не удалось пересчитать единицу рецепта.');
-    return {itemId:text(item.itemId),quantity,unit};
+    const quantity=number(row.quantity),unit=canonicalInventoryUnit(row.unit)||'';
+    const unresolved={itemId:text(row.itemId)||null,itemName:text(row.itemName||row.name||item?.name||row.itemId)||'Неизвестный расходник',quantity:Number.isFinite(quantity)&&quantity>0?quantity:null,unit};
+    try{
+      if(!item)throw Error('В рецепте есть отсутствующая складская позиция. Выберите её вручную.');
+      if(!(quantity>0))throw Error('В рецепте есть позиция без количества. Укажите её вручную.');
+      if(!unit)throw Error('В рецепте неизвестная единица расхода.');
+      const converted=stockQuantityForUnit(item,quantity,unit,false);
+      if(!(converted>0)||!Number.isFinite(converted))throw Error('Не удалось пересчитать единицу рецепта.');
+      return {itemId:text(item.itemId),quantity,unit};
+    }catch(error){if(allowUnresolved)return unresolved;throw error;}
   });
 }
 export function upcomingRows(records){
@@ -50,8 +52,9 @@ export function packingTotals(plan,catalog){
   const accumulate=(map,rows,label)=>{
     for(const row of list(rows)){
       const item=items.get(text(row.itemId)),quantity=number(row.quantity);
-      if(!item){warnings.push(label+': отсутствует складская позиция');continue}
+      if(!item){warnings.push(label+': '+(row.itemName||row.itemId||'Расходник')+' — отсутствует складская позиция');continue}
       if(quantity===0&&map===packed)continue;
+      if(!(quantity>0)){warnings.push(label+': '+(item.name||row.itemName)+' — количество не рассчитано');continue;}
       try{
         const amount=stockQuantityForUnit(item,quantity,row.unit,false);
         if(!Number.isFinite(amount)||amount<=0)throw Error('Некорректное количество');
