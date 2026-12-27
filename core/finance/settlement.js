@@ -99,7 +99,7 @@ export function resolveRecordSettlement(record = null, { pricePercent = null, mo
       // program owns the locked program discount. Without one, an explicitly saved
       // correction remains the payment fact and personal discount is only the initial suggestion.
       const sourceMovements = movements ?? getActiveDDSMovementsForSource('record', record.id);
-      if (sourceMovements.length) return owned;
+      if (sourceMovements.length || record.procedureCorrectionRevision) return owned;
       // The unpaid snapshot owns corrections, not membership of the Record.
       // Match existing lines by typed ID; add only new lines and drop removed ones.
       const saved = new Map(owned.items.map(item => [item.sourceType + ':' + item.sourceId, item]));

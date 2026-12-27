@@ -37,6 +37,7 @@ function normalizeSubject(value = null) {
 export const RECORD_EVENT_TYPES = Object.freeze({
   CREATED: 'created',
   RESCHEDULED: 'rescheduled',
+  PROCEDURE_CORRECTED: 'procedure-corrected',
   CONFIRMED: 'confirmed',
   UNCONFIRMED: 'unconfirmed',
   ARRIVED: 'arrived',
@@ -53,7 +54,7 @@ export const RECORD_EVENT_CATEGORIES = Object.freeze({
 });
 
 export function recordEventCategory(type) {
-  if ([RECORD_EVENT_TYPES.CREATED, RECORD_EVENT_TYPES.RESCHEDULED, RECORD_EVENT_TYPES.COMPLETED, RECORD_EVENT_TYPES.CANCELLED].includes(type)) {
+  if ([RECORD_EVENT_TYPES.CREATED, RECORD_EVENT_TYPES.RESCHEDULED, RECORD_EVENT_TYPES.PROCEDURE_CORRECTED, RECORD_EVENT_TYPES.COMPLETED, RECORD_EVENT_TYPES.CANCELLED].includes(type)) {
     return RECORD_EVENT_CATEGORIES.ACTION;
   }
   if ([RECORD_EVENT_TYPES.CONFIRMED, RECORD_EVENT_TYPES.UNCONFIRMED].includes(type)) {
