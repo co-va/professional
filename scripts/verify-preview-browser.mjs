@@ -1008,7 +1008,7 @@ try {
   // Packing uses the actual shared Record expense editor in draft-only mode.
   {
     packingFixture=true;
-    const previousPackingPeople=journalTestPeople,previousPackingRecords=journalTestRecords,previousPackingPlaces=journalWorkplaces,previousPackingProcedures=journalTestProcedures;
+    const previousPackingPeople=journalTestPeople,previousPackingRecords=journalTestRecords,previousPackingPlaces=journalWorkplaces,previousPackingProcedures=journalTestProcedures,previousPackingRegistrySource=registrySource,previousPackingRegistryOverride=registryOverride;
     journalTestPeople=[{key:'smoke-movement-person',name:'Тестовый клиент',uei:'T003',phones:[]},{key:'packing-linked-person',name:'Связанный клиент',uei:'T003',phones:[]},{key:'packing-new-person',name:'Новый клиент',uei:'T004',phones:[]}];
     registrySource=journalTestPeople;registryOverride={relations:{'person:smoke-movement-person':'T003','person:packing-linked-person':'T003','person:packing-new-person':'T004'},entities:{T003:{uei:'T003',owner:{type:'person',id:'smoke-movement-person'},members:['person:smoke-movement-person','person:packing-linked-person'],history:[],reserved:true},T004:{uei:'T004',owner:{type:'person',id:'packing-new-person'},members:['person:packing-new-person'],history:[],reserved:true}},revoked:[]};
     journalWorkplaces=[{key:'packing-space-a',name:'Анапа',from:'10:00',to:'18:00'},{key:'packing-space-b',name:'Москва',from:'10:00',to:'18:00'}];
@@ -1155,7 +1155,7 @@ try {
       await pg.close();
       console.log('PASS: Packing client list, historical groups, no-history/manual shared expense editor, extras, aggregate and no mutation '+width+'px');
     }
-    journalTestPeople=previousPackingPeople;journalTestRecords=previousPackingRecords;journalWorkplaces=previousPackingPlaces;journalTestProcedures=previousPackingProcedures;packingFixture=false;packingPlans=[];
+    journalTestPeople=previousPackingPeople;journalTestRecords=previousPackingRecords;journalWorkplaces=previousPackingPlaces;journalTestProcedures=previousPackingProcedures;registrySource=previousPackingRegistrySource;registryOverride=previousPackingRegistryOverride;packingFixture=false;packingPlans=[];
     if(process.argv.includes('--packing-only')){await browser.close();process.exit(0)}
   }
 
