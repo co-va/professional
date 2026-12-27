@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { recipeChoices, normalizeRecipe, upcomingRows, addPlannedClient, packingTotals, latestExpectedClient, groupPackingClients, addExpectedClients, mergeBookedClients, recipeGroups } from '../../core/inventory/packing-plan-model.js';
-const stock=[{itemId:'dye',name:'8RB',unit:'г',thresholdUnit:'шт.',thresholdStockFactor:60,locationBalances:[{locationId:'anapa',balance:20}]}];
+import { recipeChoices, normalizeRecipe, upcomingRows, addPlannedClient, packingTotals, latestExpectedClient, groupPackingClients, addExpectedClients, mergeBookedClients, recipeGroups, packingPackage, packingReserve, packingBreakdown } from '../../core/inventory/packing-plan-model.js';
+const stock=[{itemId:'dye',name:'8RB',unit:'г',thresholdUnit:'шт.',thresholdStockFactor:60,receiptUnit:'шт.',netPackageWeight:60,locationBalances:[{locationId:'anapa',balance:20}]}];
 const recipe={itemId:'dye',quantity:45,unit:'г'};
 const history=[{id:'old',date:'2026-10-12',person:{key:'p1'},consumableTemplates:[{procedureId:'colour',groups:[{items:[recipe]}]}]},{id:'other',date:'2026-11-12',person:{key:'p2'},consumableTemplates:[{procedureId:'colour',groups:[{items:[recipe]}]}]}];
 assert.deepEqual(recipeChoices(history,['p1'],'colour').map(r=>r.id),['old']);
@@ -34,3 +34,14 @@ const booked=mergeBookedClients(expected,[{...expected[0],key:'booked',recordId:
 assert.equal(groupPackingClients(booked).length,1);assert.equal(booked.every(row=>row.recordId==='actual'),true);assert.equal(packingTotals({clients:booked},stock).rows[0].need,70,'Local recipe draft survives actual visit matching');
 assert.equal(mergeBookedClients(booked,[{...booked[0],key:'again'}]).length,booked.length);
 console.log('packing plan model OK');
+const dye=stock[0];
+assert.equal(packingReserve(dye,'1','15'),75);
+assert.deepEqual(packingBreakdown(dye,115),{factor:60,packageUnit:'шт.',count:1,loose:55});
+const projected=packingTotals({clients:[{...assumed,recipeItems:[{...recipe,quantity:40}]}],extras:[{...recipe,quantity:75}],storageLocationId:'negative'},[{...dye,locationBalances:[{locationId:'negative',balance:-30}]}]).rows[0];
+assert.equal(projected.forecast,40);assert.equal(projected.extra,75);assert.equal(projected.need,115);assert.equal(projected.collect,115);assert.equal(projected.breakdown.loose,55);
+const unknown={itemId:'unknown-factor',unit:'г',receiptUnit:'шт.',packageQuantity:0};
+assert.equal(packingPackage(unknown),null);assert.equal(packingReserve(unknown,'','15'),15);assert.throws(()=>packingReserve(unknown,1,15));
+assert.equal(packingReserve({unit:'шт.'},'',3),3);assert.throws(()=>packingReserve({unit:'шт.'},'',1.5));
+const extraOnly=packingTotals({extras:[{itemId:dye.itemId,quantity:75,unit:'г'}]},stock);
+assert.equal(extraOnly.rows.length,1);assert.equal(extraOnly.rows[0].forecast,0);assert.equal(extraOnly.rows[0].collect,75);
+assert.equal(packingTotals({},stock,{selectedItemIds:[dye.itemId]}).rows[0].need,0);

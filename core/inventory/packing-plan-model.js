@@ -1,4 +1,4 @@
-import { canonicalInventoryUnit, stockQuantityForUnit } from './stock-movement-quantity.js';
+import { canonicalInventoryUnit, inventoryCardReceiptUnit, stockQuantityForUnit } from './stock-movement-quantity.js';
 
 const text=value=>String(value??'').trim();
 const list=value=>Array.isArray(value)?value:[];
@@ -93,9 +93,36 @@ export function mergeBookedClients(rows,booked,identityKeys=key=>[key]){
   }
   return result;
 }
-export function packingTotals(plan,catalog){
+// Packing adds sealed units and loose contents. Unlike inventory/transfer,
+// this is not a measurement of gross weight and does not subtract tare.
+export function packingPackage(item){
+  const unit=canonicalInventoryUnit(item.unit),packageUnit=inventoryCardReceiptUnit(item);
+  if(!['г','мл'].includes(unit)||!packageUnit||packageUnit===unit)return null;
+  try{
+    const factor=stockQuantityForUnit(item,1,packageUnit,false);
+    return Number.isFinite(factor)&&factor>0?{factor,packageUnit}:null;
+  }catch{return null;}
+}
+export function packingBreakdown(item,amount){
+  const pack=packingPackage(item);
+  if(!pack||!Number.isFinite(amount)||amount<0)return null;
+  const count=Math.floor((amount+1e-8)/pack.factor);
+  return {...pack,count,loose:round(Math.max(0,amount-count*pack.factor))};
+}
+export function packingReserve(item,count,loose){
+  const pack=packingPackage(item),pieces=number(count),rest=number(loose);
+  const c=Number.isNaN(pieces)&&text(count)===''?0:pieces;
+  const r=Number.isNaN(rest)&&text(loose)===''?0:rest;
+  if(!Number.isSafeInteger(c)||c<0||!Number.isFinite(r)||r<0||
+    c>0&&!pack)throw Error('Проверьте количество резерва');
+  if(['шт.','уп.'].includes(canonicalInventoryUnit(item.unit))&&!Number.isSafeInteger(r))throw Error('Укажите целое количество');
+  const total=round(c*(pack?.factor||0)+r);
+  if(!Number.isFinite(total)||total>999999999)throw Error('Проверьте количество резерва');
+  return total;
+}
+export function packingTotals(plan,catalog,{selectedItemIds=[]}={}){
   const items=new Map(catalog.map(item=>[text(item.itemId),item]));
-  const required=new Map(),packed=new Map(),warnings=[];
+  const required=new Map(),reserve=new Map(),packed=new Map(),warnings=[];
   const accumulate=(map,rows,label)=>{
     for(const row of list(rows)){
       const item=items.get(text(row.itemId)),quantity=number(row.quantity);
@@ -113,15 +140,16 @@ export function packingTotals(plan,catalog){
     const label=[row.personName,row.procedureName].filter(Boolean).join(' · ');
     accumulate(required,row.recipeItems,label);
   });
-  accumulate(required,plan.extras,'Дополнительно');
+  accumulate(reserve,plan.extras,'Дополнительно');
   accumulate(packed,plan.packed,'Собрано');
-  const rows=[...required].map(([itemId,amount])=>{
+  const ids=new Set([...required.keys(),...reserve.keys(),...selectedItemIds.filter(id=>items.has(id))]);
+  const rows=[...ids].map(itemId=>{
     const item=items.get(itemId),unit=canonicalInventoryUnit(item.unit)||item.unit;
-    const need=round(amount),have=plan.storageLocationId?round(Number(list(item.locationBalances).find(l=>text(l.locationId)===text(plan.storageLocationId))?.balance||0)):null;
-    const collect=round(Math.max(0,need-(have??0))),gathered=round(packed.get(itemId)||0);
-    const factor=Number(item.thresholdStockFactor),packageUnit=canonicalInventoryUnit(item.thresholdUnit||item.receiptUnit);
-    const packages=packageUnit&&packageUnit!==unit&&factor>0?Math.ceil(collect/factor):null;
-    return {itemId,name:item.name||itemId,unit,need,have,collect,gathered,remaining:round(Math.max(0,collect-gathered)),packages,packageUnit};
+    const forecast=round(required.get(itemId)||0),extra=round(reserve.get(itemId)||0),need=round(forecast+extra),have=plan.storageLocationId?round(Number(list(item.locationBalances).find(l=>text(l.locationId)===text(plan.storageLocationId))?.balance||0)):null;
+    const collect=round(Math.max(0,need-Math.max(0,have??0))),gathered=round(packed.get(itemId)||0);
+    const breakdown=packingBreakdown(item,collect),reserveBreakdown=packingBreakdown(item,extra);
+    const packageUnit=breakdown?.packageUnit??null,packages=breakdown?Math.ceil(collect/breakdown.factor):null;
+    return {itemId,name:item.name||itemId,unit,forecast,extra,need,have,collect,gathered,breakdown,reserveBreakdown,remaining:round(Math.max(0,collect-gathered)),packages,packageUnit};
   }).sort((a,b)=>a.name.localeCompare(b.name,'ru',{numeric:true}));
   return {rows,warnings};
 }
