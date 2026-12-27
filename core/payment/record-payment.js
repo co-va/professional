@@ -525,10 +525,11 @@ function walletRemovalPlan(payment, index) {
   return { target, amount, occurredAt, allocations: kept, serviceAmount: sum(kept) };
 }
 
-function createPaymentCorrectionBlock(host, record, payment, { wallets, deposits, sourceError, creditChoices = [], onRemove }, onChange) {
+function createPaymentCorrectionBlock(host, record, payment, { wallets, deposits, sourceError, creditChoices = [], onRemove, serviceTarget = null }, onChange) {
   const serviceAmount = Math.max(0, Number(payment.serviceAmount || 0));
   const initialAllocations = paymentAllocations(payment);
   const initialDepositAllocations = paymentDepositAllocations(payment);
+  const reclassifyCash = typeof serviceTarget === 'number' && serviceTarget >= 0 && serviceTarget < serviceAmount - 0.009;
   const currentPurpose = payment.paymentTiming === 'prepayment' ? 'Предоплата' : 'Оплата';
   // The hosted staging shell can update before its shared API does.
   // Show the actual control in position, but never offer an unbacked destination.
@@ -558,7 +559,7 @@ function createPaymentCorrectionBlock(host, record, payment, { wallets, deposits
     ${sourceError
       ? `<div data-record-payment-original-fields><p class="ui-list__secondary" role="status">${escapeHtml(sourceError)}</p></div>`
       : `<div data-record-payment-original-fields><div class="form-grid">
-      ${paymentMethods({ wallets, deposits, total: serviceAmount, showAction: false, showTotal: false, initialAllocations, initialDepositAllocations, amountActions })}
+      ${paymentMethods({ wallets, deposits, total: reclassifyCash ? serviceTarget : serviceAmount, showAction: false, showTotal: false, initialAllocations, initialDepositAllocations, amountActions })}
     </div></div>`}`);
 
   initDatePickers(host);
@@ -575,8 +576,13 @@ function createPaymentCorrectionBlock(host, record, payment, { wallets, deposits
   const chosenPurpose = () => creditChoices.find(row=>row.value===purposeInput?.value)?.value || '';
   const sourceDirty = () => String(dateInput?.value || '') !== initialDate
     || (initialSignature !== null && allocationSignature(allocationState) !== initialSignature);
-  const isDirty = () => Boolean(chosenPurpose()) || sourceDirty();
-  const canSave = () => chosenPurpose() ? !sourceDirty() : sourceDirty() && Boolean(allocationState?.valid && dateInput?.value);
+  // Opening an ordinary receipt never arms a write. In an explicitly opened
+  // cash-overpayment correction the existing Tips preview is a proposal only;
+  // it becomes an operation change only when the owner presses Save.
+  const cashCorrection = () => reclassifyCash && Boolean(allocationState?.valid)
+    && Number(allocationState?.tips || 0) > Number(payment.tips || 0) + 0.009;
+  const isDirty = () => Boolean(chosenPurpose()) || sourceDirty() || cashCorrection();
+  const canSave = () => chosenPurpose() ? !sourceDirty() : (sourceDirty() || cashCorrection()) && Boolean(allocationState?.valid && dateInput?.value);
   const retryKeys = new Map();
   const syncEditor = () => {
     const destination = chosenPurpose();
@@ -775,8 +781,15 @@ async function openPaymentCorrection(record, onSaved = () => {}) {
       section.className = 'record-payment-receipt-block';
       section.setAttribute('data-record-payment-receipt', payment.id);
       host.append(section);
+      const overpaid = Math.max(0, Number(getRecordPaymentState(current).overpaidTotal) || 0);
+      const hasRefund = getRefundsForPayment(payment.id).length > 0;
+      const cashOnly = !hasRefund && payment.paymentTiming !== 'prepayment'
+        && !paymentDepositAllocations(payment).length && !(Number(payment.personalAccountAmount || 0) > 0.009)
+        && paymentAllocations(payment).length > 0;
+      const serviceTarget = cashOnly && overpaid > 0.009
+        ? Math.max(0, financialMoney(Number(payment.serviceAmount || 0)-overpaid)) : null;
       editors.push(createPaymentCorrectionBlock(section, current, payment, {
-        wallets, deposits:depositsByPayment[index], sourceError, creditChoices:creditsByPayment[index], onRemove: getRefundsForPayment(payment.id).length ? null : removeWalletRow,
+        wallets, deposits:depositsByPayment[index], sourceError, creditChoices:creditsByPayment[index], onRemove: hasRefund ? null : removeWalletRow, serviceTarget,
       }, syncPrimary));
     });
     host.append(entry);
