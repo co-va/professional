@@ -1107,6 +1107,13 @@ try {
       await packed.fill('10');
       assert.equal(await packed.evaluate(node=>document.activeElement===node),true,'Packed input retains focus');
       assert.equal(await editor.locator('[data-packing-remaining="smoke-stock-a"]').textContent(),'Осталось: 25 г');
+      if(width<768){
+        const fieldGeometry=await packed.evaluate(field=>{const r=field.getBoundingClientRect(),cell=field.closest('td').getBoundingClientRect(),remaining=field.closest('td').querySelector('[data-packing-remaining]').getBoundingClientRect();return {height:r.height,fieldInside:r.top>=cell.top-1&&r.bottom<=cell.bottom+1,remainingInside:remaining.bottom<=cell.bottom+1&&remaining.top>=r.bottom-1}});
+        assert.ok(fieldGeometry.height===36&&fieldGeometry.fieldInside&&fieldGeometry.remainingInside,'Collected input and remaining text fit the cell: '+JSON.stringify(fieldGeometry));
+        await packed.evaluate(field=>{Object.defineProperty(navigator,'maxTouchPoints',{configurable:true,value:1});Object.defineProperty(window.visualViewport,'height',{configurable:true,value:500});field.focus({preventScroll:true});window.visualViewport.dispatchEvent(new Event('resize'));});
+        try{await pg.waitForFunction(()=>{const field=document.activeElement,body=field?.closest('[data-v2-q-body]');if(!body||!field.hasAttribute('data-packing-packed'))return false;const bounds=body.getBoundingClientRect(),r=field.getBoundingClientRect();return document.documentElement.classList.contains('keyboard-open')&&window.scrollY===0&&r.top>=bounds.top-1&&r.bottom<=Math.min(bounds.bottom,window.visualViewport.height)+1;},null,{timeout:5000});}
+        finally{await pg.evaluate(()=>{document.activeElement?.blur();delete navigator.maxTouchPoints;delete window.visualViewport.height;window.visualViewport.dispatchEvent(new Event('resize'));});await pg.waitForFunction(()=>!document.documentElement.classList.contains('keyboard-open'));}
+      }
       await packed.blur();
       await pg.locator('[data-packing-save]:visible').click();
       await pg.locator('[data-packing-open]').waitFor();
@@ -1126,6 +1133,8 @@ try {
       await pg.locator('[data-packing-open]').click();
       await pg.locator('[data-packing-packed="smoke-stock-a"]').waitFor();
       await pg.waitForFunction(()=>{const r=document.querySelector('[data-packing-editor]')?.getBoundingClientRect();return r&&r.right<=innerWidth+1&&r.left>=0});
+      const fitted=await editor.evaluate(host=>{const frame=host.getBoundingClientRect();const controls=[...host.querySelectorAll('[data-packing-packed],[data-packing-remove-client],[data-packing-add-item],[data-packing-edit-item],[data-packing-remove-item],[data-packing-add-client],[data-packing-add-extra]')];return {frame:{left:frame.left,right:frame.right,width:frame.width},controls:controls.map(node=>{const r=node.getBoundingClientRect();const table=node.closest('[data-inventory-table]')?.getBoundingClientRect();return {left:r.left,right:r.right,width:r.width,inside:r.left>=frame.left-1&&r.right<=frame.right+1&&r.right<=innerWidth+1&&(!table||r.left>=table.left-1&&r.right<=table.right+1)}})}});
+      assert.ok(fitted.controls.every(c=>c.inside),'All actions and packed input inside visible table/editor: '+JSON.stringify(fitted));
       await pg.screenshot({path:'packing-populated-'+width+'.jpg',type:'jpeg',quality:65,animations:'disabled'});
       if(width<768){await pg.locator('[data-packing-packed="smoke-stock-a"]').scrollIntoViewIfNeeded();await pg.screenshot({path:'packing-totals-'+width+'.jpg',type:'jpeg',quality:65,animations:'disabled'});}
       pg.once('dialog',d=>d.dismiss());await pg.locator('[data-packing-delete]').click();

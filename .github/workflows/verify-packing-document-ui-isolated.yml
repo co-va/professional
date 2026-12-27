@@ -11,12 +11,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 0b11100109d00f649b264cf9743c6d0334b7e6fc
+          ref: 1d7260fed853831f5d2252819c5feaefb5102636
           fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - run: test "$(git rev-parse HEAD)" = "0b11100109d00f649b264cf9743c6d0334b7e6fc"
+      - run: test "$(git rev-parse HEAD)" = "1d7260fed853831f5d2252819c5feaefb5102636"
       - run: npm install --no-save --no-package-lock esbuild@0.25.12 playwright@1.56.1 eslint@9.39.1 globals@16.5.0 postcss@8.5.6
       - run: npx playwright install chromium
       - run: |
