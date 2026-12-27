@@ -972,7 +972,7 @@ try {
         depositEditorFixture&&url.pathname.endsWith('/business-state')?{people:journalTestPeople,uei:journalRegistry()}:
         url.pathname.endsWith('/business-state/operational')?{procedures:[{id:'smoke-movement-procedure',name:'Тестовая процедура'},...journalTestProcedures],days:journalDays}:
         url.pathname.endsWith('/auth/email-verification/status')?{email:'preview@example.invalid',verified:true}:{};
-      if (url.pathname.endsWith('/business-state/operational')) await operationalReady;
+      if (!packingFixture && url.pathname.endsWith('/business-state/operational')) await operationalReady;
       return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(body)});
     }
     if(url.protocol==='blob:') return r.continue();
@@ -1073,7 +1073,10 @@ try {
       await pg.locator('[data-packing-confirm-item]').click();
       assert.match(await editor.locator('[data-packing-totals]').innerText(),/35 г/);
       const packed=editor.locator('[data-packing-packed="smoke-stock-a"]');
-      await packed.fill('10');await packed.blur();
+      await packed.fill('10');
+      assert.equal(await packed.evaluate(node=>document.activeElement===node),true,'Packed input retains focus');
+      assert.equal(await editor.locator('[data-packing-remaining="smoke-stock-a"]').textContent(),'Осталось: 25 г');
+      await packed.blur();
       await pg.locator('[data-packing-save]:visible').click();
       await pg.locator('[data-packing-open]').waitFor();
       assert.equal(packingPlans.length,1);
