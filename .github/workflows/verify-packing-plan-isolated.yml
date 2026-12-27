@@ -11,18 +11,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 407d1ee85bfb456f10ceb5ba63cb6fccbeaeb0fb
+          ref: f24146873c5ab371a98b0c1ecde95dad3103d625
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - run: test "$(git rev-parse HEAD)" = "407d1ee85bfb456f10ceb5ba63cb6fccbeaeb0fb"
+      - run: test "$(git rev-parse HEAD)" = "f24146873c5ab371a98b0c1ecde95dad3103d625"
       - run: npm install --no-save --no-package-lock esbuild@0.25.12 playwright@1.56.1 eslint@9.39.1 globals@16.5.0 postcss@8.5.6
       - run: npx playwright install chromium
       - run: |
           node scripts/ci/packing-plan-model-smoke.mjs
           node scripts/audit-professional-clean.mjs
+          node scripts/check-light-entry.mjs
           node scripts/check-ui-contract.mjs
           node scripts/guard-shared-ui.mjs
+          node scripts/release/verify-closures.mjs
           node scripts/audit-professional-clean.mjs --symbols
       - name: Exact candidate native browser on desktop and phone
         run: |
