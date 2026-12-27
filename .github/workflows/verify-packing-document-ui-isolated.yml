@@ -1,0 +1,46 @@
+name: Verify packing document UI
+on:
+  push:
+    branches: [verify/packing-document-ui-20261227]
+permissions:
+  contents: read
+jobs:
+  packing-browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 147ca5438117ac1cd3601a1e3c66d892f314ffe9
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: test "$(git rev-parse HEAD)" = "147ca5438117ac1cd3601a1e3c66d892f314ffe9"
+      - run: npm install --no-save --no-package-lock esbuild@0.25.12 playwright@1.56.1 eslint@9.39.1 globals@16.5.0 postcss@8.5.6
+      - run: npx playwright install chromium
+      - run: |
+          node scripts/ci/packing-plan-model-smoke.mjs
+          node scripts/audit-professional-clean.mjs
+          node scripts/check-light-entry.mjs
+          node scripts/check-ui-contract.mjs
+          node scripts/guard-shared-ui.mjs
+          node scripts/release/verify-closures.mjs
+          node scripts/audit-professional-clean.mjs --symbols
+      - name: Exact candidate native browser on desktop and phone
+        run: |
+          PROFESSIONAL_PREVIEW_BUILD=1 node scripts/build-web.mjs
+          python3 -m http.server 3000 --bind 127.0.0.1 --directory dist >/tmp/packing-http.log 2>&1 &
+          trap 'kill $! || true' EXIT
+          for i in $(seq 1 10); do curl -fsS http://127.0.0.1:3000/ >/dev/null && break; sleep 1; done
+          node scripts/verify-preview-browser.mjs http://professional-volokovykh.msk1.amvera.tech:3000/ --local --packing-only
+      - name: Publish synthetic visual evidence to job diagnostics
+        if: always()
+        run: |
+          node --input-type=module -e "import{readdirSync,readFileSync}from'node:fs';for(const f of readdirSync('.').filter(f=>/^packing-.*\\.jpg$/.test(f)))console.log('PACKING_VISUAL_'+f.replace(/\\.jpg$/,'')+'='+readFileSync(f).toString('base64'));"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: packing-browser
+          path: packing-*.jpg
+          if-no-files-found: ignore
