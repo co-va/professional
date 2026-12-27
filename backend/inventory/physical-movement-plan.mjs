@@ -22,7 +22,7 @@ export function normalizePhysicalLines(kind,rows,items){
     let quantity=Math.abs(signed);
     const containerDelta=count(row?.containerDelta,'Изменение тюбиков',true);
     const actualContainerCount=count(row?.actualContainerCount,'Фактические тюбики');
-    if(!id||!(quantity>0||containerDelta!==null&&containerDelta!==0||kind==='ADJUSTMENT'&&actualContainerCount!==null))continue;
+    if(!id||!(quantity>0||containerDelta!==null&&containerDelta!==0||kind==='ADJUSTMENT'&&(actualContainerCount!==null||row.actualQuantity!==null&&row.actualQuantity!==undefined&&row.actualQuantity!=='')))continue;
     const item=byId.get(id);
     if(!item)throw Error('Одна из позиций склада не найдена');
     const unit=txt(row.quantityUnit);
