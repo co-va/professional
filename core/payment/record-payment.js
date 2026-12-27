@@ -1,3 +1,4 @@
+import { isProfessionalPreviewHost } from '../environment.js';
 import { getAuthToken } from '../auth.js';
 import { operationRequestId } from '../finance/operation-request-id.js';
 import {
@@ -532,7 +533,7 @@ function createPaymentCorrectionBlock(host, record, payment, { wallets, deposits
   const currentPurpose = payment.paymentTiming === 'prepayment' ? 'Предоплата' : 'Оплата';
   // The hosted staging shell can update before its shared API does.
   // Show the actual control in position, but never offer an unbacked destination.
-  const layoutOnly = !creditChoices.length && globalThis.location?.hostname === 'professional-volokovykh.msk1.amvera.dev';
+  const layoutOnly = !creditChoices.length && isProfessionalPreviewHost(globalThis.location?.hostname);
   const purposeSelect = (creditChoices.length || layoutOnly) ? select({
     label: 'Назначение', name: 'recordPaymentPurpose', value: '',
     options: [{ value: '', label: currentPurpose }, ...creditChoices],
