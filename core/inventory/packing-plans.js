@@ -51,7 +51,7 @@ function openPackingEditor(current,onSaved){
     '<div>'+heading('Клиенты и услуги <span data-packing-client-count></span>',compactButton({kind:'add',data:'data-packing-add-client aria-haspopup="menu" aria-expanded="false"',aria:'Добавить клиента или запись'}))+
     '<div data-packing-clients data-v2-layer-gesture-ignore></div></div>',
     '<div>'+heading('Дополнительно',compactButton({kind:'add',data:'data-packing-add-extra',aria:'Добавить расходник'}))+'<div data-packing-extras data-v2-layer-gesture-ignore></div></div>',
-    '<div>'+heading('Список сбора')+'<div data-packing-totals data-v2-layer-gesture-ignore></div></div><p class="form-error" role="alert" data-packing-error hidden></p>',
+    '<div>'+heading('Список сбора',desktop?'':'<output data-packing-gathered-label hidden>Собрано</output>')+'<div data-packing-totals data-v2-layer-gesture-ignore></div></div><p class="form-error" role="alert" data-packing-error hidden></p>',
     '</div>',button('Применить',{data:'data-packing-save'}),
     current?'<div class="people-overview-footer ui-header-actions">'+button('Удалить',{variant:'danger',data:'data-packing-delete'})+'</div>':'',
   ].join('');
@@ -107,15 +107,17 @@ function openPackingEditor(current,onSaved){
     readFields();
     const result=packingTotals(draft,stock);
     const amount=(n,row)=>n===null?'—':qty(n)+' '+row.unit;
+    const remaining=r=>'<small data-packing-remaining="'+escapeHtml(r.itemId)+'">'+escapeHtml('Осталось: '+amount(r.remaining,r))+'</small>';
+    if(!desktop)host.querySelector('[data-packing-gathered-label]').hidden=!result.rows.length;
     const columns=[
       {key:'name',label:'Наименование',render:r=>escapeHtml(r.name)},
       {key:'need',label:'Расход',render:r=>escapeHtml(amount(r.need,r))},
       {key:'have',label:'На месте',render:r=>escapeHtml(amount(r.have,r))},
       {key:'collect',label:'Собрать',render:r=>'<strong>'+escapeHtml(amount(r.collect,r))+'</strong>'+(r.packages!==null?'<br><small>'+escapeHtml('≈ '+r.packages+' '+r.packageUnit)+'</small>':'')},
-      {key:'gathered',label:'Собрано',render:r=>(desktop?'':'<span class="ui-list__secondary">Собрано</span>')+'<div class="inventory-order-mobile-quantity">'+field({name:'packed_'+r.itemId,type:'number',min:'0',step:'0.001',inputmode:'decimal',value:r.gathered||'',data:'data-packing-packed="'+escapeHtml(r.itemId)+'" aria-label="Собрано"'}).replace('<span></span>','')+'</div><small data-packing-remaining="'+escapeHtml(r.itemId)+'">'+escapeHtml('Осталось: '+amount(r.remaining,r))+'</small>'},
+      {key:'gathered',label:'Собрано',render:r=>'<div class="inventory-order-mobile-quantity">'+field({name:'packed_'+r.itemId,type:'number',min:'0',step:'0.001',inputmode:'decimal',value:r.gathered||'',data:'data-packing-packed="'+escapeHtml(r.itemId)+'" aria-label="Собрано"'}).replace('<span></span>','')+'</div>'+(desktop?remaining(r):'')},
     ];
     const mobileColumns=[
-      {key:'name',render:r=>'<strong>'+escapeHtml(r.name)+'</strong><br><span class="ui-list__secondary">'+escapeHtml('На месте: '+amount(r.have,r)+' · Расход: '+amount(r.need,r))+'</span><br><strong>'+escapeHtml('Собрать: '+amount(r.collect,r))+'</strong>'+(r.packages!==null?' <span class="ui-list__secondary">'+escapeHtml('≈ '+r.packages+' '+r.packageUnit)+'</span>':'')},
+      {key:'name',render:r=>'<strong>'+escapeHtml(r.name)+'</strong><br><span class="ui-list__secondary">'+escapeHtml('На месте: '+amount(r.have,r)+' · Расход: '+amount(r.need,r))+'</span><br><strong>'+escapeHtml('Собрать: '+amount(r.collect,r))+'</strong>'+(r.packages!==null?' <span class="ui-list__secondary">'+escapeHtml('≈ '+r.packages+' '+r.packageUnit)+'</span>':'')+'<br>'+remaining(r)},
       {key:'gathered',width:100,render:r=>columns[4].render(r)},
     ];
     totals.innerHTML=result.warnings.map(w=>'<p class="form-error">'+escapeHtml(w)+'</p>').join('')+
