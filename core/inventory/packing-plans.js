@@ -92,6 +92,9 @@ function openPackingEditor(current,onSaved){
   const requirementLabel=r=>(r.have>0?'Всего: '+amount(r.need,r)+' · ':'')+'Собрать: '+collectLabel(r);
   const forecastLabel=r=>'Расход: '+amount(r.forecast,r)+(r.have!==null?' · На месте: '+amount(r.have,r):'');
   function renderTotals(){
+    // Re-render restores committed valid reserve values, so stale input errors
+    // must not silently prevent the user from saving a visible valid draft.
+    if(invalidReserve.size){invalidReserve.clear();clearError();}
     readFields();
     const result=resultRows();
     const remaining=r=>'<small data-packing-remaining="'+escapeHtml(r.itemId)+'">'+escapeHtml(remainingLabel(r))+'</small>';
@@ -103,13 +106,10 @@ function openPackingEditor(current,onSaved){
     const packedField=r=>'<div class="inventory-order-mobile-quantity">'+(!desktop?'<small>Собрано</small>':'')+input(r,'packed',r.gathered,r.unit)+'</div>';
     const remover=r=>r.forecast===0?removeButton('data-packing-remove-reserve',escapeHtml(r.itemId),'Убрать '+r.name):'';
     const columns=[
-      {key:'name',label:'Наименование',render:r=>escapeHtml(r.name)},
-      {key:'need',label:'Расход',render:r=>escapeHtml(amount(r.forecast,r))},
-      {key:'have',label:'На месте',render:r=>escapeHtml(amount(r.have,r))},
-      {key:'reserve',label:'Резерв',width:165,render:reserveFields},
-      {key:'collect',label:'Собрать',render:r=>'<strong>'+metric('data-packing-collect',r,collectLabel(r))+'</strong>'},
+      {key:'name',label:'Наименование',render:r=>'<strong>'+escapeHtml(r.name)+'</strong>'+remover(r)+'<br><span class="ui-list__secondary">'+escapeHtml(forecastLabel(r))+'</span>'},
+      {key:'reserve',label:'Резерв',width:144,render:reserveFields},
+      {key:'collect',label:'Собрать',width:112,render:r=>'<strong>'+metric('data-packing-collect',r,(r.have>0?'Всего: '+amount(r.need,r)+' · ':'')+collectLabel(r))+'</strong>'},
       {key:'gathered',label:'Собрано',width:100,render:r=>packedField(r)+remaining(r)},
-      {key:'remove',width:36,render:remover},
     ];
     const mobileColumns=[
       {key:'name',render:r=>'<strong>'+escapeHtml(r.name)+'</strong>'+remover(r)+'<br><span class="ui-list__secondary">'+escapeHtml(forecastLabel(r))+'</span><br><strong>'+metric('data-packing-collect',r,requirementLabel(r))+'</strong><br>'+remaining(r)},
@@ -124,7 +124,7 @@ function openPackingEditor(current,onSaved){
     if(!row)return;
     const find=attr=>[...totals.querySelectorAll('['+attr+']')].find(node=>node.getAttribute(attr)===id);
     const collect=find('data-packing-collect'),remaining=find('data-packing-remaining');
-    if(collect)collect.textContent=desktop?collectLabel(row):requirementLabel(row);
+    if(collect)collect.textContent=desktop?(row.have>0?'Всего: '+amount(row.need,row)+' · ':'')+collectLabel(row):requirementLabel(row);
     if(remaining)remaining.textContent=remainingLabel(row);
   }
   function selectReserve(id){
@@ -179,6 +179,7 @@ function openPackingEditor(current,onSaved){
     if(reserveId!==undefined){
       const item=stock.find(i=>text(i.itemId)===reserveId),row=event.target.closest('tr');
       try{
+        if(event.target.validity?.badInput)throw Error('Проверьте количество резерва');
         const value=packingReserve(item,row.querySelector('[data-packing-reserve-count]')?.value,row.querySelector('[data-packing-reserve-loose]')?.value);
         draft.extras=draft.extras.filter(r=>r.itemId!==reserveId);
         if(value>0)draft.extras.push({itemId:reserveId,quantity:value,unit:canonicalInventoryUnit(item.unit)||item.unit});

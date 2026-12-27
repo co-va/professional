@@ -1139,10 +1139,15 @@ try {
       await chooseProduct('smoke-stock-a','краситель');
       assert.equal(await editor.locator('[data-packing-total-row]').count(),1);
       assert.equal(await count.inputValue(),'1');assert.equal(await loose.inputValue(),'15');
+      await count.fill('-1');
+      assert.match(await editor.locator('[data-packing-error]').innerText(),/Проверьте количество резерва/);
       await chooseProduct('smoke-stock-b','оксидант');
+      assert.equal(await editor.locator('[data-packing-error]').isVisible(),false);
+      assert.equal(await count.inputValue(),'1');
       assert.equal(await editor.locator('[data-packing-reserve-count="smoke-stock-b"]').count(),0);
       await editor.locator('[data-packing-reserve-loose="smoke-stock-b"]').fill('7');
       assert.match(await editor.locator('[data-packing-collect="smoke-stock-b"]').innerText(),/7 мл/);
+      await screenshot(pg,'two-products',width);
       await editor.locator('[data-packing-remove-reserve="smoke-stock-b"]').click();
       assert.equal(await editor.locator('[data-packing-total-row]').count(),1);
       const packed=editor.locator('[data-packing-packed="smoke-stock-a"]');await packed.fill('10');
