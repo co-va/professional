@@ -123,7 +123,7 @@ function openPackingEditor(current,onSaved){
     const person=people.find(p=>identities(group.personKey).includes(p.key));
     const local={person:{key:group.personKey,id:person?.id||'',name:group.personName},consumableTemplates:savedTemplates(group.rows)};
     const history=records.filter(r=>isPastRecipeRecord(r,today()));
-    openRecordConsumptionEditor(local,[...available.values()],{planDraft:{historyRecords:history,onApply:(templates,source)=>{
+    openRecordConsumptionEditor(local,[...available.values()],{planDraft:{historyRecords:history,personKeys:identities(group.personKey),onApply:(templates,source)=>{
       const replacement=[];
       for(const template of templates){
         const id=text(template.procedureId),previous=group.rows.find(row=>row.procedureId===id);
@@ -168,7 +168,8 @@ function openPackingEditor(current,onSaved){
   const addPeople=()=>{
     readFields();clearError();
     if(!draft.workplaceId){fail('Выберите рабочее пространство');return}
-    const candidates=people.filter(p=>!draft.clients.some(row=>identities(p.key).includes(row.personKey)));
+    const occupied=new Set(draft.clients.flatMap(row=>identities(row.personKey))),seen=new Set();
+    const candidates=people.filter(p=>{const keys=identities(p.key);if(keys.some(key=>occupied.has(key)||seen.has(key)))return false;keys.forEach(key=>seen.add(key));return true;});
     const chosen=new Set(),available=scopedProcedures(),historical=records.filter(r=>isPastRecipeRecord(r,today())),services=new Set(available.map(p=>text(p.id)));
     const withHistory=new Set(historical.filter(r=>rowItems(r.consumableTemplates).some(t=>services.has(text(t.procedureId))&&flattenRecipeGroups(t.groups).length)).flatMap(r=>[text(r.person?.key),text(r.person?.id)]).filter(Boolean));
     const hasHistory=p=>identities(p.key).some(key=>withHistory.has(key));

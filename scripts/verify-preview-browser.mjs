@@ -1009,10 +1009,12 @@ try {
   {
     packingFixture=true;
     const previousPackingPeople=journalTestPeople,previousPackingRecords=journalTestRecords,previousPackingPlaces=journalWorkplaces,previousPackingProcedures=journalTestProcedures;
-    journalTestPeople=[{key:'smoke-movement-person',name:'Тестовый клиент',uei:'T003',phones:[]},{key:'packing-new-person',name:'Новый клиент',uei:'T004',phones:[]}];
+    journalTestPeople=[{key:'smoke-movement-person',name:'Тестовый клиент',uei:'T003',phones:[]},{key:'packing-linked-person',name:'Связанный клиент',uei:'T003',phones:[]},{key:'packing-new-person',name:'Новый клиент',uei:'T004',phones:[]}];
+    registrySource=journalTestPeople;registryOverride={relations:{'person:smoke-movement-person':'T003','person:packing-linked-person':'T003','person:packing-new-person':'T004'},entities:{T003:{uei:'T003',owner:{type:'person',id:'smoke-movement-person'},members:['person:smoke-movement-person','person:packing-linked-person'],history:[],reserved:true},T004:{uei:'T004',owner:{type:'person',id:'packing-new-person'},members:['person:packing-new-person'],history:[],reserved:true}},revoked:[]};
     journalWorkplaces=[{key:'packing-space-a',name:'Анапа',from:'10:00',to:'18:00'},{key:'packing-space-b',name:'Москва',from:'10:00',to:'18:00'}];
     journalTestProcedures=[{id:'smoke-movement-procedure',name:'Тестовая процедура',workplaces:[{workplaceId:'packing-space-a'}]},{id:'packing-b-service',name:'Московская услуга',workplaces:[{workplaceId:'packing-space-b'}]},{id:'packing-overlap',name:'Общая услуга',workplaces:[{workplaceId:'packing-space-a'},{workplaceId:'packing-space-b'}]}];
     journalTestRecords=[
+      {id:'smoke-linked-old',workplaceId:'packing-space-a',date:'2025-12-01',from:'10:00',to:'11:00',person:{key:'packing-linked-person',name:'Связанный клиент'},procedures:[{id:'smoke-movement-procedure',name:'Тестовая процедура'}],consumableTemplates:[{procedureId:'smoke-movement-procedure',groups:[{name:'Предыдущая',items:[{itemId:'smoke-stock-a',quantity:25,unit:'г'}]}]}]},
       {id:'smoke-packing-visit',workplaceId:'packing-space-a',date:'2027-12-29',from:'10:00',to:'11:00',person:{key:'smoke-movement-person',name:'Тестовый клиент'},procedures:[{id:'smoke-movement-procedure',name:'Тестовая процедура'}],consumableTemplates:[{procedureId:'smoke-movement-procedure',groups:[{name:'Будущая',items:[{itemId:'smoke-stock-a',quantity:99,unit:'г'}]}]}]},
       {id:'smoke-past-other-space',workplaceId:'packing-space-b',date:'2026-12-01',from:'10:00',to:'11:00',person:{key:'smoke-movement-person',name:'Тестовый клиент'},procedures:[{id:'packing-b-service',name:'Московская услуга'}],consumableTemplates:[{procedureId:'packing-b-service',groups:[{name:'Другая услуга',items:[{itemId:'smoke-stock-a',quantity:80,unit:'г'}]}]}]},
     ];
@@ -1102,7 +1104,11 @@ try {
       assert.equal(await recipeEditor.locator('[data-record-consumption-name="0:0"]').inputValue(),'Корни');
       assert.equal(await recipeEditor.locator('[data-record-consumption-name="0:1"]').inputValue(),'Своя формула');
       assert.equal(await pg.locator('[data-record-expense-visibility]:visible').count(),0);
+      assert.equal(await pg.locator('[data-record-expense-note]').count(),0,'Plan-only editor has no unpersisted note field');
       assert.equal(await recipeEditor.getByText('Московская услуга',{exact:true}).count(),0);
+      await pg.locator('[data-record-consumption-history]:visible').click();
+      assert.equal(await pg.locator('[data-record-consumption-template-choice]').count(),2,'Linked-contact historical recipe is available, no future or unrelated service');
+      await pg.locator('[data-record-consumption-template-choice="0"]').click();
       await screenshot(pg,'history-editor',width,'[data-record-consumption-services]');
       await recipeEditor.locator('[data-record-consumption-quantity="0:0:0"]').fill('15');
       await pg.locator('[data-record-consumption-action]:visible').click();await recipeEditor.waitFor({state:'detached'});

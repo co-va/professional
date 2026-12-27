@@ -27,10 +27,11 @@ const samePerson = (left, right) => {
   return ids.size > 0 && personKeys(right).some(id => ids.has(id));
 };
 const visitMoment = record => text(record?.date).slice(0,10) + 'T' + (text(record?.from) || '00:00');
-function savedExpensesForClient(record, records, procedureIds) {
+function savedExpensesForClient(record, records, procedureIds, linkedKeys = null) {
+  const allowed=Array.isArray(linkedKeys)?new Set(linkedKeys.map(text).filter(Boolean)):null;
   // A visit's date never limits the history; compare stable service IDs.
   return records.filter(other =>
-    text(other.id) !== text(record.id) && samePerson(other, record)
+    text(other.id) !== text(record.id) && (allowed?personKeys(other).some(id=>allowed.has(id)):samePerson(other, record))
   ).sort((left,right)=>visitMoment(right).localeCompare(visitMoment(left))).map(previous=>{
     const expenses=(Array.isArray(previous.consumableTemplates)?previous.consumableTemplates:[])
       .filter(template=>procedureIds.has(text(template?.procedureId))&&Array.isArray(template.groups)&&template.groups.some(group=>actualItems(group).length))
@@ -116,9 +117,9 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
   }))});
   let initial = signature();
   // New expenses start empty. Other visits are copied only after explicit selection.
-  const historyExpenses = planMode&&planDraft.noHistory?[]:savedExpensesForClient(record,planMode&&Array.isArray(planDraft.historyRecords)?planDraft.historyRecords:getRecords(),new Set(data.map(service=>text(service.id))));
+  const historyExpenses = planMode&&planDraft.noHistory?[]:savedExpensesForClient(record,planMode&&Array.isArray(planDraft.historyRecords)?planDraft.historyRecords:getRecords(),new Set(data.map(service=>text(service.id))),planMode?planDraft.personKeys:null);
   let planHistoryId=null;
-  const panel = '<label class="field record-expense-note"'+(planMode?' hidden':'')+'><textarea rows="1" placeholder="Примечание" aria-label="Примечание" data-record-expense-note></textarea></label>' +
+  const panel = (planMode?'':'<label class="field record-expense-note"><textarea rows="1" placeholder="Примечание" aria-label="Примечание" data-record-expense-note></textarea></label>') +
     '<p class="ui-list__secondary" data-record-expense-copied-draft role="status" hidden></p>' +
     '<div class="ui-table-totals" data-table-totals-align="end"><output data-record-consumption-count aria-label="Количество позиций">0</output></div><div data-record-consumption-services></div><div data-record-consumption-costs></div>' +
     '<div class="form-error" role="alert" data-record-consumption-error></div>' +
@@ -134,7 +135,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
   const error = layer.querySelector('[data-record-consumption-error]');
   const copiedDraftNotice=layer.querySelector('[data-record-expense-copied-draft]');
   const noteField = layer.querySelector('[data-record-expense-note]');
-  noteField.value=expenseNote;
+  if(noteField)noteField.value=expenseNote;
   const fitNote=()=>{
     if(planMode)return;
     noteField.style.height='auto';
@@ -147,7 +148,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     const width=entry.contentRect.width;
     if(width>0&&width!==noteWidth){noteWidth=width;fitNote();}
   }):null;
-  noteResize?.observe(noteField.parentElement);
+  if(noteField)noteResize?.observe(noteField.parentElement);
   const historyAction = layer.querySelector('[data-record-consumption-history]');
   const visibilityAction=layer.querySelector('[data-record-expense-visibility]');
   moveDesktopQTool(visibilityAction,{compactHeader:true,titleBelow:true});
@@ -178,7 +179,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     visibilityAction.setAttribute('aria-pressed',String(costVisible));
     visibilityAction.setAttribute('aria-label',costVisible?'Скрыть себестоимость':'Показать себестоимость');
     visibilityAction.innerHTML=expenseEyeIcon(costVisible);
-    noteField.readOnly = busy || !editing;
+    if(noteField)noteField.readOnly = busy || !editing;
     copiedDraftNotice.hidden=!(historySelected&&editing);
     const notice=copiedDraftNotice.hidden?'':'Из истории. Проверьте граммы перед применением.';
     if(copiedDraftNotice.textContent!==notice)copiedDraftNotice.textContent=notice;
@@ -556,7 +557,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     } else return;
     error.textContent = ''; sync();
   });
-  noteField.addEventListener('input',()=>{
+  noteField?.addEventListener('input',()=>{
     if(busy||!editing)return;
     expenseNote=noteField.value;
     error.textContent='';
