@@ -52,7 +52,7 @@ export function getRecordProcedurePaymentAdjustment(record, procedureId) {
 export async function saveRecordProcedurePaymentAdjustment(record, procedureId, adjustment = {}) {
   const current = getRecord(record?.id) || record;
   if (!current?.id) return null;
-  assertProcedureMutable(current);
+  // The obligation may change after payment; actual monetary operations stay unchanged.
 
   const id = String(procedureId || '');
   const { settlement, item: target } = procedureItem(current, id);

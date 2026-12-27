@@ -102,6 +102,16 @@ export async function patchRecordRowConfirmed(id, patch = {}) {
   return clone(saved);
 }
 
+// Apply the one exact server receipt without submitting a duplicate Record or Event.
+export function applyConfirmedProcedureCorrection(record, event) {
+  const id = normalizeId(record?.id);
+  const position = recordRowsState.findIndex(row => normalizeId(row?.id) === id);
+  if (!id || position < 0 || normalizeId(event?.recordId) !== id || !event?.id) return null;
+  recordRowsState[position] = clone(record);
+  if (!eventRowsState.some(row => normalizeId(row?.id) === normalizeId(event.id))) eventRowsState.push(clone(event));
+  return clone(recordRowsState[position]);
+}
+
 // The existing Core DELETE owns all Record and RecordEvent removal.
 // Never enqueue a second delete after its exact authoritative receipt.
 export function applyConfirmedRecordDeletion(id) {

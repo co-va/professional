@@ -69,6 +69,8 @@ export function recordPaymentPresentation(record,payment,timeZone,now=new Date()
 
 // The entry button is a balance projection, independent of the payment form's date-dependent action.
 export function recordPaymentButtonSummary(payment){
+ const overpaid=Math.max(0,Number(payment?.overpaidTotal)||0);
+ if(overpaid>0.009)return {label:'Переплата',amount:overpaid};
  return {label:'К оплате',amount:payment?.fullyPaid?0:Math.max(0,Number(payment?.remaining)||0)};
 }
 

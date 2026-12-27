@@ -1,6 +1,6 @@
+import { isProfessionalPreviewHost } from '../../core/environment.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { isProfessionalPreviewHost } from '../../core/environment.js';
 import { operationRequestId } from '../../core/finance/operation-request-id.js';
 const source = readFileSync(new URL('../../core/payment/record-payment.js', import.meta.url), 'utf8');
 const read = readFileSync(new URL('../../core/finance/read.js', import.meta.url), 'utf8');
@@ -155,3 +155,24 @@ await listener.click();
 assert.deepEqual(cancellationRequests,['card']);
 assert.match(correction,/checked.allocations.length\s*\? await correctFinanceOperation\(payment.id/);
 console.log('PASS: each recorded wallet has its own cross; confirming removes only that row');
+// An explicitly opened cash correction can confirm Tips from a lower service
+// obligation without touching the received amount. Not written on opening.
+const overpay={id:'cash-overpay',total:9000,serviceAmount:9000,tips:0,occurredAt:'2026-11-14T14:00:00Z',allocations:[{walletName:'Касса',walletId:'cash',amount:9000}]};
+const date={value:'2026-11-14',addEventListener(){}},methods={};
+const host={insertAdjacentHTML(){},querySelector:q=>q.includes('Date')?date:methods};
+let shownTotal=null;
+const makeOverpay=new Function(...Object.keys({...deps,paymentMethods:null}), view+'\nreturn createPaymentCorrectionBlock;')(
+  ...Object.values({...deps,paymentMethods:opts=>{shownTotal=opts.total;return ''}}));
+const overpayEditor=makeOverpay(host,{},overpay,{wallets:[],deposits:[],sourceError:'',serviceTarget:7000},()=>{});
+assert.equal(shownTotal,7000);
+const beforeExplicit=edits.length;
+methods.onChange({valid:true,allocations:overpay.allocations,depositAllocations:[],applied:7000,tips:2000});
+assert.equal(edits.length,beforeExplicit,'No payment is changed by opening the editor');
+assert.equal(overpayEditor.canSave(),true);
+await overpayEditor.save();
+assert.equal(edits.length,beforeExplicit+1);
+assert.deepEqual(edits.at(-1),['cash-overpay',{allocations:overpay.allocations,depositAllocations:[],serviceAmount:7000,tips:2000,occurredAt:new Date(overpay.occurredAt)}]);
+assert.match(correction,/cashOnly = !hasRefund && payment.paymentTiming !== 'prepayment'/);
+assert.match(correction,/!paymentDepositAllocations\(payment\)\.length && !\(Number\(payment.personalAccountAmount/);
+console.log('PASS: explicit cash-only Tips correction preserves total; never occurs on open, excludes prepayment/deposit/personal account');
+
