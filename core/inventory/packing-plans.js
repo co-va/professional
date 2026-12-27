@@ -1,6 +1,8 @@
 import { inventoryDesktop, inventoryDesktopHeader, inventoryDesktopFilter, inventoryDesktopSort, inventoryTable, inventoryRowButton, bindInventoryTableRows } from './desktop.js';
-import { button, compactButton, emptyState, escapeHtml, field, modal, mountModal, page, select, setV2ZHeaderRows, workspaceHeaderContext } from '../../ui/ui.js';
-import { openActionDropdown } from '../../ui/selectors/action-dropdown.js';
+import { actionBlock, button, compactButton, emptyState, escapeHtml, field, modal, mountModal, page, select, setV2ZHeaderRows, workspaceHeaderContext } from '../../ui/ui.js';
+import { compactCheck } from '../../ui/selection/check-list.js';
+import { CONSUMABLES_ICON } from '../../ui/buttons/index.js';
+import { openRecordConsumptionEditor } from '../records/consumables.js';
 import { bindDesktopQStickyCatalog, moveDesktopQTool } from '../../ui/v2/z-layout.js';
 import { apiRequest, apiResponseJson, getAuthToken } from '../auth.js';
 import { getInventoryItems } from './data.js';
@@ -9,18 +11,17 @@ import { inventoryLocations, storageName } from './stock-targets.js';
 import { canonicalInventoryUnit } from './stock-movement-quantity.js';
 import { getPeople, getIdentityMemberKeys, getIdentityPeople } from '../people/data.js';
 import { getWorkplaces } from '../profile/workplaces/data.js';
-import { getRecords, getRecordsInRange } from '../record/read.js';
+import { getRecords } from '../record/read.js';
 import { getProcedures } from '../service/procedures/data.js';
 import { proceduresForWorkplace } from '../service/procedures/selection.js';
 import { loadRecordCreationOperationalState } from '../runtime/operational-state.js';
 import { loadBusinessState } from '../runtime/business-state.js';
-import { recipeChoices, normalizeRecipe, upcomingRows, addPlannedClient, packingTotals } from './packing-plan-model.js';
+import { flattenRecipeGroups, recipeGroups, isPastRecipeRecord, normalizeRecipe, latestExpectedClient, groupPackingClients, addExpectedClients, packingTotals } from './packing-plan-model.js';
 
 const PATH='/inventory/packing-plans';
 const text=v=>String(v??'').trim();
 const clone=v=>JSON.parse(JSON.stringify(v));
 const qty=v=>Number(v).toLocaleString('ru-RU',{maximumFractionDigits:3});
-const dateLabel=v=>text(v).slice(0,10).split('-').reverse().join('.');
 const today=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')};
 const option=(value,label)=>({value:text(value),label:text(label)});
 const labelPerson=p=>[p.name,p.surname].filter(Boolean).join(' ')||text(p.id)||text(p.key);
@@ -48,16 +49,16 @@ function openPackingEditor(current,onSaved){
     pick('packingWorkplace','Пространство',places.map(p=>option(p.key,[p.name,p.city].filter(Boolean).join(' · '))),draft.workplaceId),
     pick('packingStorage','Склад назначения',locations.map(p=>option(p.locationId,storageName(p))),draft.storageLocationId),
     '</div></div>',
-    '<div>'+heading('Клиенты и услуги <span data-packing-client-count></span>',compactButton({kind:'add',data:'data-packing-add-client aria-haspopup="menu" aria-expanded="false"',aria:'Добавить клиента или запись'}))+
+    '<div>'+heading('Клиенты <span data-packing-client-count></span>',compactButton({kind:'add',data:'data-packing-add-client',aria:'Добавить клиентов'}))+
     '<div data-packing-clients data-v2-layer-gesture-ignore></div></div>',
-    '<div>'+heading('Дополнительно',compactButton({kind:'add',data:'data-packing-add-extra',aria:'Добавить расходник'}))+'<div data-packing-extras data-v2-layer-gesture-ignore></div></div>',
+    '<div>'+heading('Дополнительно <span data-packing-extra-count></span>',button(CONSUMABLES_ICON,{variant:'secondary',data:'data-packing-add-extra title="Расходники"',aria:'Расходники дополнительно'}))+'</div>',
     '<div>'+heading('Список сбора',desktop?'':'<output data-packing-gathered-label hidden>Собрано</output>')+'<div data-packing-totals data-v2-layer-gesture-ignore></div></div><p class="form-error" role="alert" data-packing-error hidden></p>',
     '</div>',button('Применить',{data:'data-packing-save'}),
     current?'<div class="people-overview-footer ui-header-actions">'+button('Удалить',{variant:'danger',data:'data-packing-delete'})+'</div>':'',
   ].join('');
   const layer=mountModal(document.body,modal(body,{title:'Комплектация',variant:'q',surface:'app',className:'inventory-stocktake-q'}));
   if(!layer)return;
-  const host=layer.querySelector('[data-packing-editor]'),clients=host.querySelector('[data-packing-clients]'),extras=host.querySelector('[data-packing-extras]'),totals=host.querySelector('[data-packing-totals]'),error=host.querySelector('[data-packing-error]');
+  const host=layer.querySelector('[data-packing-editor]'),clients=host.querySelector('[data-packing-clients]'),totals=host.querySelector('[data-packing-totals]'),error=host.querySelector('[data-packing-error]');
   const save=layer.querySelector('[data-packing-save]');
   bindDesktopQStickyCatalog(host,host.querySelector('.ui-table-totals'),{wide:true});
   moveDesktopQTool(save,{compactHeader:true});
@@ -67,40 +68,20 @@ function openPackingEditor(current,onSaved){
     draft.name=formValue(host,'packingName');draft.workplaceId=formValue(host,'packingWorkplace');draft.storageLocationId=formValue(host,'packingStorage');
   };
   const scopedProcedures=()=>proceduresForWorkplace(procedures,draft.workplaceId);
-  const eligible=(from=draft.from,to=draft.to)=>upcomingRows(getRecordsInRange({from,to,workplaceId:draft.workplaceId}));
   const syncAddClient=()=>{host.querySelector('[data-packing-add-client]').disabled=!draft.workplaceId;};
-  const choices=row=>recipeChoices(records,identities(row.personKey),row.procedureId).sort((a,b)=>Number(b.id===row.recordId)-Number(a.id===row.recordId));
-  const applyRecipe=(row,id)=>{
-    const choice=choices(row).find(r=>r.id===id);
-    if(!choice)throw Error('Рецепт недоступен');
-    row.recipeItems=normalizeRecipe(choice.items,stock,{allowUnresolved:true});row.recipeRecordId=id;
-  };
-  const chooseInitial=row=>{const choicesList=choices(row);if(choicesList.length){try{applyRecipe(row,choicesList[0].id)}catch{}}return row};
-  const itemName=entry=>stock.find(i=>text(i.itemId)===text(entry.itemId))?.name||entry.itemName||entry.itemId||'Отсутствующая позиция';
-  const itemRows=(items,scope)=>items.map((entry,index)=>({kind:'material',entry,scope,index}));
-  const displayItems=rows=>{
-    if(!rows.length)return '';
-    return inventoryTable(rows,[
-      {key:'name',label:'Наименование',render:row=>row.kind==='client'
-        ?'<strong>'+escapeHtml(row.client.personName)+'</strong><br><span class="ui-list__secondary">'+escapeHtml(row.client.procedureName)+' · <span>'+(row.client.recordId?'Запись':'План')+'</span></span>'
-        :escapeHtml(itemName(row.entry))},
-      {key:'quantity',label:'Кол-во',width:68,render:row=>row.kind==='client'
-        ?''
-        :escapeHtml(row.entry.quantity==null?'—':qty(row.entry.quantity)+' '+row.entry.unit)},
-      {key:'actions',label:'',width:120,render:row=>'<div class="ui-header-actions people-overview-tools ui-header-actions--end">'+(row.kind==='client'
-        ?select({name:'packingRecipe'+row.index,value:row.client.recipeRecordId||'',options:choices(row.client).map(r=>option(r.id,dateLabel(r.date)+' '+text(r.from))),searchable:true,triggerKind:'history',aria:'Выбрать рецепт'})+
-          compactButton({kind:'add',data:'data-packing-add-item="'+row.index+'"',aria:'Добавить расходник'})+
-          removeButton('data-packing-remove-client',row.index)
-        :compactButton({kind:'edit',data:'data-packing-edit-item="'+row.scope+':'+row.index+'"',aria:'Уточнить расходник'})+
-          removeButton('data-packing-remove-item',row.scope+':'+row.index))+'</div>'},
-    ],'Расходники',{columnLayout:true,headerless:!desktop});
-  };
+  const groupedClients=()=>groupPackingClients(draft.clients,identities);
+  const materialCount=rows=>rows.reduce((n,row)=>n+rowItems(row.recipeItems).length,0);
   function renderDetails(){
-    host.querySelector('[data-packing-client-count]').textContent=draft.clients.length?' · '+draft.clients.length:'';
-    const rows=draft.clients.flatMap((client,index)=>[{kind:'client',client,index},...itemRows(client.recipeItems,index)]);
-    clients.innerHTML=displayItems(rows);
-    clients.querySelectorAll('tbody tr').forEach((tr,i)=>{if(rows[i]?.kind==='client'){tr.dataset.packingClientRow='';tr.cells[0].colSpan=2;tr.cells[1].remove();}});
-    extras.innerHTML=displayItems(itemRows(draft.extras,'extra'));
+    const groups=groupedClients();
+    host.querySelector('[data-packing-client-count]').textContent=groups.length?' · '+groups.length:'';
+    host.querySelector('[data-packing-extra-count]').textContent=draft.extras.length?' · '+draft.extras.length:'';
+    clients.innerHTML=groups.length?inventoryTable(groups,[
+      {key:'name',label:'Клиент',render:group=>'<strong>'+escapeHtml(group.personName)+'</strong><br><span class="ui-list__secondary">'+escapeHtml(materialCount(group.rows)?[...new Set(group.rows.filter(row=>row.recipeItems.length).map(row=>row.procedureName).filter(Boolean))].join(', ')+' · '+materialCount(group.rows)+' поз.':'Рецепта пока нет')+'</span>'},
+      {key:'actions',label:'',width:92,render:group=>'<div class="ui-header-actions people-overview-tools ui-header-actions--end">'+
+        button(CONSUMABLES_ICON,{variant:'secondary',data:'data-packing-client-expenses="'+escapeHtml(group.key)+'" title="Расходники"',aria:'Расходники '+group.personName})+
+        removeButton('data-packing-remove-client',escapeHtml(group.key),'Убрать '+group.personName)+'</div>'},
+    ],'Клиенты',{columnLayout:true,headerless:!desktop}):'';
+    clients.querySelectorAll('tbody tr').forEach(tr=>{tr.dataset.packingClientRow=''});
     renderTotals();syncAddClient();
   }
   function renderTotals(){
@@ -123,37 +104,54 @@ function openPackingEditor(current,onSaved){
     totals.innerHTML=result.warnings.map(w=>'<p class="form-error">'+escapeHtml(w)+'</p>').join('')+
       (result.rows.length?inventoryTable(result.rows,desktop?columns:mobileColumns,'Список сбора',{columnLayout:true,headerless:!desktop}):'');
   }
-  const addItem=(scope,index=null)=>{
-    const row=scope==='extra'?null:draft.clients[Number(scope)];if(scope!=='extra'&&!row)return;
-    const entries=row?row.recipeItems:draft.extras, prior=index==null?null:entries[index];
-    const form='<div class="inventory-order-catalog-controls">'+pick('packingItem','Расходник',stock.map(i=>option(i.itemId,[i.name,i.code,i.sku].filter(Boolean).join(' · '))),prior?.itemId||'')+
-      '<div class="form-grid form-grid--two">'+field({name:'packingQuantity',label:'Количество',type:'number',step:'0.001',min:'0.001',inputmode:'decimal',required:true,value:prior?.quantity??''})+
-      '<div data-packing-unit></div></div><p role="alert" class="form-error" data-packing-item-error hidden></p></div>'+button('Добавить',{data:'data-packing-confirm-item'});
-    const itemLayer=mountModal(document.body,modal(form,{title:'Расходник',variant:'q',surface:'app',className:'inventory-stocktake-q'}));
-    if(!itemLayer)return;
-    moveDesktopQTool(itemLayer.querySelector('[data-packing-confirm-item]'),{compactHeader:true});
-    const refreshUnit=()=>{
-      const i=stock.find(i=>text(i.itemId)===formValue(itemLayer,'packingItem'));
-      const units=i?[...new Set([i.unit,i.consumeUnit,i.receiptUnit].map(canonicalInventoryUnit).filter(Boolean))]:[];
-      itemLayer.querySelector('[data-packing-unit]').innerHTML=pick('packingUnit','Единица',units.map(u=>option(u,u)),units.includes(prior?.unit)?prior.unit:units[0]||'',false);
-    };
-    itemLayer.addEventListener('change',e=>{if(e.target.name==='packingItem')refreshUnit()});refreshUnit();
-    itemLayer.querySelector('[data-packing-confirm-item]').addEventListener('click',()=>{
-      try{const item=normalizeRecipe([{itemId:formValue(itemLayer,'packingItem'),quantity:formValue(itemLayer,'packingQuantity'),unit:formValue(itemLayer,'packingUnit')}],stock)[0];
-        if(index==null)entries.push(item);else entries[index]=item;
-        itemLayer.v2Close?.();renderDetails();
-      }catch(err){const warning=itemLayer.querySelector('[data-packing-item-error]');warning.textContent=err.message;warning.hidden=false}
-    });
+  const savedTemplates=rows=>{
+    const byProcedure=new Map();
+    for(const row of rows){
+      if(!row.procedureId)continue;
+      if(!byProcedure.has(row.procedureId))byProcedure.set(row.procedureId,[]);
+      byProcedure.get(row.procedureId).push(...rowItems(row.recipeItems));
+    }
+    return [...byProcedure].map(([procedureId,items])=>({procedureId,groups:recipeGroups(items)}));
+  };
+  const openClientExpenses=key=>{
+    readFields();clearError();
+    const group=groupedClients().find(g=>g.key===key);
+    if(!group)return;
+    const available=new Map(scopedProcedures().map(p=>[text(p.id),{id:text(p.id),name:text(p.name||p.title),rows:[]}]));
+    for(const row of group.rows)if(row.procedureId&&!available.has(row.procedureId))available.set(row.procedureId,{id:row.procedureId,name:row.procedureName||row.procedureId,rows:[]});
+    if(!available.size){fail('В этом пространстве нет услуг');return}
+    const person=people.find(p=>identities(group.personKey).includes(p.key));
+    const local={person:{key:group.personKey,id:person?.id||'',name:group.personName},consumableTemplates:savedTemplates(group.rows)};
+    const history=records.filter(r=>isPastRecipeRecord(r,today()));
+    openRecordConsumptionEditor(local,[...available.values()],{planDraft:{historyRecords:history,onApply:(templates,source)=>{
+      const replacement=[];
+      for(const template of templates){
+        const id=text(template.procedureId),previous=group.rows.find(row=>row.procedureId===id);
+        const recipeItems=normalizeRecipe(flattenRecipeGroups(template.groups),stock,{allowUnresolved:true});
+        if(!recipeItems.length)continue;
+        if(recipeItems.some(item=>text(item.groupName).length>160||item.groupIndex>499))throw Error('Сократите название группы или количество групп.');
+        const chosen=source?.recipeRecordId&&history.find(r=>text(r.id)===source.recipeRecordId)?.consumableTemplates?.some(t=>text(t.procedureId)===id);
+        replacement.push({key:previous?.key||crypto.randomUUID(),personKey:group.personKey,personName:group.personName,recordId:group.recordId,procedureId:id,procedureName:available.get(id)?.name||previous?.procedureName||id,recipeRecordId:chosen?source.recipeRecordId:previous?.recipeRecordId||null,recipeItems});
+      }
+      if(!replacement.length)replacement.push({key:group.key,personKey:group.personKey,personName:group.personName,recordId:group.recordId,procedureId:'',procedureName:'',recipeRecordId:null,recipeItems:[]});
+      const index=draft.clients.indexOf(group.rows[0]);
+      const retained=draft.clients.filter(row=>!group.rows.includes(row));
+      retained.splice(Math.max(0,index),0,...replacement);
+      draft.clients=retained;renderDetails();
+    }}});
+  };
+  const openExtras=()=>{
+    clearError();
+    const id='packing-extra';
+    const local={consumableTemplates:[{procedureId:id,groups:draft.extras.length?[{name:'Дополнительно',items:draft.extras}]:[]}]};
+    openRecordConsumptionEditor(local,[{id,name:'Дополнительно',rows:[]}],{planDraft:{extra:true,noHistory:true,requireQuantity:true,onApply:templates=>{
+      const items=templates.flatMap(t=>t.groups.flatMap(g=>g.items));
+      draft.extras=normalizeRecipe(items,stock).map(({itemId,quantity,unit})=>({itemId,quantity,unit}));renderDetails();
+    }}});
   };
   host.addEventListener('change',event=>{
     const name=event.target.name||'';
     if(['packingWorkplace','packingStorage'].includes(name)){renderTotals();syncAddClient();}
-    if(name.startsWith('packingRecipe')){
-      const row=draft.clients[Number(name.slice('packingRecipe'.length))];
-      if(!row||!event.target.value)return;
-      try{applyRecipe(row,event.target.value);clearError();}catch(err){fail(err)}
-      renderDetails();
-    }
   });
   host.addEventListener('input',event=>{
     const id=event.target.dataset.packingPacked;
@@ -167,76 +165,51 @@ function openPackingEditor(current,onSaved){
       if(output&&remaining)output.textContent='Осталось: '+qty(remaining.remaining)+' '+remaining.unit;
     }
   });
-  const addRecords=()=>{
+  const addPeople=()=>{
     readFields();clearError();
     if(!draft.workplaceId){fail('Выберите рабочее пространство');return}
-    const form='<div class="inventory-order-catalog-controls"><div class="form-grid form-grid--two">'+
-      field({name:'packingFrom',label:'С',type:'date',value:draft.from||today()})+
-      field({name:'packingTo',label:'По',type:'date',value:draft.to||draft.from||today()})+
-      '</div><output data-packing-upcoming></output><p class="form-error" data-packing-record-error hidden></p></div>'+
-      button('Добавить',{data:'data-packing-confirm-records'});
-    const picker=mountModal(document.body,modal(form,{title:'Записи',variant:'q',surface:'app',className:'inventory-stocktake-q'}));
+    const candidates=people.filter(p=>!draft.clients.some(row=>identities(p.key).includes(row.personKey)));
+    const chosen=new Set(),available=scopedProcedures(),historical=records.filter(r=>isPastRecipeRecord(r,today())),services=new Set(available.map(p=>text(p.id)));
+    const withHistory=new Set(historical.filter(r=>rowItems(r.consumableTemplates).some(t=>services.has(text(t.procedureId))&&flattenRecipeGroups(t.groups).length)).flatMap(r=>[text(r.person?.key),text(r.person?.id)]).filter(Boolean));
+    const hasHistory=p=>identities(p.key).some(key=>withHistory.has(key));
+    let filters={history:''},sort='name-asc';
+    const body='<div data-packing-client-picker><div class="ui-header-query"><div class="ui-search-field">'+field({name:'packingClientSearch',type:'search',placeholder:'Поиск',autocomplete:'off',data:'data-packing-client-search'})+'</div>'+
+      compactButton({kind:'filter',data:'data-packing-client-filter',aria:'Фильтр'})+compactButton({kind:'sort',data:'data-packing-client-sort',aria:'Сортировка'})+'</div>'+
+      '<div class="ui-table-totals" data-table-totals-align="start"><output data-packing-client-picker-count></output></div><div data-packing-client-options></div></div>'+
+      actionBlock(button('Применить',{data:'data-packing-confirm-people'}));
+    const picker=mountModal(document.body,modal(body,{title:'Клиенты',variant:'x',xRole:'editor',surface:'app',className:'modal--form-sheet'}));
     if(!picker)return;
-    const confirm=picker.querySelector('[data-packing-confirm-records]');
-    moveDesktopQTool(confirm,{compactHeader:true});
-    const range=()=>[formValue(picker,'packingFrom'),formValue(picker,'packingTo')];
-    const updateCount=()=>{
-      const [from,to]=range();
-      const rows=from&&to&&from<=to?eligible(from,to):[];
-      const count=new Set(rows.filter(r=>!draft.clients.some(c=>c.recordId===r.recordId&&c.procedureId===r.procedureId)).map(r=>r.recordId)).size;
-      picker.querySelector('[data-packing-upcoming]').textContent='Записей к добавлению: '+count;
-      confirm.disabled=!from||!to||from>to||!count;
+    const search=picker.querySelector('[data-packing-client-search]'),optionsHost=picker.querySelector('[data-packing-client-options]'),confirmation=picker.querySelector('[data-packing-confirm-people]');
+    const sync=()=>{picker.querySelector('[data-packing-client-picker-count]').textContent=candidates.length+' / '+chosen.size;confirmation.disabled=!chosen.size};
+    const draw=()=>{
+      const keywords=text(search.value).toLocaleLowerCase('ru').split(/\s+/).filter(Boolean);
+      const visible=candidates.filter(p=>(!filters.history||(filters.history==='yes')===hasHistory(p))&&keywords.every(word=>[labelPerson(p),p.id,p.uei,...rowItems(p.phones)].join(' ').toLocaleLowerCase('ru').includes(word))).sort((a,b)=>labelPerson(a).localeCompare(labelPerson(b),'ru')*(sort==='name-desc'?-1:1));
+      optionsHost.innerHTML=visible.length?inventoryTable(visible,[
+        {key:'select',label:'',width:36,render:p=>compactCheck({checked:chosen.has(p.key),data:'data-packing-person-check="'+escapeHtml(p.key)+'"',aria:labelPerson(p)})},
+        {key:'name',label:'Клиент',render:p=>'<strong>'+escapeHtml(labelPerson(p))+'</strong><br><span class="ui-list__secondary">'+escapeHtml(p.uei||p.id||'')+'</span>'},
+      ],'Клиенты',{columnLayout:true,headerless:!desktop}):'<p class="ui-list__secondary">Клиенты не найдены</p>';
+      sync();
     };
-    picker.addEventListener('change',updateCount);updateCount();
-    confirm.addEventListener('click',()=>{
-      const [from,to]=range();
-      if(!from||!to||from>to)return;
-      draft.from=from;draft.to=to;
-      for(const row of eligible())draft.clients=addPlannedClient(draft.clients,chooseInitial(row),identities);
+    optionsHost.addEventListener('change',event=>{const key=event.target.dataset.packingPersonCheck;if(key===undefined)return;event.target.checked?chosen.add(key):chosen.delete(key);sync()});
+    optionsHost.addEventListener('click',event=>{if(event.target.closest('label,input'))return;event.target.closest('tr')?.querySelector('[data-packing-person-check]')?.click()});
+    search.addEventListener('input',draw);
+    picker.querySelector('[data-packing-client-filter]').addEventListener('click',e=>inventoryDesktopFilter(e.currentTarget,filters,state=>select({name:'history',label:'Рецепты',value:state.history,options:[option('','Все'),option('yes','С историей'),option('no','Без истории')]}),value=>{filters=value;draw()}));
+    picker.querySelector('[data-packing-client-sort]').addEventListener('click',e=>inventoryDesktopSort(e.currentTarget,[option('name-asc','Имя А—Я'),option('name-desc','Имя Я—А')],sort,value=>{sort=value;draw()}));
+    confirmation.addEventListener('click',()=>{
+      for(const person of candidates.filter(p=>chosen.has(p.key)))draft.clients=addExpectedClients(draft.clients,latestExpectedClient(person,historical,available,identities(person.key),today(),stock),identities);
       picker.v2Close?.();renderDetails();
     });
-  };
-  const addPerson=()=>{
-    readFields();clearError();
-    if(!draft.workplaceId){fail('Выберите рабочее пространство');return}
-    const available=scopedProcedures();
-    if(!available.length){fail('В этом пространстве нет услуг');return}
-    const form='<div class="inventory-order-catalog-controls">'+
-      pick('packingPerson','Клиент',people.map(p=>option(p.key,labelPerson(p)+' · '+text(p.id))), '')+
-      pick('packingProcedure','Услуга',available.map(p=>option(p.id,p.name||p.title)), '')+
-      '<p class="form-error" data-packing-person-error hidden></p></div>'+
-      button('Добавить',{data:'data-packing-add-person'});
-    const picker=mountModal(document.body,modal(form,{title:'Клиент и услуга',variant:'q',surface:'app',className:'inventory-stocktake-q'}));
-    if(!picker)return;
-    const confirm=picker.querySelector('[data-packing-add-person]');
-    moveDesktopQTool(confirm,{compactHeader:true});
-    confirm.addEventListener('click',()=>{
-      const person=people.find(p=>p.key===formValue(picker,'packingPerson')),procedure=available.find(p=>text(p.id)===formValue(picker,'packingProcedure'));
-      const warning=picker.querySelector('[data-packing-person-error]');
-      if(!person||!procedure){warning.textContent='Выберите клиента и услугу';warning.hidden=false;return}
-      const row=chooseInitial({key:crypto.randomUUID(),personKey:person.key,personName:labelPerson(person),procedureId:text(procedure.id),procedureName:procedure.name||procedure.title||text(procedure.id),recordId:null,recipeRecordId:null,recipeItems:[]});
-      draft.clients=addPlannedClient(draft.clients,row,identities);
-      picker.v2Close?.();renderDetails();
-    });
+    draw();
   };
   host.addEventListener('click',event=>{
     const target=event.target.closest('button');
     if(!target)return;
-    if(target.hasAttribute('data-packing-add-client')){
-      openActionDropdown(target,{label:'Добавить',options:[
-        {label:'Записи',attributes:{'data-packing-add-records':''},action:addRecords},
-        {label:'Предполагаемый клиент',attributes:{'data-packing-expected-client':''},action:addPerson},
-      ]});
-    }else if(target.hasAttribute('data-packing-remove-client')){
-      draft.clients.splice(Number(target.dataset.packingRemoveClient),1);renderDetails();
-    }else if(target.hasAttribute('data-packing-edit-item')){
-      const [scope,index]=target.dataset.packingEditItem.split(':');addItem(scope,Number(index));
-    }else if(target.hasAttribute('data-packing-remove-item')){
-      const [scope,index]=target.dataset.packingRemoveItem.split(':');
-      const collection=scope==='extra'?draft.extras:draft.clients[Number(scope)]?.recipeItems;
-      collection?.splice(Number(index),1);renderDetails();
-    }else if(target.hasAttribute('data-packing-add-item'))addItem(target.dataset.packingAddItem);
-    else if(target.hasAttribute('data-packing-add-extra'))addItem('extra');
+    if(target.hasAttribute('data-packing-add-client'))addPeople();
+    else if(target.hasAttribute('data-packing-client-expenses'))openClientExpenses(target.dataset.packingClientExpenses);
+    else if(target.hasAttribute('data-packing-remove-client')){
+      const group=groupedClients().find(g=>g.key===target.dataset.packingRemoveClient);
+      if(group){draft.clients=draft.clients.filter(row=>!group.rows.includes(row));renderDetails();}
+    }else if(target.hasAttribute('data-packing-add-extra'))openExtras();
   });
   save.addEventListener('click',async()=>{
     readFields();clearError();
@@ -272,8 +245,8 @@ export function renderPackingPlans(root){
     const keywords=text(header?.querySelector('[data-packing-search]')?.value).toLocaleLowerCase('ru').split(/\s+/).filter(Boolean);
     const rows=plans.filter(p=>(!filters.workplace||p.workplaceId===filters.workplace)&&(!filters.storage||p.storageLocationId===filters.storage)&&keywords.every(k=>[p.name,...rowItems(p.clients).map(c=>c.personName)].join(' ').toLocaleLowerCase('ru').includes(k))).sort((a,b)=>sort==='name'?a.name.localeCompare(b.name,'ru'):text(b.updatedAt).localeCompare(text(a.updatedAt)));
     count.textContent='Планов: '+rows.length;
-    const period=p=>[dateLabel(p.from),dateLabel(p.to)].filter(Boolean).join(' — ');
-    const cols=desktop?[{key:'name',label:'Комплектация',render:p=>inventoryRowButton(p.name,'data-packing-open',p.id)},{key:'period',label:'Период',render:p=>escapeHtml(period(p))},{key:'clients',label:'Услуг',render:p=>String(rowItems(p.clients).length)}]:[{key:'name',render:p=>'<button class="stock-mobile-identity" type="button" data-packing-open="'+escapeHtml(p.id)+'"><strong>'+escapeHtml(p.name)+'</strong><span>'+escapeHtml(period(p))+'</span></button>'},{key:'clients',width:80,render:p=>String(rowItems(p.clients).length)}];
+    const clientsCount=p=>groupPackingClients(p.clients,identities).length;
+    const cols=desktop?[{key:'name',label:'Комплектация',render:p=>inventoryRowButton(p.name,'data-packing-open',p.id)},{key:'clients',label:'Клиентов',render:p=>String(clientsCount(p))}]:[{key:'name',render:p=>'<button class="stock-mobile-identity" type="button" data-packing-open="'+escapeHtml(p.id)+'"><strong>'+escapeHtml(p.name)+'</strong></button>'},{key:'clients',width:80,render:p=>String(clientsCount(p))}];
     host.innerHTML=rows.length?inventoryTable(rows,cols,'Комплектация',{columnLayout:true,headerless:!desktop}):'<p class="ui-list__secondary">Планы не найдены</p>';
     bindInventoryTableRows(host,'[data-packing-open]',node=>openPackingEditor(plans.find(p=>p.id===node.dataset.packingOpen),refresh));
   };

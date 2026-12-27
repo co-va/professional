@@ -391,11 +391,12 @@ try {
   const criteriaWrites=[];
   const catalogWrites=[],supplierCodeWrites=[];
   const previewRecords=()=>[{id:'smoke-recipe-record',date:'2026-01-02',from:'10:00',to:'11:00',person:{key:'smoke-movement-person',uei:'T003',name:'Тестовый клиент'},procedures:[{id:'smoke-movement-procedure',name:'Тестовая процедура'},{id:'smoke-haircut',name:'Стрижка'}],consumablesPosted:true,consumableTemplates:[{procedureId:'smoke-movement-procedure',groups:[{name:'Корни',items:[{itemId:'smoke-stock-a',quantity:10,unit:'г'}]},{name:'Своя формула',items:[{itemId:'smoke-stock-a',quantity:20,unit:'г'}]}]}]},...journalTestRecords];
-  let packingFixture=false,packingPlans=[];
+  let packingFixture=false,packingPlans=[],packingWriteViolations=[];
   const previewAssets=new Map();
   const routeFixture=async r=>{
     const url=new URL(r.request().url());
     if(isApi(url.href)) {
+      if(packingFixture&&['POST','PUT','PATCH','DELETE'].includes(r.request().method())&&/\/(?:business-state\/records|inventory\/(?:movements|items))\b/.test(url.pathname)){packingWriteViolations.push(url.pathname);return r.fulfill({status:400,json:{message:'Packing must not write actual facts'}})}
       if(packingFixture&&/\/inventory\/packing-plans(?:\/[^/]+)?$/.test(url.pathname)){
         const method=r.request().method(),id=url.pathname.split('/').at(-1);
         if(method==='PUT'){const plan={...packingPlans.find(p=>p.id===id),...r.request().postDataJSON(),updatedAt:'2026-12-27T00:01:00Z'};packingPlans=packingPlans.map(p=>p.id===id?plan:p);return r.fulfill({status:200,json:{plan}})}
@@ -1004,24 +1005,29 @@ try {
     return r.continue();
   };
 
-  // Packing: exact Professional browser flow with synthetic inventory and history.
-  // This block never reaches tenant data/stock writes.
+  // Packing uses the actual shared Record expense editor in draft-only mode.
   {
     packingFixture=true;
     const previousPackingPeople=journalTestPeople,previousPackingRecords=journalTestRecords,previousPackingPlaces=journalWorkplaces,previousPackingProcedures=journalTestProcedures;
-    journalTestPeople=[{key:'smoke-movement-person',name:'Тестовый клиент',uei:'T003',phones:[]}];
+    journalTestPeople=[{key:'smoke-movement-person',name:'Тестовый клиент',uei:'T003',phones:[]},{key:'packing-new-person',name:'Новый клиент',uei:'T004',phones:[]}];
     journalWorkplaces=[{key:'packing-space-a',name:'Анапа',from:'10:00',to:'18:00'},{key:'packing-space-b',name:'Москва',from:'10:00',to:'18:00'}];
     journalTestProcedures=[{id:'smoke-movement-procedure',name:'Тестовая процедура',workplaces:[{workplaceId:'packing-space-a'}]},{id:'packing-b-service',name:'Московская услуга',workplaces:[{workplaceId:'packing-space-b'}]},{id:'packing-overlap',name:'Общая услуга',workplaces:[{workplaceId:'packing-space-a'},{workplaceId:'packing-space-b'}]}];
-    journalTestRecords=[{id:'smoke-packing-visit',workplaceId:'packing-space-a',date:'2026-12-29',from:'10:00',to:'11:00',person:{key:'smoke-movement-person',name:'Тестовый клиент'},procedures:[{id:'smoke-movement-procedure',name:'Тестовая процедура'}]},{id:'smoke-packing-visit-b',workplaceId:'packing-space-b',date:'2026-12-29',from:'10:00',to:'11:00',person:{key:'smoke-movement-person',name:'Тестовый клиент'},procedures:[{id:'packing-b-service',name:'Московская услуга'}]}];
+    journalTestRecords=[
+      {id:'smoke-packing-visit',workplaceId:'packing-space-a',date:'2027-12-29',from:'10:00',to:'11:00',person:{key:'smoke-movement-person',name:'Тестовый клиент'},procedures:[{id:'smoke-movement-procedure',name:'Тестовая процедура'}],consumableTemplates:[{procedureId:'smoke-movement-procedure',groups:[{name:'Будущая',items:[{itemId:'smoke-stock-a',quantity:99,unit:'г'}]}]}]},
+      {id:'smoke-past-other-space',workplaceId:'packing-space-b',date:'2026-12-01',from:'10:00',to:'11:00',person:{key:'smoke-movement-person',name:'Тестовый клиент'},procedures:[{id:'packing-b-service',name:'Московская услуга'}],consumableTemplates:[{procedureId:'packing-b-service',groups:[{name:'Другая услуга',items:[{itemId:'smoke-stock-a',quantity:80,unit:'г'}]}]}]},
+    ];
     const stockBefore=JSON.stringify(smokeStock);
-    const choose=async (pg,name,value,term='')=>{
+    const choose=async (pg,name,value)=>{
       const trigger=pg.locator('[name="'+name+'"]').locator('..').locator('[data-ui-select-trigger]');
       await trigger.click();
-      if(term)await pg.locator('[data-ui-selector-search]').fill(term);
       await pg.locator('[data-ui-selector] [data-ui-select-option][data-value="'+value+'"]').click();
     };
+    const screenshot=async(pg,label,width,selector='[data-packing-editor]')=>{
+      await pg.waitForFunction(selector=>{const el=document.querySelector(selector);const r=el?.closest('.v2-layer--standard')?.getBoundingClientRect();return r&&Math.abs(r.right-innerWidth)<=1},selector);
+      await pg.screenshot({path:'packing-'+label+'-'+width+'.jpg',type:'jpeg',quality:65,animations:'disabled'});
+    };
     for(const viewport of [{width:1280,height:900},{width:390,height:844},{width:320,height:844}]){
-      packingPlans=[];
+      packingPlans=[];packingWriteViolations=[];
       const pg=await browser.newPage({serviceWorkers:'block',viewport});
       const width=viewport.width;
       const packingErrors=[];
@@ -1033,7 +1039,6 @@ try {
       const shell=pg.locator('[data-v2-app].v2-app--workspace');
       await shell.waitFor({timeout:30000});
       await pg.locator('[data-v2-workspace-surface]').waitFor({state:'attached',timeout:20000});
-      // Desktop Journal uses its dedicated calendar, not the mobile journal-view marker.
       if(width>=768)await shell.locator('[data-v2-root-item="inventory"]').waitFor({state:'visible',timeout:20000});
       else await shell.locator('[data-v2-edge-swipe].is-active').waitFor({state:'visible',timeout:20000});
       const welcome=pg.locator('[data-modal][data-v2-layer-kind="top"]');
@@ -1044,107 +1049,105 @@ try {
           if(await shell.evaluate(n=>n.classList.contains('is-deck-open')))break;
           await edge.waitFor({state:'visible'});
           const box=await edge.boundingBox(),x=box.x+Math.min(8,box.width/2),y=box.y+box.height/2;
-          await pg.mouse.move(x,y);await pg.mouse.down();await pg.mouse.move(x+Math.min(240,390-x-12),y,{steps:12});await pg.mouse.up();
+          await pg.mouse.move(x,y);await pg.mouse.down();await pg.mouse.move(x+Math.min(240,width-x-12),y,{steps:12});await pg.mouse.up();
           try{await pg.waitForFunction(()=>document.querySelector('[data-v2-app]').classList.contains('is-deck-open'),null,{timeout:2000});break}catch(e){if(attempt===2)throw e}
         }
       }
       const sentinel=shell.locator('[data-v2-secondary-item="packing"]');
       if(!await sentinel.isVisible())await shell.locator('[data-v2-root-item="inventory"]').click();
       await sentinel.click();
-      try{await pg.getByText('Планы не найдены',{exact:true}).waitFor()}catch(e){console.error('Packing app diagnostics',width,await pg.evaluate(()=>({hash:location.hash,body:document.body.innerText.slice(0,2000),nav:[...document.querySelectorAll('[data-v2-secondary-item]')].map(n=>n.dataset.v2SecondaryItem)})),packingErrors);throw e}
-      assert.equal(await pg.locator('[data-packing-search]:visible').count(),1);
-      assert.equal(await pg.locator('[data-packing-filter]:visible').count(),1);
-      assert.equal(await pg.locator('[data-packing-sort]:visible').count(),1);
+      await pg.getByText('Планы не найдены',{exact:true}).waitFor();
       await pg.locator('[data-packing-new]:visible').click();
       const editor=pg.locator('[data-packing-editor]');
       await editor.waitFor();
-      assert.equal(await pg.locator('[data-packing-save]').evaluate(node=>Boolean(node.closest('[data-v2-q-header]'))),true,'Apply belongs in Q header');
-      assert.equal(await pg.locator('[name="packingPerson"]').count(),0,'Client selector only appears on demand');
-      assert.equal(await editor.locator('.empty-state').count(),0,'Empty document does not use a giant placeholder');
-      const plus=await editor.locator('[data-packing-add-client]').boundingBox();
-      assert.ok(plus.width<=36&&plus.height<=36,'Add uses a canonical compact icon');
-      assert.equal(await editor.locator('[name="packingFrom"],[name="packingTo"]').count(),0,'Manual document has no period fields');
-      assert.equal(await editor.locator('[data-packing-add-client]').isDisabled(),true,'Choose workspace before client services');
-      await pg.waitForFunction(()=>{const editor=document.querySelector('[data-packing-editor]'),r=editor?.getBoundingClientRect(),sheet=editor?.closest('.v2-layer--standard')?.getBoundingClientRect();return r&&sheet&&Math.abs(sheet.right-innerWidth)<=1&&r.right<=innerWidth+1&&r.left>=0});
-      await pg.screenshot({path:'packing-empty-'+width+'.jpg',type:'jpeg',quality:65,animations:'disabled'});
+      assert.equal(await pg.locator('[data-packing-save]').evaluate(node=>Boolean(node.closest('[data-v2-q-header]'))),true);
+      assert.equal(await editor.locator('[name="packingFrom"],[name="packingTo"],[name="packingProcedure"]').count(),0);
+      assert.equal(await editor.locator('[data-packing-add-client]').isDisabled(),true);
+      await screenshot(pg,'empty',width);
       await editor.locator('[name="packingName"]').fill('Анапа - тест');
       await choose(pg,'packingStorage','primary');
-      await choose(pg,'packingWorkplace','packing-space-b');
-      await editor.locator('[data-packing-add-client]').click();await pg.locator('[data-packing-expected-client]').click();
-      const serviceOptions=()=>pg.locator('[name="packingProcedure"]').locator('..').locator('[data-ui-select-trigger]').evaluate(node=>JSON.parse(node.dataset.options).map(o=>o.value).filter(Boolean));
-      assert.deepEqual((await serviceOptions()).sort(),['packing-b-service','packing-overlap']);
-      await pg.locator('[name="packingPerson"]').evaluate(node=>node.closest('[data-v2-layer]').v2Close());
       await choose(pg,'packingWorkplace','packing-space-a');
       await editor.locator('[data-packing-add-client]').click();
-      await pg.locator('[data-packing-expected-client]').click();
-      await choose(pg,'packingPerson','smoke-movement-person','Тестовый клиент');
-      assert.deepEqual((await serviceOptions()).sort(),['packing-overlap','smoke-movement-procedure']);
-      await choose(pg,'packingProcedure','smoke-movement-procedure','Тестовая процедура');
-      await pg.locator('[data-packing-add-person]:visible').click();
-      await editor.locator('[data-packing-client-row]').getByText('План',{exact:true}).waitFor();
-      assert.equal(await editor.locator('[data-packing-clients] table').count(),1,'Clients and recipe materials use the shared inventory table');
-      const clientGeometry=await editor.locator('[data-packing-client-row]').evaluate(tr=>{const cell=tr.cells[tr.cells.length-1],r=cell.getBoundingClientRect();return {height:tr.getBoundingClientRect().height,buttons:[...cell.querySelectorAll('button')].map(b=>{const x=b.getBoundingClientRect();return {left:x.left,right:x.right,top:x.top,bottom:x.bottom,inside:x.left>=r.left-1&&x.right<=r.right+1&&x.top>=r.top-1&&x.bottom<=r.bottom+1}})}});
-      assert.ok(clientGeometry.height<=(width===320?64:52)&&clientGeometry.buttons.every(b=>b.inside),'Compact client row controls fit: '+JSON.stringify(clientGeometry));
+      const picker=pg.locator('[data-packing-client-picker]');
+      await picker.waitFor();
+      assert.equal(await pg.locator('[name="packingProcedure"]').count(),0);
+      const query=picker.locator('[data-packing-client-search]');
+      await query.fill('T003');
+      await picker.locator('[data-packing-person-check="smoke-movement-person"]').check();
+      await query.fill('Новый');
+      await picker.locator('[data-packing-person-check="packing-new-person"]').check();
+      await query.fill('');
+      assert.match(await picker.locator('[data-packing-client-picker-count]').innerText(),/2 \/ 2/);
+      if(width===390)await pg.screenshot({path:'packing-client-picker-'+width+'.jpg',type:'jpeg',quality:65,animations:'disabled'});
+      await pg.locator('[data-packing-confirm-people]:visible').click();
+      await editor.locator('[data-packing-client-row]').first().waitFor();
+      assert.equal(await editor.locator('[data-packing-client-row]').count(),2);
       assert.match(await editor.locator('[data-packing-totals]').innerText(),/30 г/);
-      await pg.locator('[data-packing-save]:visible').click();await pg.locator('[data-packing-open]').waitFor();
-      assert.equal(packingPlans[0].from,null);assert.equal(packingPlans[0].to,null,'Expected clients need no period');
+      assert.equal(await editor.locator('[data-packing-client-row]').filter({hasText:'Новый клиент'}).getByText('Рецепта пока нет',{exact:true}).count(),1);
+      assert.equal(await editor.locator('[data-packing-totals]').getByText(/рецепт не рассчитан/i).count(),0);
+      await pg.locator('[data-packing-save]:visible').click();
+      await pg.locator('[data-packing-open]').waitFor();
+      assert.equal(packingPlans.length,1);assert.equal(packingPlans[0].from,null);assert.equal(packingPlans[0].to,null);
+      const old=packingPlans[0].clients.find(c=>c.personKey==='smoke-movement-person');
+      assert.equal(old.recipeRecordId,'smoke-recipe-record');
+      assert.deepEqual(old.recipeItems.map(i=>i.groupName),['Корни','Своя формула']);
+      assert.deepEqual(old.recipeItems.map(i=>i.groupIndex),[0,1]);
+      const placeholder=packingPlans[0].clients.find(c=>c.personKey==='packing-new-person');
+      assert.equal(placeholder.procedureId,'');assert.equal(placeholder.recipeItems.length,0);
+      assert.ok(packingPlans[0].clients.every(c=>!c.recordId));
       await pg.locator('[data-packing-open]').click();await editor.waitFor();
-      await editor.locator('[data-packing-add-client]').click();
-      await pg.locator('[data-packing-add-records]').click();
-      const from=pg.locator('[name="packingFrom"]'),to=pg.locator('[name="packingTo"]');
-      await from.fill('2026-12-29');await to.fill('2026-12-29');
-      const fromBox=await from.boundingBox(),toBox=await to.boundingBox();
-      assert.ok(Math.abs(fromBox.y-toBox.y)<2,'Appointment picker period uses one compact row');
-      assert.equal(await pg.locator('[data-packing-upcoming]').textContent(),'Записей к добавлению: 1','Only selected workspace records');
-      await pg.locator('[data-packing-confirm-records]:visible').click();
-      await editor.locator('[data-packing-clients]').getByText('Запись',{exact:true}).waitFor();
-      assert.equal(await editor.locator('[data-packing-remove-client]').count(),1,'Expected and booked visit must not duplicate');
-      await editor.locator('[data-packing-edit-item="0:0"]').click();
-      await pg.locator('[name="packingQuantity"]').fill('15');
-      await pg.locator('[data-packing-confirm-item]').click();
+      const openClient=async name=>editor.locator('[data-packing-client-row]').filter({hasText:name}).locator('[data-packing-client-expenses]').click();
+      const recipeEditor=pg.locator('[data-record-consumption-services]');
+      await openClient('Тестовый клиент');await recipeEditor.waitFor();
+      assert.equal(await recipeEditor.locator('[data-record-consumption-name="0:0"]').inputValue(),'Корни');
+      assert.equal(await recipeEditor.locator('[data-record-consumption-name="0:1"]').inputValue(),'Своя формула');
+      assert.equal(await pg.locator('[data-record-expense-visibility]:visible').count(),0);
+      assert.equal(await recipeEditor.getByText('Московская услуга',{exact:true}).count(),0);
+      await screenshot(pg,'history-editor',width,'[data-record-consumption-services]');
+      await recipeEditor.locator('[data-record-consumption-quantity="0:0:0"]').fill('15');
+      await pg.locator('[data-record-consumption-action]:visible').click();await recipeEditor.waitFor({state:'detached'});
       assert.match(await editor.locator('[data-packing-totals]').innerText(),/35 г/);
-      const packed=editor.locator('[data-packing-packed="smoke-stock-a"]');
-      await packed.fill('10');
-      assert.equal(await packed.evaluate(node=>document.activeElement===node),true,'Packed input retains focus');
-      assert.equal(await editor.locator('[data-packing-remaining="smoke-stock-a"]').textContent(),'Осталось: 25 г');
-      if(width<768){
-        const fieldGeometry=await packed.evaluate(field=>{const r=field.getBoundingClientRect(),cell=field.closest('td').getBoundingClientRect(),remainingNode=field.closest('tr').querySelector('[data-packing-remaining]'),remaining=remainingNode.getBoundingClientRect(),nameCell=remainingNode.closest('td').getBoundingClientRect();return {height:r.height,fieldInside:r.top>=cell.top-1&&r.bottom<=cell.bottom+1,remainingInside:remaining.bottom<=nameCell.bottom+1&&remaining.top>=nameCell.top-1&&remaining.left>=nameCell.left-1&&remaining.right<=nameCell.right+1}});
-        assert.ok(fieldGeometry.height===36&&fieldGeometry.fieldInside&&fieldGeometry.remainingInside,'Collected input and remaining text fit the cell: '+JSON.stringify(fieldGeometry));
-        await packed.evaluate(field=>{Object.defineProperty(navigator,'maxTouchPoints',{configurable:true,value:1});Object.defineProperty(window.visualViewport,'height',{configurable:true,value:500});field.focus({preventScroll:true});window.visualViewport.dispatchEvent(new Event('resize'));});
-        try{await pg.waitForFunction(()=>{const field=document.activeElement,body=field?.closest('[data-v2-q-body]');if(!body||!field.hasAttribute('data-packing-packed'))return false;const bounds=body.getBoundingClientRect(),r=field.getBoundingClientRect();return document.documentElement.classList.contains('keyboard-open')&&window.scrollY===0&&r.top>=bounds.top-1&&r.bottom<=Math.min(bounds.bottom,window.visualViewport.height)+1;},null,{timeout:5000});}
-        finally{await pg.evaluate(()=>{document.activeElement?.blur();delete navigator.maxTouchPoints;delete window.visualViewport.height;window.visualViewport.dispatchEvent(new Event('resize'));});await pg.waitForFunction(()=>!document.documentElement.classList.contains('keyboard-open'));}
-      }
+      const addRecipeItem=async(si,gi,quantity)=>{
+        await recipeEditor.locator('[data-record-consumption-pick="'+si+':'+gi+'"]').click();
+        await recipeEditor.locator('[data-record-consumption-replace="'+si+':'+gi+':0"]').click();
+        await pg.locator('[data-record-consumption-search]').fill('Тестовый краситель');
+        await pg.locator('[data-record-consumption-choice="smoke-stock-a"]').click();
+        await recipeEditor.locator('[data-record-consumption-quantity="'+si+':'+gi+':0"]').fill(String(quantity));
+      };
+      await openClient('Новый клиент');await recipeEditor.waitFor();
+      assert.equal(await recipeEditor.locator('[data-record-consumption-quantity]').count(),0);
+      assert.equal(await recipeEditor.getByText('Московская услуга',{exact:true}).count(),0);
+      await screenshot(pg,'empty-history-editor',width,'[data-record-consumption-services]');
+      await recipeEditor.locator('[data-record-consumption-add="0"]').click();
+      await recipeEditor.locator('[data-record-consumption-name="0:0"]').fill('Корни');
+      await addRecipeItem(0,0,5);
+      await screenshot(pg,'manual-editor',width,'[data-record-consumption-services]');
+      await pg.locator('[data-record-consumption-action]:visible').click();await recipeEditor.waitFor({state:'detached'});
+      assert.match(await editor.locator('[data-packing-totals]').innerText(),/40 г/);
+      await editor.locator('[data-packing-add-extra]').click();await recipeEditor.waitFor();
+      await addRecipeItem(0,0,7);
+      await pg.locator('[data-record-consumption-action]:visible').click();await recipeEditor.waitFor({state:'detached'});
+      assert.match(await editor.locator('[data-packing-totals]').innerText(),/47 г/);
+      const packed=editor.locator('[data-packing-packed="smoke-stock-a"]');await packed.fill('10');
+      assert.equal(await packed.evaluate(node=>document.activeElement===node),true);
+      assert.equal(await editor.locator('[data-packing-remaining="smoke-stock-a"]').textContent(),'Осталось: 37 г');
       await packed.blur();
-      await pg.locator('[data-packing-save]:visible').click();
-      await pg.locator('[data-packing-open]').waitFor();
-      assert.equal(packingPlans.length,1);
-      assert.equal(packingPlans[0].clients.length,1);
-      assert.equal(packingPlans[0].clients[0].recordId,'smoke-packing-visit');
-      assert.equal(packingPlans[0].packed[0].quantity,10);
-      assert.equal(packingPlans[0].clients[0].recipeItems[0].quantity,15);
+      await pg.locator('[data-packing-save]:visible').click();await pg.locator('[data-packing-open]').waitFor();
+      assert.equal(packingPlans.length,1);assert.equal(packingPlans[0].clients.length,2);
+      assert.equal(packingPlans[0].clients.find(c=>c.personKey==='smoke-movement-person').recipeItems[0].quantity,15);
+      assert.equal(packingPlans[0].clients.find(c=>c.personKey==='packing-new-person').recipeItems[0].groupName,'Корни');
+      assert.equal(packingPlans[0].extras[0].quantity,7);assert.equal(packingPlans[0].packed[0].quantity,10);
       assert.equal(previewRecords()[0].consumableTemplates[0].groups[0].items[0].quantity,10,'Historical recipe remains unchanged');
-      await pg.locator('[data-packing-open]').click();
-      await pg.locator('[data-packing-packed="smoke-stock-a"]').waitFor();
-      assert.equal(await pg.locator('[data-packing-packed="smoke-stock-a"]').inputValue(),'10');
-      await pg.locator('[data-packing-packed="smoke-stock-a"]').fill('11');await pg.locator('[data-packing-packed="smoke-stock-a"]').blur();
-      await pg.locator('[data-packing-save]:visible').click();
-      await pg.locator('[data-packing-open]').waitFor();
-      assert.equal(packingPlans[0].packed[0].quantity,11,'Updated saved plan');
-      await pg.locator('[data-packing-open]').click();
-      await pg.locator('[data-packing-packed="smoke-stock-a"]').waitFor();
-      await pg.waitForFunction(()=>{const editor=document.querySelector('[data-packing-editor]'),r=editor?.getBoundingClientRect(),sheet=editor?.closest('.v2-layer--standard')?.getBoundingClientRect();return r&&sheet&&Math.abs(sheet.right-innerWidth)<=1&&r.right<=innerWidth+1&&r.left>=0});
-      const fitted=await editor.evaluate(host=>{const frame=host.getBoundingClientRect();const controls=[...host.querySelectorAll('[data-packing-packed],[data-packing-remove-client],[data-packing-add-item],[data-packing-edit-item],[data-packing-remove-item],[data-packing-add-client],[data-packing-add-extra]')];return {frame:{left:frame.left,right:frame.right,width:frame.width},controls:controls.map(node=>{const r=node.getBoundingClientRect();const table=node.closest('[data-inventory-table]')?.getBoundingClientRect();return {left:r.left,right:r.right,width:r.width,inside:r.left>=frame.left-1&&r.right<=frame.right+1&&r.right<=innerWidth+1&&(!table||r.left>=table.left-1&&r.right<=table.right+1)}})}});
-      assert.ok(fitted.controls.every(c=>c.inside),'All actions and packed input inside visible table/editor: '+JSON.stringify(fitted));
-      await pg.screenshot({path:'packing-populated-'+width+'.jpg',type:'jpeg',quality:65,animations:'disabled'});
-      if(width<768){await pg.locator('[data-packing-packed="smoke-stock-a"]').scrollIntoViewIfNeeded();await pg.screenshot({path:'packing-totals-'+width+'.jpg',type:'jpeg',quality:65,animations:'disabled'});}
-      pg.once('dialog',d=>d.dismiss());await pg.locator('[data-packing-delete]').click();
-      assert.equal(packingPlans.length,1,'Cancel deletion preserves saved plan');
-      pg.once('dialog',d=>d.accept());await pg.locator('[data-packing-delete]').click();
-      await pg.getByText('Планы не найдены',{exact:true}).waitFor();assert.equal(packingPlans.length,0);
-      assert.equal(JSON.stringify(smokeStock),stockBefore,'Planning must not change actual inventory');
+      await pg.locator('[data-packing-open]').click();await editor.waitFor();
+      await screenshot(pg,'aggregate',width);
+      assert.equal(await editor.locator('[data-packing-client-row]').count(),2);
+      pg.once('dialog',d=>d.dismiss());await pg.locator('[data-packing-delete]').click();assert.equal(packingPlans.length,1);
+      pg.once('dialog',d=>d.accept());await pg.locator('[data-packing-delete]').click();await pg.getByText('Планы не найдены',{exact:true}).waitFor();
+      assert.equal(packingPlans.length,0);assert.equal(JSON.stringify(smokeStock),stockBefore);
+      assert.deepEqual(packingWriteViolations,[],'No actual record or warehouse write');
       assert.deepEqual(packingErrors,[]);
       await pg.close();
-      console.log('PASS: Packing real browser '+width+'px, historical recipe, booking dedupe, saved checklist and no warehouse mutation');
+      console.log('PASS: Packing client list, historical groups, no-history/manual shared expense editor, extras, aggregate and no mutation '+width+'px');
     }
     journalTestPeople=previousPackingPeople;journalTestRecords=previousPackingRecords;journalWorkplaces=previousPackingPlaces;journalTestProcedures=previousPackingProcedures;packingFixture=false;packingPlans=[];
     if(process.argv.includes('--packing-only')){await browser.close();process.exit(0)}

@@ -6,12 +6,20 @@ const number=value=>value==null||text(value)===''?NaN:Number(value);
 const round=value=>Math.round(value*1000)/1000;
 const personKeys=record=>[record?.person?.key,record?.person?.id].map(text).filter(Boolean);
 const moment=record=>text(record?.date).slice(0,10)+'T'+(text(record?.from)||'00:00');
+const groupMeta=row=>({...((typeof row.groupName==='string')?{groupName:row.groupName}:{}),...(Number.isInteger(row.groupIndex)&&row.groupIndex>=0?{groupIndex:row.groupIndex}:{})});
+export const flattenRecipeGroups=groups=>list(groups).flatMap((group,groupIndex)=>list(group.items).filter(item=>item&&[item.itemId,item.itemName,item.name].some(v=>text(v))).map(item=>({...item,groupIndex,groupName:text(group.name)})));
+export function recipeGroups(items){
+  const groups=new Map();
+  for(const item of list(items)){const index=Number.isInteger(item.groupIndex)?item.groupIndex:0;if(!groups.has(index))groups.set(index,{name:text(item.groupName),items:[]});groups.get(index).items.push({...item});}
+  return [...groups.entries()].sort(([a],[b])=>a-b).map(([,group])=>group);
+}
+export function isPastRecipeRecord(record,date){const day=text(record.date).slice(0,10);return record.status!=='cancelled'&&record.attendance!=='no-show'&&day&&(!date||day<date||day===date&&(record.completed||record.attendance==='arrived'||record.consumablesPosted===true));}
 export function recipeChoices(records,personIds,procedureId,excludedRecordId=''){
   const identities=new Set(personIds.map(text).filter(Boolean));
-  return list(records).filter(record=>text(record.id)!==excludedRecordId&&record.status!=='cancelled'&&personKeys(record).some(id=>identities.has(id)))
+  return list(records).filter(record=>text(record.id)!==excludedRecordId&&record.status!=='cancelled'&&record.attendance!=='no-show'&&personKeys(record).some(id=>identities.has(id)))
     .sort((a,b)=>moment(b).localeCompare(moment(a))).flatMap(record=>{
       const template=list(record.consumableTemplates).find(template=>text(template.procedureId)===text(procedureId));
-      const items=list(template?.groups).flatMap(group=>list(group.items)).filter(item=>item&&[item.itemId,item.itemName,item.name].some(v=>text(v)));
+      const items=flattenRecipeGroups(template?.groups);
       return items.length?[{id:text(record.id),date:record.date,from:record.from,items}]:[];
     });
 }
@@ -20,14 +28,14 @@ export function normalizeRecipe(items,catalog,{allowUnresolved=false}={}){
   return list(items).map(row=>{
     const item=mapped.get(text(row.itemId));
     const quantity=number(row.quantity),unit=canonicalInventoryUnit(row.unit)||'';
-    const unresolved={itemId:text(row.itemId)||null,itemName:text(row.itemName||row.name||item?.name||row.itemId)||'Неизвестный расходник',quantity:Number.isFinite(quantity)&&quantity>0?quantity:null,unit};
+    const unresolved={itemId:text(row.itemId)||null,itemName:text(row.itemName||row.name||item?.name||row.itemId)||'Неизвестный расходник',quantity:Number.isFinite(quantity)&&quantity>0?quantity:null,unit,...groupMeta(row)};
     try{
       if(!item)throw Error('В рецепте есть отсутствующая складская позиция. Выберите её вручную.');
       if(!(quantity>0))throw Error('В рецепте есть позиция без количества. Укажите её вручную.');
       if(!unit)throw Error('В рецепте неизвестная единица расхода.');
       const converted=stockQuantityForUnit(item,quantity,unit,false);
       if(!(converted>0)||!Number.isFinite(converted))throw Error('Не удалось пересчитать единицу рецепта.');
-      return {itemId:text(item.itemId),quantity,unit};
+      return {itemId:text(item.itemId),quantity,unit,...groupMeta(row)};
     }catch(error){if(allowUnresolved)return unresolved;throw error;}
   });
 }
@@ -46,6 +54,45 @@ export function addPlannedClient(rows,next,identityKeys=key=>[key]){
   }else if(rows.some(same))return rows;
   return [...rows,next];
 }
+export function latestExpectedClient(person,records,procedures,personIds,date,catalog){
+  const ids=new Set(personIds.map(text)),byProcedure=new Map(procedures.map(p=>[text(p.id),p]));
+  const visit=list(records).filter(r=>isPastRecipeRecord(r,date)&&personKeys(r).some(key=>ids.has(key)))
+    .sort((a,b)=>moment(b).localeCompare(moment(a))).find(r=>list(r.consumableTemplates).some(t=>byProcedure.has(text(t.procedureId))&&flattenRecipeGroups(t.groups).length));
+  const personName=[person.name,person.surname].filter(Boolean).join(' ')||text(person.id)||text(person.key);
+  const base={personKey:text(person.key),personName,recordId:null};
+  if(!visit)return [{...base,key:crypto.randomUUID(),procedureId:'',procedureName:'',recipeRecordId:null,recipeItems:[]}];
+  return list(visit.consumableTemplates).filter(t=>byProcedure.has(text(t.procedureId))&&flattenRecipeGroups(t.groups).length).map(t=>{
+    const procedure=byProcedure.get(text(t.procedureId));
+    return {...base,key:crypto.randomUUID(),procedureId:text(t.procedureId),procedureName:text(procedure.name||procedure.title)||text(t.procedureId),recipeRecordId:text(visit.id),recipeItems:normalizeRecipe(flattenRecipeGroups(t.groups),catalog,{allowUnresolved:true})};
+  });
+}
+const sameIdentity=(left,right,identityKeys)=>Boolean(left&&right)&&(identityKeys(left).includes(right)||identityKeys(right).includes(left));
+export function groupPackingClients(rows,identityKeys=key=>[key]){
+  const groups=[];
+  for(const row of list(rows)){
+    const group=groups.find(g=>row.recordId?g.recordId===row.recordId:!g.recordId&&sameIdentity(g.personKey,row.personKey,identityKeys));
+    if(group)group.rows.push(row);
+    else groups.push({key:row.key,personKey:row.personKey,personName:row.personName,recordId:row.recordId||null,rows:[row]});
+  }
+  return groups;
+}
+export function addExpectedClients(rows,next,identityKeys=key=>[key]){
+  const person=next[0];
+  return !person||rows.some(row=>sameIdentity(row.personKey,person.personKey,identityKeys))?rows:[...rows,...next];
+}
+export function mergeBookedClients(rows,booked,identityKeys=key=>[key]){
+  let result=[...rows];
+  for(const visit of groupPackingClients(booked,identityKeys)){
+    const existing=result.filter(r=>r.recordId===visit.recordId);
+    const expected=existing.length?[]:result.filter(r=>!r.recordId&&sameIdentity(r.personKey,visit.personKey,identityKeys));
+    const retained=expected.filter(r=>text(r.procedureId)||list(r.recipeItems).length).map(r=>({...r,recordId:visit.recordId}));
+    if(expected.length)result=result.filter(r=>!expected.includes(r)).concat(retained);
+    // A selected real visit replaces one expected visit; local recipe edits take precedence.
+    const current=[...existing,...retained];
+    result.push(...visit.rows.filter(row=>!current.some(c=>c.procedureId===row.procedureId)));
+  }
+  return result;
+}
 export function packingTotals(plan,catalog){
   const items=new Map(catalog.map(item=>[text(item.itemId),item]));
   const required=new Map(),packed=new Map(),warnings=[];
@@ -63,8 +110,7 @@ export function packingTotals(plan,catalog){
     }
   };
   list(plan.clients).forEach(row=>{
-    const label=row.personName+' · '+row.procedureName;
-    if(!list(row.recipeItems).length)warnings.push(label+': рецепт не рассчитан');
+    const label=[row.personName,row.procedureName].filter(Boolean).join(' · ');
     accumulate(required,row.recipeItems,label);
   });
   accumulate(required,plan.extras,'Дополнительно');
