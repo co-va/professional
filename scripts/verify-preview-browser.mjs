@@ -1029,7 +1029,10 @@ try {
       await pg.goto(target,{waitUntil:'domcontentloaded'});
       const shell=pg.locator('[data-v2-app].v2-app--workspace');
       await shell.waitFor({timeout:30000});
-      await pg.locator('[data-journal-view]').first().waitFor({state:'visible',timeout:20000});
+      await pg.locator('[data-v2-workspace-surface]').waitFor({state:'attached',timeout:20000});
+      // Desktop Journal uses its dedicated calendar, not the mobile journal-view marker.
+      if(width>=768)await shell.locator('[data-v2-root-item="inventory"]').waitFor({state:'visible',timeout:20000});
+      else await shell.locator('[data-v2-edge-swipe].is-active').waitFor({state:'visible',timeout:20000});
       const welcome=pg.locator('[data-modal][data-v2-layer-kind="top"]');
       for(const node of (await welcome.all()).reverse())await node.evaluate(n=>n.v2Close?.());
       if(width<768){
@@ -1045,7 +1048,7 @@ try {
       const sentinel=shell.locator('[data-v2-secondary-item="packing"]');
       if(!await sentinel.isVisible())await shell.locator('[data-v2-root-item="inventory"]').click();
       await sentinel.click();
-      await pg.getByText('Планы не найдены',{exact:true}).waitFor();
+      try{await pg.getByText('Планы не найдены',{exact:true}).waitFor()}catch(e){console.error('Packing app diagnostics',width,await pg.evaluate(()=>({hash:location.hash,body:document.body.innerText.slice(0,2000),nav:[...document.querySelectorAll('[data-v2-secondary-item]')].map(n=>n.dataset.v2SecondaryItem)})),packingErrors);throw e}
       assert.equal(await pg.locator('[data-packing-search]:visible').count(),1);
       assert.equal(await pg.locator('[data-packing-filter]:visible').count(),1);
       assert.equal(await pg.locator('[data-packing-sort]:visible').count(),1);
