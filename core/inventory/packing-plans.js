@@ -37,7 +37,7 @@ function openPackingEditor(current,onSaved){
   const records=getRecords();
   const draft=clone(current||{id:crypto.randomUUID(),name:'',workplaceId:'',storageLocationId:'',from:today(),to:today(),clients:[],extras:[],packed:[]});
   const body=['<div class="form-grid" data-packing-editor>',
-    field({name:'packingName',label:'Название',value:draft.name,required:true,maxlength:'200'}),
+    field({name:'packingName',label:'Название',value:draft.name,required:true,maxlength:'160'}),
     pick('packingWorkplace','Рабочее пространство',places.map(p=>option(p.key,[p.name,p.city].filter(Boolean).join(' · '))),draft.workplaceId),
     pick('packingStorage','Остаток в месте назначения',locations.map(p=>option(p.locationId,storageName(p))),draft.storageLocationId),
     field({name:'packingFrom',label:'С',type:'date',value:draft.from}),
@@ -72,7 +72,7 @@ function openPackingEditor(current,onSaved){
     const remaining=rows.filter(r=>!draft.clients.some(c=>c.recordId===r.recordId&&c.procedureId===r.procedureId));
     host.querySelector('[data-packing-upcoming]').textContent='Записей к добавлению: '+new Set(remaining.map(r=>r.recordId)).size;
   };
-  const choices=row=>recipeChoices(records,identities(row.personKey),row.procedureId,row.recordId||'');
+  const choices=row=>recipeChoices(records,identities(row.personKey),row.procedureId).sort((a,b)=>Number(b.id===row.recordId)-Number(a.id===row.recordId));
   const applyRecipe=(row,id)=>{
     const choice=choices(row).find(r=>r.id===id);
     if(!choice)throw Error('Рецепт недоступен');
