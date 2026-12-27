@@ -104,7 +104,7 @@ function openPackingEditor(current,onSaved){
       {key:'need',label:'Расход',render:r=>escapeHtml(amount(r.need,r))},
       {key:'have',label:'На месте',render:r=>escapeHtml(amount(r.have,r))},
       {key:'collect',label:'Собрать',render:r=>'<strong>'+escapeHtml(amount(r.collect,r))+'</strong>'+(r.packages!==null?'<br><small>'+escapeHtml('≈ '+r.packages+' '+r.packageUnit)+'</small>':'')},
-      {key:'gathered',label:'Собрано',render:r=>field({name:'packed_'+r.itemId,label:'Собрано',type:'number',min:'0',step:'0.001',inputmode:'decimal',value:r.gathered||'',data:'data-packing-packed="'+escapeHtml(r.itemId)+'"'})},
+      {key:'gathered',label:'Собрано',render:r=>field({name:'packed_'+r.itemId,label:'Собрано',type:'number',min:'0',step:'0.001',inputmode:'decimal',value:r.gathered||'',data:'data-packing-packed="'+escapeHtml(r.itemId)+'"'})+'<small data-packing-remaining="'+escapeHtml(r.itemId)+'">'+escapeHtml('Осталось: '+amount(r.remaining,r))+'</small>'},
     ];
     const mobileColumns=[
       {key:'name',render:r=>'<strong>'+escapeHtml(r.name)+'</strong><br><span>'+escapeHtml('Расход: '+amount(r.need,r)+' · На месте: '+amount(r.have,r))+'</span><br><strong>'+escapeHtml('Собрать: '+amount(r.collect,r))+'</strong>'+(r.packages!==null?'<br><small>'+escapeHtml('≈ '+r.packages+' '+r.packageUnit)+'</small>':'')},
@@ -144,12 +144,17 @@ function openPackingEditor(current,onSaved){
       try{applyRecipe(row,event.target.value);error.textContent='';}catch(err){fail(err)}
       renderDetails();
     }
+  });
+  host.addEventListener('input',event=>{
     const id=event.target.dataset.packingPacked;
     if(id!==undefined){
       const item=stock.find(i=>text(i.itemId)===id),value=Number(event.target.value);
       if(!item||!Number.isFinite(value)||value<0){fail('Укажите неотрицательное количество');return}
       draft.packed=draft.packed.filter(row=>row.itemId!==id);
       if(value>0)draft.packed.push({itemId:id,quantity:value,unit:canonicalInventoryUnit(item.unit)||item.unit});
+      const remaining=packingTotals(draft,stock).rows.find(row=>row.itemId===id);
+      const output=[...totals.querySelectorAll('[data-packing-remaining]')].find(node=>node.dataset.packingRemaining===id);
+      if(output&&remaining)output.textContent='Осталось: '+qty(remaining.remaining)+' '+remaining.unit;
     }
   });
   host.addEventListener('click',event=>{
