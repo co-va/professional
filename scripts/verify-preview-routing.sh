@@ -4,7 +4,7 @@ tmp="$(mktemp -d)"
 cid=""
 cleanup() { if [ -n "$cid" ]; then docker rm -f "$cid" >/dev/null 2>&1 || true; fi; sudo rm -rf "$tmp"; }
 trap cleanup EXIT
-preview='professional-volokovykh.msk1.amvera.dev'
+preview='professional-volokovykh.msk1.amvera.tech'
 base='http://127.0.0.1:3000'
 git clone --quiet --bare . "$tmp/fixture.git"
 git --git-dir="$tmp/fixture.git" update-ref refs/heads/staging HEAD
@@ -37,6 +37,11 @@ check() {
   grep -qi '^Cache-Control:.*no-store' "$tmp/headers"
 }
 check / text/html
+alias='professional-volokovykh.msk1.amvera.dev'
+curl -fsS -H "Host: $alias" -D "$tmp/alias-headers" "$base/__preview_revision" -o "$tmp/alias-revision"
+grep -qi '^X-CO-VA-Preview: staging' "$tmp/alias-headers"
+test "$(cat "$tmp/alias-revision")" = "$expected"
+test "$(curl -sS -H "Host: $alias" -X POST -o /dev/null -w '%{http_code}' "$base/professional.js")" = 403
 grep -q '/assets/' "$tmp/body"
 if grep -q 'src="professional.js"' "$tmp/body"; then exit 1; fi
 check /__preview_revision text/plain

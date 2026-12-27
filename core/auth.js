@@ -1,4 +1,4 @@
-import { API_BASE } from './environment.js';
+import { API_BASE,isProfessionalPreviewHost } from './environment.js';
 
 const TOKEN_KEY = 'va-tools.auth.token';
 const SESSION_CHECK_TIMEOUT_MS = 12000;
@@ -40,7 +40,7 @@ function defaultReadTimeout(path) {
 // under the original request deadline. Never retry financial mutations.
 function shouldRetryPreviewRead(path, method) {
   return typeof location !== 'undefined'
-    && location.hostname === 'professional-volokovykh.msk1.amvera.dev'
+    && isProfessionalPreviewHost(location.hostname)
     && API_BASE === '/api'
     && method === 'GET'
     && (path === '/auth/me' || path === '/loyalty/personal-accounts');

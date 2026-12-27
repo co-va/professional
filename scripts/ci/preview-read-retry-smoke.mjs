@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-Object.defineProperty(globalThis, 'location', { configurable: true, value: { hostname: 'professional-volokovykh.msk1.amvera.dev' } });
+Object.defineProperty(globalThis, 'location', { configurable: true, value: { hostname: 'professional-volokovykh.msk1.amvera.tech' } });
 const store = new Map([['va-tools.auth.token', 'synthetic-token']]);
 Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
   getItem: key => store.get(key) ?? null,
@@ -44,6 +44,14 @@ assert.equal(calls.length, 1);
 setup([500]);
 assert.equal((await apiRequest('/profile')).status, 500);
 assert.equal(calls.length, 1);
+const {resolveApiBase,resolveRuntimeEnvironment}=await import('../../core/environment.js');
+for(const suffix of ['tech','dev']){
+  const host='professional-volokovykh.msk1.amvera.'+suffix;
+  assert.equal(resolveApiBase({hostname:host}),'/api');
+  assert.equal(resolveRuntimeEnvironment({hostname:host}),'production');
+  globalThis.location.hostname=host;setup([503,200],{account:{id:'synthetic-account'}});
+  assert.equal((await getCurrentAccount()).account.id,'synthetic-account');assert.equal(calls.length,2);
+}
 globalThis.location.hostname = 'prof.va-tools.ru';
 setup([500]);
 assert.equal((await apiRequest('/auth/me')).status, 500);
