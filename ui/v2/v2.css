@@ -2963,5 +2963,13 @@ html.keyboard-open{--ui-order-end-clearance:var(--v2-z-body-section-gap,20px)}
    reconciliation line has the full row width on a phone. */
 .inventory-stocktake-q .stocktake-reconciliation-summary{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 12px;padding:4px 8px;font-size:14px;color:var(--text);border-bottom:1px solid var(--border);min-width:0}
 .inventory-stocktake-q [data-stock-audit-difference]{font-weight:600;white-space:normal;overflow-wrap:anywhere}
-.v2-app--workspace .inventory-stocktake-q :is([data-stock-audit-table] td[data-table-column="auditDifference"],[data-packing-totals] td[data-table-column="gathered"],[data-packing-totals] td[data-table-column="name"],[data-packing-clients] td[data-table-column="name"],[data-packing-extras] td[data-table-column="name"]){height:auto;max-height:none;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;word-break:normal;line-height:16px;vertical-align:middle;padding-inline:4px}
+.v2-app--workspace .inventory-stocktake-q :is([data-stock-audit-table] td[data-table-column="auditDifference"],[data-packing-totals] td[data-table-column="gathered"],[data-packing-totals] td[data-table-column="reserve"],[data-packing-totals] td[data-table-column="collect"],[data-packing-totals] td[data-table-column="name"],[data-packing-clients] td[data-table-column="name"],[data-packing-extras] td[data-table-column="name"]){height:auto;max-height:none;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;word-break:normal;line-height:16px;vertical-align:middle;padding-inline:4px}
 .v2-app--workspace .inventory-stocktake-q [data-stock-audit-table] td[data-table-column="auditDifference"]>:is([data-stock-audit-difference],.ui-list__secondary){display:block;max-width:100%;height:auto;max-height:none;white-space:normal;overflow:visible;overflow-wrap:anywhere;text-overflow:clip;line-height:16px;margin:0;color:var(--text)}
+
+/* Packing uses the existing compact table and 36px input cells. A paired
+   reserve has two controls; let the enclosing native row contain them. */
+.v2-app--workspace .inventory-stocktake-q [data-packing-totals] td:is([data-table-column="reserve"],[data-table-column="gathered"])>:is(.form-grid,.stock-inline-cell){max-height:none;overflow:visible}
+.v2-app--workspace .inventory-stocktake-q [data-packing-reserve-fields]{gap:4px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.v2-app--workspace .inventory-stocktake-q [data-packing-reserve-fields]:not(.form-grid--two){grid-template-columns:minmax(0,1fr)}
+.v2-app--workspace .inventory-stocktake-q [data-packing-totals] .stock-inline-cell input[type="number"]{min-width:0;padding:2px;box-sizing:border-box}
+.v2-app--workspace .inventory-stocktake-q [data-packing-totals] td[data-table-column="collect"] strong{white-space:normal;overflow-wrap:anywhere;max-height:none}
