@@ -36,6 +36,9 @@ function setRootPixel(name, value) {
 function recordExpenseField(field) {
   return field?.closest?.('.record-consumption-q') && field.matches?.(EDITABLE_SELECTOR);
 }
+function recordQuantityField(field) {
+  return recordExpenseField(field) && field.matches('[data-record-consumption-quantity]');
+}
 function touchWebKit() {
   return /iPad|iPhone|iPod/.test(window.navigator?.userAgent || '')
     || (/Macintosh/.test(window.navigator?.userAgent || '') && window.navigator?.maxTouchPoints > 1);
@@ -51,7 +54,7 @@ function releaseRecordFocusRoom() {
   if(recordFocusRoom){recordFocusRoom.style.removeProperty('--ui-record-focus-room');recordFocusRoom=null;}
 }
 function prepareRecordField(field) {
-  if(!recordExpenseField(field))return;
+  if(!recordQuantityField(field))return;
   const area=field.closest('[data-v2-q-body]');
   if(!area)return; // The product search has its own viewport-anchored menu.
   const bounds=area.getBoundingClientRect();
@@ -269,7 +272,7 @@ function keepFocusedFieldVisible() {
   const bounds = area.getBoundingClientRect();
   const fieldBounds = field.getBoundingClientRect();
   const vv = viewport();
-  const visibleBottom = recordExpenseField(field)
+  const visibleBottom = recordExpenseField(field)&&touchWebKit()&&Math.abs(Number(vv?.scale||1)-1)<.02
     ? Number(vv?.height || window.innerHeight || 0)
     : Number(vv?.offsetTop || 0) + Number(vv?.height || window.innerHeight || 0);
   const tableHeader = area === tableRail ? tableRail.querySelector('thead')
@@ -356,18 +359,18 @@ function onViewportChange() {
 // a long press, and do not replace the input with a proxy.
 document.addEventListener('touchstart',event=>{
   const field=event.target,touch=event.changedTouches?.[0];
-  recordTouch=touchWebKit()&&event.touches?.length===1&&touch&&recordExpenseField(field)&&field!==document.activeElement
+  recordTouch=touchWebKit()&&event.touches?.length===1&&touch&&recordQuantityField(field)&&field!==document.activeElement
     ? {field,id:touch.identifier,x:touch.clientX,y:touch.clientY,at:performance.now()} : null;
 },{capture:true,passive:true});
 document.addEventListener('touchmove',event=>{
   if(!recordTouch)return;
-  const touch=[...event.changedTouches].find(t=>t.identifier===recordTouch.id);
+  const touch=Array.from(event.changedTouches||[]).find(t=>t.identifier===recordTouch.id);
   if(!touch||Math.hypot(touch.clientX-recordTouch.x,touch.clientY-recordTouch.y)>8)recordTouch=null;
 },{capture:true,passive:true});
 document.addEventListener('touchcancel',()=>{recordTouch=null;},{capture:true,passive:true});
 document.addEventListener('touchend',event=>{
   const tap=recordTouch;recordTouch=null;
-  if(!tap||!event.cancelable||event.defaultPrevented||!tap.field.isConnected||performance.now()-tap.at>450)return;
+  if(!tap||!event.cancelable||event.defaultPrevented||!tap.field.isConnected||!recordQuantityField(tap.field)||performance.now()-tap.at>450)return;
   const touch=[...event.changedTouches].find(t=>t.identifier===tap.id);
   if(!touch||Math.hypot(touch.clientX-tap.x,touch.clientY-tap.y)>8)return;
   event.preventDefault();

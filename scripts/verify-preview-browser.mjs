@@ -1014,7 +1014,7 @@ try {
     journalTestProcedures=[{id:'smoke-journal-service',name:'Окраска',workplaces:[{workplaceId:'smoke-day-a'}]}];
     journalTestRecords=[{id:'smoke-keyboard-record',workplaceId:'smoke-day-a',date:'2026-01-05',from:'10:00',to:'11:00',
       person:{key:'smoke-journal-person',name:'Тестовый клиент'},procedures:[{id:'smoke-journal-service',name:'Окраска',cost:9000}],
-      consumablesNote:'Примечание исторического рецепта',consumableTemplates:[{procedureId:'smoke-journal-service',groups:Array.from({length:14},(_,index)=>({name:index%2?'Длина':'Корни',items:[{itemId:'smoke-stock-a',quantity:10+index,unit:'г'},{itemId:'smoke-stock-b',quantity:20+index,unit:'мл'}]}))}]}];
+      consumablesNote:'Примечание исторического рецепта',consumableTemplates:[{procedureId:'smoke-journal-service',groups:Array.from({length:14},(_,index)=>({name:index%2?'Длина':'Корни',items:[{itemId:'smoke-stock-b',quantity:10+index,unit:'мл'},{itemId:'smoke-stock-a',quantity:20+index,unit:'г'}]}))}]}];
     const original=JSON.stringify(journalTestRecords),stockBefore=JSON.stringify(smokeStock);
     const engines=[['chromium',browser]];
     if(process.argv.includes('--record-keyboard-webkit')){const {webkit}=await import('playwright');engines.push(['webkit',await webkit.launch()]);}
@@ -1040,9 +1040,21 @@ try {
         return routeFixture(route);
       });
       await pg.goto(target,{waitUntil:'domcontentloaded'});
-      await pg.locator('[data-v2-app].v2-app--workspace').waitFor({timeout:30000});
-      await pg.locator('[data-journal-view]').first().waitFor({state:'attached',timeout:20000});
+      const shell=pg.locator('[data-v2-app].v2-app--workspace');await shell.waitFor({timeout:30000});
+      await pg.locator('[data-v2-workspace-surface]').waitFor({state:'attached',timeout:20000});
       for(const node of (await pg.locator('[data-modal][data-v2-layer-kind="top"]').all()).reverse())await node.evaluate(n=>n.v2Close?.());
+      if(!await pg.locator('[data-journal-view]').first().isVisible()){
+        const edge=shell.locator('[data-v2-edge-swipe].is-active');
+        if(!await shell.evaluate(n=>n.classList.contains('is-deck-open'))){
+          for(let attempt=0;attempt<3;attempt++){
+            await edge.waitFor({state:'visible',timeout:20000});const box=await edge.boundingBox(),x=box.x+Math.min(8,box.width/2),y=box.y+box.height/2;
+            await pg.mouse.move(x,y);await pg.mouse.down();await pg.mouse.move(x+240,y,{steps:12});await pg.mouse.up();
+            try{await pg.waitForFunction(()=>document.querySelector('[data-v2-app]').classList.contains('is-deck-open'),null,{timeout:2000});break}catch(e){if(attempt===2)throw e}
+          }
+        }
+        await shell.locator('[data-v2-root-item="journal"]').click({timeout:20000});
+      }
+      await pg.locator('[data-journal-view]').first().waitFor({state:'attached',timeout:20000});
       await pg.evaluate(()=>window.dispatchEvent(new CustomEvent('professional:desktop-journal-date',{detail:{date:new Date(2026,0,5,12)}})));
       await pg.locator('[data-journal-timeline-host] [data-time-usage="smoke-keyboard-record"]').click({timeout:30000});
       await pg.locator('.record-view-q [data-record-view-consumables]').click();
@@ -1065,7 +1077,7 @@ try {
       await last.tap();
       assert.equal(await last.evaluate(node=>node===document.activeElement),true,'Real touch focuses actual gram field');
       const tapped=await pg.evaluate(()=>window.__recordFocusAt.at(-1));
-      assert.ok(tapped.bottom<=480,'Low last row revealed in body before native focus '+JSON.stringify(tapped));
+      assert.ok(tapped.bottom<=448,'Low last row revealed in body before native focus '+JSON.stringify(tapped));
       await pg.evaluate(()=>window.__keyboardViewport(460,140));
       await pg.waitForFunction(()=>document.documentElement.classList.contains('keyboard-open'));
       await pg.waitForFunction(()=>{const r=document.querySelector('[data-record-consumption-quantity="0:13:1"]').getBoundingClientRect();return r.bottom<=458&&r.top>160});
@@ -1081,6 +1093,9 @@ try {
       await previous.tap();await previous.fill('72');
       assert.equal(await previous.evaluate(node=>node===document.activeElement),true);
       assert.equal(await last.inputValue(),'71');
+      // Native keyboard next/previous is a focus transition without a tap.
+      await last.focus();await pg.waitForFunction(()=>document.activeElement?.dataset.recordConsumptionQuantity==='0:13:1');
+      await previous.focus();await pg.waitForFunction(()=>document.activeElement?.dataset.recordConsumptionQuantity==='0:13:0');
       await pg.evaluate(()=>window.__keyboardViewport(844,0));await pg.waitForTimeout(100);
       await pg.evaluate(()=>window.__keyboardViewport(460,80));await pg.waitForFunction(()=>document.documentElement.classList.contains('keyboard-open'));
       const during=await snapshot();
