@@ -1,0 +1,109 @@
+name: Verify integrated historical Record hotfix
+on:
+  push:
+    branches: [verify/historical-record-hotfix-20261228]
+permissions:
+  contents: read
+jobs:
+  focused-browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 7250884462372de4199ecfc4435de47c4e731502
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: test "$(git rev-parse HEAD)" = "7250884462372de4199ecfc4435de47c4e731502"
+      - run: npm install --no-save --no-package-lock esbuild@0.25.12 playwright@1.56.1 eslint@9.39.1 globals@16.5.0 postcss@8.5.6
+      - run: npx playwright install --with-deps chromium webkit
+      - run: |
+          node scripts/ci/shared-keyboard-layout-smoke.mjs
+          node scripts/ci/historical-procedure-correction-smoke.mjs
+          node scripts/audit-professional-clean.mjs
+          node scripts/check-light-entry.mjs
+          node scripts/check-ui-contract.mjs
+          node scripts/guard-shared-ui.mjs
+          node scripts/release/verify-closures.mjs
+          node scripts/audit-professional-clean.mjs --symbols
+      - name: Real historical Record native touch on WebKit and Chromium
+        run: |
+          echo '127.0.0.1 professional-volokovykh.msk1.amvera.tech' | sudo tee -a /etc/hosts
+          PROFESSIONAL_PREVIEW_BUILD=1 node scripts/build-web.mjs
+          python3 -m http.server 3000 --bind 127.0.0.1 --directory dist >/tmp/record-http.log 2>&1 &
+          trap 'kill $! || true' EXIT
+          for i in $(seq 1 10); do curl -fsS http://127.0.0.1:3000/ >/dev/null && break; sleep 1; done
+          node scripts/verify-preview-browser.mjs http://professional-volokovykh.msk1.amvera.tech:3000/ --local --record-keyboard-only --record-keyboard-webkit
+      - name: Screenshot evidence
+        if: always()
+        run: |
+          node --input-type=module -e "import{readdirSync,readFileSync}from'node:fs';for(const f of readdirSync('.').filter(f=>/^record-keyboard-.*\\.jpg$/.test(f)))console.log('RECORD_VISUAL_'+f.replace(/\\.jpg$/,'')+'='+readFileSync(f).toString('base64'));"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: record-keyboard-browser
+          path: record-keyboard-*.jpg
+          if-no-files-found: ignore
+  full-regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 7250884462372de4199ecfc4435de47c4e731502
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: test "$(git rev-parse HEAD)" = "7250884462372de4199ecfc4435de47c4e731502"
+      - run: npm install --no-save --no-package-lock esbuild@0.25.12 playwright@1.56.1 eslint@9.39.1 globals@16.5.0 postcss@8.5.6
+      - run: npx playwright install chromium
+      - name: Full native app and existing Record regression
+        run: |
+          node scripts/ci/historical-procedure-correction-smoke.mjs
+          docker build --progress=plain -t professional-release .
+          docker run --rm professional-release nginx -t
+          bash scripts/verify-image-runtime.sh professional-release
+          bash scripts/verify-preview-routing.sh
+  paired-core:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 7250884462372de4199ecfc4435de47c4e731502
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Checkout exact paired Core
+        run: |
+          test "$(git rev-parse HEAD)" = "7250884462372de4199ecfc4435de47c4e731502"
+          git init -q "$RUNNER_TEMP/core"
+          git -C "$RUNNER_TEMP/core" fetch --no-tags --depth=1 https://github.com/co-va/core.git 627bf568d2290a2d93041d9253720eb6ed5bf6f7
+          git -C "$RUNNER_TEMP/core" checkout -q --detach FETCH_HEAD
+          test "$(git -C "$RUNNER_TEMP/core" rev-parse HEAD)" = "627bf568d2290a2d93041d9253720eb6ed5bf6f7"
+          npm install --no-audit --no-fund
+      - name: Compile Core against actual Prisma contracts
+        run: |
+          cd "$RUNNER_TEMP/core"
+          npm install --prefix server --no-audit --no-fund
+          npm run prisma:generate --prefix server
+          npm run build --prefix server
+      - name: Start isolated PostgreSQL and migrate
+        run: |
+          cd "$RUNNER_TEMP/core"
+          docker compose -f docker-compose.staging.yml up -d db
+          for i in $(seq 1 60); do
+            if docker compose -f docker-compose.staging.yml exec -T db pg_isready -U book -d book_staging; then break; fi
+            sleep 2
+          done
+          cd server
+          DATABASE_URL=postgresql://book:book_staging_local@127.0.0.1:54329/book_staging?schema=public npx prisma migrate deploy
+      - name: Verify money, recipes, debt and service correction on real HTTP and PostgreSQL
+        run: |
+          export PROFESSIONAL_WAREHOUSE_ROOT="$GITHUB_WORKSPACE"
+          cd "$RUNNER_TEMP/core"
+          export DATABASE_URL='postgresql://book:book_staging_local@127.0.0.1:54329/book_staging?schema=public'
+          RECORD_DELETE_CHAIN_TEST=isolated-postgres node --import ./tests/warehouse-db-smoke-bootstrap.mjs --test tests/record-delete-chain-postgres.test.mjs
