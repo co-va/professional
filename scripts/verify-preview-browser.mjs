@@ -602,14 +602,32 @@ try {
         }
         if(url.pathname.endsWith('/business-state/records/smoke-price-record/procedure-correction')&&r.request().method()==='PUT'){
           const cmd=r.request().postDataJSON();journalProcedureCorrectionWrites.push(cmd);
-          const old=journalTestRecords[0], procedure=old.procedures.find(item=>item.id===cmd.fromProcedureId);
-          assert.equal(cmd.toProcedureId,'smoke-roots-correction');
-          const next={id:cmd.toProcedureId,name:'Окраска корней',cost:7000};
-          journalTestRecords=[{...old,procedureCorrectionRevision:cmd.requestId,procedures:old.procedures.map(item=>item.id===procedure.id?{...item,...next}:item)}];
+          const old=journalTestRecords[0],before=old.procedures.map(item=>item.id),after=cmd.procedureIds;
+          assert.deepEqual(cmd.expectedProcedureIds,before);
+          const removed=before.filter(id=>!after.includes(id)),added=after.filter(id=>!before.includes(id));
+          const archived=(old.historicalProcedures||[]).filter(item=>!after.includes(item.id));
+          const pair=removed.length===1&&added.length===1&&!(old.historicalProcedures||[]).some(item=>item.id===added[0]);
+          const oldProcedure=pair?old.procedures.find(item=>item.id===removed[0]):null;
+          const catalog=new Map(journalTestProcedures.map(item=>[item.id,item]));
+          const procedures=after.map(id=>{
+            const retained=old.procedures.find(item=>item.id===id);if(retained)return retained;
+            const item=catalog.get(id);assert.ok(item,'Selected service is in catalog');
+            return {...item,duration:pair?oldProcedure.duration:item.duration};
+          });
+          let templates=old.consumableTemplates||[];
+          if(pair)templates=templates.map(template=>template.procedureId===removed[0]?{...template,procedureId:added[0]}:template);
+          else for(const item of old.procedures.filter(item=>removed.includes(item.id))){
+            if(templates.some(template=>template.procedureId===item.id))archived.push(item);
+          }
+          journalTestRecords=[{...old,procedureCorrectionRevision:cmd.requestId,procedures,consumableTemplates:templates,historicalProcedures:archived}];
           const prior=journalPriceSettlement;
-          journalPriceSettlement={...prior,serviceTotal:16000,planTotal:12800,pricePercentTotal:3200,
-            items:prior.items.map(item=>item.sourceId===procedure.id?{...item,sourceId:next.id,name:next.name,price:7000,correctedPrice:7000,pricePercentMoney:1400,planAmount:5600}:item)};
-          return reply({record:journalTestRecords[0],settlement:journalPriceSettlement,event:{id:cmd.requestId,recordId:old.id,type:'procedure-corrected',at:'2026-01-05T14:00:00Z',payload:{before:{id:procedure.id,name:procedure.name},after:next}}});
+          const items=procedures.map(item=>{
+            const retained=prior.items.find(line=>line.sourceType==='procedure'&&line.sourceId===item.id);if(retained)return retained;
+            const price=Number(item.cost)||0;return {sourceType:'procedure',sourceId:item.id,name:item.name,price,correctedPrice:price,pricePercent:20,pricePercentMoney:price*0.2,planAmount:price*0.8};
+          });
+          journalPriceSettlement={...prior,items,serviceTotal:items.reduce((sum,item)=>sum+item.price,0),
+            planTotal:items.reduce((sum,item)=>sum+item.planAmount,0),pricePercentTotal:items.reduce((sum,item)=>sum+(item.pricePercentMoney||0),0)};
+          return reply({record:journalTestRecords[0],settlement:journalPriceSettlement,event:{id:cmd.requestId,recordId:old.id,type:'procedure-corrected',at:'2026-01-05T14:00:00Z',payload:{beforeProcedureIds:before,afterProcedureIds:after}}});
         }
         if(url.pathname.endsWith('/business-state/records/smoke-price-record')&&r.request().method()==='PUT'){const payload=r.request().postDataJSON().record;
           if(journalSaleOutOfStock && payload.products?.length)
@@ -6405,7 +6423,49 @@ try {
   // correct one, save exactly once. Backend fixture returns the exact receipt.
   const formerPriceRecord=structuredClone(journalTestRecords[0]),formerPriceSettlement=structuredClone(journalPriceSettlement);
   const formerProcedureCatalog=journalTestProcedures;
-  journalTestProcedures=[...journalTestProcedures,{id:'smoke-roots-correction',name:'Окраска корней',duration:60,cost:7000,workplaces:[{workplaceId:'smoke-day-a'}]}];
+  const shatush={id:'smoke-shatush-correction',name:'Шатуш',duration:90,cost:8000,workplaces:[{workplaceId:'smoke-day-a'}]};
+  journalTestProcedures=[...journalTestProcedures,{id:'smoke-roots-correction',name:'Окраска корней',duration:60,cost:7000,workplaces:[{workplaceId:'smoke-day-a'}]},shatush];
+  const formerPaid=journalPaidFixture,formerClosed=journalClosedPriceFixture;
+  journalPaidFixture=0;journalClosedPriceFixture=false;
+  journalTestRecords=[{...structuredClone(formerPriceRecord),procedures:[shatush,...formerPriceRecord.procedures],
+    consumablesPosted:true,consumableTemplates:[{procedureId:shatush.id,groups:[{name:'Длина',items:[{itemId:'smoke-stock-a',quantity:10,unit:'г'}]}]}]}];
+  journalPriceSettlement={...structuredClone(formerPriceSettlement),items:[{sourceType:'procedure',sourceId:shatush.id,name:shatush.name,price:8000,pricePercent:20,planAmount:6400},...formerPriceSettlement.items],
+    serviceTotal:27000,planTotal:21600};
+  const unpaidId=journalTestRecords[0].id,unpaidDate=journalTestRecords[0].date,unpaidTo=journalTestRecords[0].to;
+  const openGear=async()=>{await existingRecordQ.locator('[data-record-view-service-settings]').click();await page.locator('[data-record-view-add-service]').click();};
+  const gear=page.locator('[data-record-creation-flow]'),saveGear=gear.locator('[data-records-procedures-next]');
+  await openPriceRecord();
+  await openGear();
+  assert.equal(await saveGear.isDisabled(),true,'Unchanged set is not a write');
+  await gear.locator('[data-records-procedure="'+shatush.id+'"]').click();
+  assert.equal(await saveGear.isEnabled(),true,'Only unchecking Шатуш on an old unpaid visit enables Save');
+  await gear.locator('[data-records-procedure="smoke-color"]').click();
+  await gear.locator('[data-records-procedure="smoke-cut"]').click();
+  assert.equal(await saveGear.isDisabled(),true,'Empty service set is rejected');
+  await gear.locator('[data-records-procedure="smoke-color"]').click();
+  await gear.locator('[data-records-procedure="smoke-cut"]').click();
+  assert.equal(await saveGear.isEnabled(),true);
+  await saveGear.click();await gear.waitFor({state:'detached'});
+  assert.deepEqual(journalTestRecords[0].procedures.map(item=>item.id),['smoke-color','smoke-cut']);
+  assert.equal(journalTestRecords[0].id,unpaidId);assert.equal(journalTestRecords[0].date,unpaidDate);assert.equal(journalTestRecords[0].to,unpaidTo);
+  assert.equal(journalPriceSettlement.planTotal,15200);assert.equal(journalPaidFixture,0);
+  assert.equal(journalTestRecords[0].historicalProcedures[0].id,shatush.id);
+  await recordToolbar.locator('[data-record-view-consumables]').click();
+  await expenseTable.waitFor({state:'visible'});
+  assert.match(await expenseTable.innerText(),/Шатуш · история/);
+  await expenseQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await expenseQ.waitFor({state:'detached'});
+  await openGear();
+  await gear.locator('[data-records-procedure="'+shatush.id+'"]').click();
+  assert.equal(await saveGear.isEnabled(),true,'Only adding one service also enables Save');
+  await saveGear.click();await gear.waitFor({state:'detached'});
+  assert.equal(journalTestRecords[0].procedures.length,3);assert.equal(journalTestRecords[0].historicalProcedures.length,0);
+  assert.equal(journalTestRecords[0].consumableTemplates[0].procedureId,shatush.id);assert.equal(journalTestRecords[0].to,unpaidTo);
+  assert.equal(journalPriceSettlement.planTotal,21600);
+  console.log('PASS: actual old unpaid gear unchecks Шатуш and saves without a replacement; empty/unchanged disabled, archive visible in existing expense editor, pure addition restores service without copying recipe');
+  journalPaidFixture=formerPaid;journalClosedPriceFixture=formerClosed;
+  journalTestRecords=[structuredClone(formerPriceRecord)];journalPriceSettlement=structuredClone(formerPriceSettlement);
+  const correctionCount=journalProcedureCorrectionWrites.length;
   await openPriceRecord({paid:true});
   await existingRecordQ.locator('[data-record-view-service-settings]').click();
   await page.locator('[data-record-view-add-service]').click();
@@ -6413,11 +6473,11 @@ try {
   await chooser.locator('[data-records-procedure="smoke-color"]').click();
   await chooser.locator('[data-records-procedure="smoke-roots-correction"]').click();
   assert.equal(await chooser.locator('[data-records-procedures-next]').innerText(),'Сохранить');
-  assert.equal(journalProcedureCorrectionWrites.length,0);
+  assert.equal(journalProcedureCorrectionWrites.length,correctionCount);
   await chooser.locator('[data-records-procedures-next]').click();
   await chooser.waitFor({state:'detached'});
-  assert.equal(journalProcedureCorrectionWrites.length,1);
-  assert.equal(journalProcedureCorrectionWrites[0].fromProcedureId,'smoke-color');
+  assert.equal(journalProcedureCorrectionWrites.length,correctionCount+1);
+  assert.deepEqual(journalProcedureCorrectionWrites.at(-1).procedureIds,['smoke-roots-correction','smoke-cut']);
   assert.equal(journalTestRecords[0].procedures[0].duration,formerPriceRecord.procedures[0].duration);
   assert.equal(journalTestRecords[0].to,formerPriceRecord.to);
   await existingRecordQ.getByText(/Переплата/).waitFor({state:'visible'});

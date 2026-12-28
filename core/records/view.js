@@ -269,7 +269,11 @@ function recordActionsColumn(title, items) {
 // were the actual quantity used at that visit.
 function recordCalculatedConsumables(record = {}) {
   const services = new Map(getProcedures().map(item => [String(item.id), item]));
-  return (Array.isArray(record.procedures) ? record.procedures : []).map(procedure => {
+  const active = Array.isArray(record.procedures) ? record.procedures : [];
+  const historical = (Array.isArray(record.historicalProcedures) ? record.historicalProcedures : [])
+    .filter(item => !active.some(procedure => String(procedure.id) === String(item.id)));
+  return [...active,...historical].map(procedure => {
+    if (historical.includes(procedure)) return { id: String(procedure.id || ''), name: (procedure.name || 'Услуга') + ' · история', rows: [], historical: true };
     const service = services.get(String(procedure.id || ''));
     const rows = service?.consumablesEnabled === false ? [] :
       Array.isArray(procedure.consumables) && procedure.consumables.length
