@@ -5996,6 +5996,7 @@ try {
   }
   await page.waitForFunction(() => Boolean(document.querySelector('.record-consumption-q [data-record-consumption-history]:not(:disabled)')));
   assert.equal(await expenseHistory.isEnabled(),true,'Earlier visit remains selectable');
+  if(!recipeReloaded)await page.waitForFunction(()=>document.querySelector('[data-record-consumption-error]')?.textContent?.includes('каталог'));
   const addExpenseSlot=expenseTable.locator('[data-record-consumption-pick="0:0"]');
   const expenseSlots=expenseTable.locator('[data-record-consumption-row="0:0"]');
   const cellDrop=expenseQ.locator('[data-record-consumption-chooser]');
@@ -6007,7 +6008,6 @@ try {
   assert.equal(await expenseAction.isVisible(),false,'Blank slots never enable Apply');
   // A transient catalog read must be retryable without closing the draft,
   // while the unrelated full warehouse endpoint is still failing.
-  if(!recipeReloaded)await page.waitForFunction(()=>document.querySelector('[data-record-consumption-error]')?.textContent?.includes('каталог'));
   await expenseSlots.first().locator('[data-record-consumption-replace]').click();
   await cellDrop.waitFor({state:'visible'});
   assert.ok(recipeCatalogReads>catalogReadsBeforeRecipe,'Recipe reads the dedicated product catalogue while full warehouse is unavailable');
@@ -6348,10 +6348,10 @@ try {
   journalTestRecords=[beforeClientCorrection];
   journalPaidFixture=1000;
   await openPriceRecord();
-  const assertMiniCardFooter=async()=>{
+  const assertMiniCardFooter=async({discount=true}={})=>{
     const card=existingRecordQ.locator('.record-confirmation-mini-card');
     await card.waitFor({state:'visible'});
-    assert.deepEqual(await card.locator('.mini-card__record-stat-label').allTextContents(),['Время','Скидка','Итого']);
+    assert.deepEqual(await card.locator('.mini-card__record-stat-label').allTextContents(),discount?['Время','Скидка','Итого']:['Время','Итого']);
     assert.equal(await card.locator('[data-record-paid-amount]').count(),0);
   };
   await assertMiniCardFooter();
@@ -6783,14 +6783,14 @@ try {
   journalPriceSettlement={items:[{sourceType:'procedure',sourceId:shortProcedure.id,name:shortProcedure.name,price:3000,planAmount:3000}],serviceTotal:3000,planTotal:3000};
   const beforeWorkspaceMove=structuredClone(journalTestRecords[0]);
   await openPriceRecord();
-  await assertMiniCardFooter();
+  await assertMiniCardFooter({discount:false});
   const financeWritesDuringWorkspaceMove=[];
   const watchWorkspaceFinance=request=>{
     if(isApi(request.url())&&!['GET','HEAD','OPTIONS'].includes(request.method())&&/\/finance(?:\/|\?|$)/.test(new URL(request.url()).pathname))
       financeWritesDuringWorkspaceMove.push(request.url());
   };
   page.on('request',watchWorkspaceFinance);
-  await assertMiniCardFooter();
+  await assertMiniCardFooter({discount:false});
   assert.match((await paymentText()).replace(/\s/g,''),/^Коплате:2000₽$/);
   await startRecordCorrection('workplace');
   await correction.locator('[data-records-workplace="smoke-day-b"]').click();
@@ -6807,13 +6807,13 @@ try {
   const toMinutes=value=>{const [h,m]=value.split(':').map(Number);return h*60+m;};
   assert.equal(toMinutes(journalTestRecords[0].to)-toMinutes(journalTestRecords[0].from),
     toMinutes(beforeWorkspaceMove.to)-toMinutes(beforeWorkspaceMove.from));
-  await assertMiniCardFooter();
+  await assertMiniCardFooter({discount:false});
   assert.match((await paymentText()).replace(/\s/g,''),/^Коплате:2000₽$/);
   await existingRecordQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await existingRecordQ.waitFor({state:'detached'});
   assert.equal(journalTestRecords[0].date,'2026-01-05');
   await openPriceRecord({workspace:'smoke-day-b'});
-  await assertMiniCardFooter();
+  await assertMiniCardFooter({discount:false});
   assert.match((await paymentText()).replace(/\s/g,''),/^Коплате:2000₽$/);
   await existingRecordQ.locator('[data-record-view-actions]').click();
   assert.ok(await recordActions.locator('[data-record-payment-correct]').isEnabled(),'Same paid record still has the payment actions in its new workplace');
