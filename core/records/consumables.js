@@ -299,11 +299,17 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
       const left=vv?.offsetLeft||0, top=vv?.offsetTop||0, width=vv?.width||window.innerWidth, height=vv?.height||window.innerHeight;
       // On iPhone the list stays inside the visible viewport, independent of the scrolling row.
       if (!desktop) {
-        const panelWidth=Math.min(width-16,340), y=Math.max(top+8,Math.min(panel.parentElement.getBoundingClientRect().top+12,top+height-240));
+        const stationary=document.documentElement.classList.contains('keyboard-open')&&Math.abs(Number(vv?.scale||1)-1)<.02;
+        const visibleTop=stationary?0:top, visibleLeft=stationary?0:left;
+        const panelWidth=Math.min(width-16,340);
+        // Keep the existing Q Back/title/actions usable, even while the
+        // search owns the keyboard. Only the menu inside the body scrolls.
+        const bodyTop=host.closest('[data-v2-q-body]')?.getBoundingClientRect().top??panel.parentElement.getBoundingClientRect().top;
+        const y=Math.max(visibleTop+8,bodyTop+4);
         panel.style.width=panelWidth+'px';
-        panel.style.left=(left+(width-panelWidth)/2)+'px';
+        panel.style.left=(visibleLeft+(width-panelWidth)/2)+'px';
         panel.style.top=y+'px';
-        panel.style.maxHeight=Math.min(300,Math.max(0,top+height-y-12))+'px';
+        panel.style.maxHeight=Math.min(300,Math.max(0,visibleTop+height-y-12))+'px';
         return;
       }
       const x=Math.min(Math.max(rect.left,left+8),left+width-Math.min(width-16,310)-8);
