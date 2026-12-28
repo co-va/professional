@@ -309,10 +309,15 @@ export async function correctRecordProcedure(id, command) {
       });
       const receipt = await responseJson(response, 'Не удалось сохранить услугу.');
       assertSession();
-      if (normalizeId(receipt?.record?.id) !== recordId || receipt?.event?.id !== command.requestId ||
-        receipt?.event?.payload?.before?.id !== command.fromProcedureId || receipt?.event?.payload?.after?.id !== command.toProcedureId ||
-        !receipt?.record?.procedures?.some(item => normalizeId(item?.id) === command.toProcedureId) ||
-        receipt?.record?.procedures?.some(item => normalizeId(item?.id) === command.fromProcedureId))
+      const payload = receipt?.event?.payload;
+      const sameIds = (left, right) => Array.isArray(left) && Array.isArray(right) && JSON.stringify(left.map(normalizeId)) === JSON.stringify(right.map(normalizeId));
+      const matches = Array.isArray(command.procedureIds)
+        ? sameIds(payload?.beforeProcedureIds, command.expectedProcedureIds) && sameIds(payload?.afterProcedureIds, command.procedureIds) &&
+          sameIds(receipt?.record?.procedures?.map(item => item?.id), command.procedureIds)
+        : payload?.before?.id === command.fromProcedureId && payload?.after?.id === command.toProcedureId &&
+          receipt?.record?.procedures?.some(item => normalizeId(item?.id) === command.toProcedureId) &&
+          !receipt?.record?.procedures?.some(item => normalizeId(item?.id) === command.fromProcedureId);
+      if (normalizeId(receipt?.record?.id) !== recordId || receipt?.event?.id !== command.requestId || !matches)
         throw Error('Сервер не подтвердил исправление услуги. Обновите журнал.');
       if (!applyConfirmedProcedureCorrection(receipt.record, receipt.event)) throw Error('Откройте журнал заново.');
       if (receipt.settlement) applyFinancePatch({ settlement: { source: { type: 'record', id: recordId }, settlement: receipt.settlement } });

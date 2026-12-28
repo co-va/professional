@@ -200,3 +200,13 @@
 :is(.record-view-q,.record-view-z) :is(.record-profile-control.ui-button,.record-info-control.ui-compact-button){background:transparent!important;border:0!important;box-shadow:none!important}
 .ui-header-actions[data-record-view-toolbar]{justify-content:space-between}
 [data-record-booking-origin] p{overflow-wrap:anywhere}
+
+/* In the Record expense Q, the body alone scrolls. overflow:hidden still
+   permits WebKit's native focus scrolling of a stationary ancestor. Clip
+   those surfaces without creating another scroll container. */
+@media(max-width:767px),(any-pointer:coarse){
+  html:has(.record-consumption-q),body:has(.record-consumption-q),
+  .app-shell:has(.record-consumption-q),.v2-app:has(.record-consumption-q),
+  .v2-layer-portal:has(.record-consumption-q),.record-consumption-q,
+  .record-consumption-q [data-record-consumption-services]>.ui-data-table{overflow:clip}
+}

@@ -1,4 +1,4 @@
-import { selectedProcedureCorrection } from './procedure-correction.js';
+import { selectedProcedureChange } from './procedure-correction.js';
 import { isoDateLabel as formatDate } from '../../ui/utils/date-time.js';
 import {
   actionBlock,
@@ -635,9 +635,17 @@ export function openRecords({
     const unavailableSaved = historicalProcedureCorrection ? (initialProcedures || []).filter(entry =>
       !available.some(item => source.procedureId(item) === String(entry.id))) : [];
     const selected = new Map(state.procedures.map((entry) => [String(entry.id || ''), entry]));
-    const correctionPair = () => selectedProcedureCorrection(initialProcedures || [], [...selected.values()]);
+    const selectionChange = () => selectedProcedureChange(initialProcedures || [], [...selected.values()]);
+    const actualPair = change => change?.addedIds.length === 1 && change?.removedIds.length === 1 &&
+      !(existing?.historicalProcedures || []).some(item => String(item?.id) === change.addedIds[0]);
+    const needsHistoricalDuration = (entry, change) => change?.addedIds.includes(String(entry.id)) &&
+      !actualPair(change) && !(entry.duration > 0);
     const canContinue = () => selected.size > 0 && [...selected.values()].every(entry => entry.duration > 0);
-    const canSaveSelection = () => historicalProcedureCorrection ? Boolean(correctionPair()) : canContinue();
+    const canSaveSelection = () => {
+      if (!historicalProcedureCorrection) return canContinue();
+      const change = selectionChange();
+      return Boolean(change) && ![...selected.values()].some(entry => needsHistoricalDuration(entry, change));
+    };
     const render = () => {
       const body = recordProcedureList(available.map((item) => ({
         id: source.procedureId(item),
@@ -664,8 +672,10 @@ export function openRecords({
       const incomplete = view?.body?.querySelector('[data-records-missing-duration]');
       const syncDurationFields = () => {
         if (view?.action) view.action.disabled = !canSaveSelection();
-        if (!incomplete || historicalProcedureCorrection) return;
+        if (!incomplete) return;
+        const change = selectionChange();
         const missing = [...selected.values()].filter(entry => {
+          if (historicalProcedureCorrection) return needsHistoricalDuration(entry, change);
           const raw = available.find(item => source.procedureId(item) === String(entry.id));
           return !(entry.duration > 0) || (raw && !(source.procedureDuration(raw, state.workplaceId) > 0));
         });
@@ -715,10 +725,12 @@ export function openRecords({
           if (!canSaveSelection()) return;
           state.procedures = [...selected.values()];
           if (!historicalProcedureCorrection) { nextAfterProcedures(); return; }
-          const pair = correctionPair(), submit = event.currentTarget;
-          if (!pair || submit.dataset.recordsBusy === 'true') return;
-          if (!correctionCommand || correctionCommand.fromProcedureId !== pair.fromProcedureId || correctionCommand.toProcedureId !== pair.toProcedureId)
-            correctionCommand = { ...pair, requestId: crypto.randomUUID() };
+          const change = selectionChange(), submit = event.currentTarget;
+          if (!change || submit.dataset.recordsBusy === 'true') return;
+          const command = { expectedProcedureIds: change.expectedProcedureIds, procedureIds: change.procedureIds,
+            addedDurations: Object.fromEntries(change.addedIds.map(id => [id, Number(selected.get(id)?.duration) || 0])) };
+          if (!correctionCommand || JSON.stringify({ ...correctionCommand, requestId: undefined }) !== JSON.stringify(command))
+            correctionCommand = { ...command, requestId: crypto.randomUUID() };
           submit.dataset.recordsBusy = 'true'; submit.disabled = true;
           try {
             const receipt = await correctRecordProcedure(state.recordId, correctionCommand);

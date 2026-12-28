@@ -602,14 +602,32 @@ try {
         }
         if(url.pathname.endsWith('/business-state/records/smoke-price-record/procedure-correction')&&r.request().method()==='PUT'){
           const cmd=r.request().postDataJSON();journalProcedureCorrectionWrites.push(cmd);
-          const old=journalTestRecords[0], procedure=old.procedures.find(item=>item.id===cmd.fromProcedureId);
-          assert.equal(cmd.toProcedureId,'smoke-roots-correction');
-          const next={id:cmd.toProcedureId,name:'Окраска корней',cost:7000};
-          journalTestRecords=[{...old,procedureCorrectionRevision:cmd.requestId,procedures:old.procedures.map(item=>item.id===procedure.id?{...item,...next}:item)}];
+          const old=journalTestRecords[0],before=old.procedures.map(item=>item.id),after=cmd.procedureIds;
+          assert.deepEqual(cmd.expectedProcedureIds,before);
+          const removed=before.filter(id=>!after.includes(id)),added=after.filter(id=>!before.includes(id));
+          const archived=(old.historicalProcedures||[]).filter(item=>!after.includes(item.id));
+          const pair=removed.length===1&&added.length===1&&!(old.historicalProcedures||[]).some(item=>item.id===added[0]);
+          const oldProcedure=pair?old.procedures.find(item=>item.id===removed[0]):null;
+          const catalog=new Map(journalTestProcedures.map(item=>[item.id,item]));
+          const procedures=after.map(id=>{
+            const retained=old.procedures.find(item=>item.id===id);if(retained)return retained;
+            const item=catalog.get(id);assert.ok(item,'Selected service is in catalog');
+            return {...item,duration:pair?oldProcedure.duration:item.duration};
+          });
+          let templates=old.consumableTemplates||[];
+          if(pair)templates=templates.map(template=>template.procedureId===removed[0]?{...template,procedureId:added[0]}:template);
+          else for(const item of old.procedures.filter(item=>removed.includes(item.id))){
+            if(templates.some(template=>template.procedureId===item.id))archived.push(item);
+          }
+          journalTestRecords=[{...old,procedureCorrectionRevision:cmd.requestId,procedures,consumableTemplates:templates,historicalProcedures:archived}];
           const prior=journalPriceSettlement;
-          journalPriceSettlement={...prior,serviceTotal:16000,planTotal:12800,pricePercentTotal:3200,
-            items:prior.items.map(item=>item.sourceId===procedure.id?{...item,sourceId:next.id,name:next.name,price:7000,correctedPrice:7000,pricePercentMoney:1400,planAmount:5600}:item)};
-          return reply({record:journalTestRecords[0],settlement:journalPriceSettlement,event:{id:cmd.requestId,recordId:old.id,type:'procedure-corrected',at:'2026-01-05T14:00:00Z',payload:{before:{id:procedure.id,name:procedure.name},after:next}}});
+          const items=procedures.map(item=>{
+            const retained=prior.items.find(line=>line.sourceType==='procedure'&&line.sourceId===item.id);if(retained)return retained;
+            const price=Number(item.cost)||0;return {sourceType:'procedure',sourceId:item.id,name:item.name,price,correctedPrice:price,pricePercent:20,pricePercentMoney:price*0.2,planAmount:price*0.8};
+          });
+          journalPriceSettlement={...prior,items,serviceTotal:items.reduce((sum,item)=>sum+item.price,0),
+            planTotal:items.reduce((sum,item)=>sum+item.planAmount,0),pricePercentTotal:items.reduce((sum,item)=>sum+(item.pricePercentMoney||0),0)};
+          return reply({record:journalTestRecords[0],settlement:journalPriceSettlement,event:{id:cmd.requestId,recordId:old.id,type:'procedure-corrected',at:'2026-01-05T14:00:00Z',payload:{beforeProcedureIds:before,afterProcedureIds:after}}});
         }
         if(url.pathname.endsWith('/business-state/records/smoke-price-record')&&r.request().method()==='PUT'){const payload=r.request().postDataJSON().record;
           if(journalSaleOutOfStock && payload.products?.length)
@@ -1003,6 +1021,136 @@ try {
     }
     return r.continue();
   };
+
+  // Real historical Record entry, not a synthetic Q. Native touch runs in
+  // both engines; the OS keyboard itself is simulated via VisualViewport.
+  if(process.argv.includes('--record-keyboard-only')){
+    // The full smoke deliberately holds operational hydration until its
+    // desktop calendar assertion. This standalone real Record requires it.
+    releaseOperational();
+    journalWorkplaces=[journalWorkplaceFixture[0]];
+    journalDays=[{date:'2026-01-05',workplaceId:'smoke-day-a',from:'09:00',to:'12:00'}];
+    journalTestPeople=[{key:'smoke-journal-person',name:'Тестовый клиент',uei:'T003',phones:[]}];
+    journalTestProcedures=[{id:'smoke-journal-service',name:'Окраска',workplaces:[{workplaceId:'smoke-day-a'}]}];
+    journalTestRecords=[{id:'smoke-keyboard-record',workplaceId:'smoke-day-a',date:'2026-01-05',from:'10:00',to:'11:00',
+      person:{key:'smoke-journal-person',name:'Тестовый клиент'},procedures:[{id:'smoke-journal-service',name:'Окраска',cost:9000}],
+      consumablesNote:'Примечание исторического рецепта',consumableTemplates:[{procedureId:'smoke-journal-service',groups:Array.from({length:14},(_,index)=>({name:index%2?'Длина':'Корни',items:[{itemId:'smoke-stock-b',quantity:10+index,unit:'мл'},{itemId:'smoke-stock-a',quantity:20+index,unit:'г'}]}))}]}];
+    const original=JSON.stringify(journalTestRecords),stockBefore=JSON.stringify(smokeStock);
+    const engines=[['chromium',browser]];
+    if(process.argv.includes('--record-keyboard-webkit')){const {webkit}=await import('playwright');engines.push(['webkit',await webkit.launch()]);}
+    for(const [name,engine] of engines){
+      const pg=await engine.newPage({serviceWorkers:'block',viewport:{width:390,height:844},isMobile:true,hasTouch:true,
+        userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1'});
+      const failures=[],writes=[];
+      pg.on('pageerror',error=>failures.push(error.message));
+      await installLocalUuid(pg);
+      await pg.addInitScript(()=>{
+        localStorage.setItem('va-tools.auth.token','preview-smoke-synthetic-token');
+        // Real browser layout remains 844px; deliver WebKit's keyboard
+        // resize and transient pan signals without changing that layout.
+        const visual=window.visualViewport;
+        window.__keyboardViewport=(height,top=0)=>{
+          Object.defineProperty(visual,'height',{configurable:true,value:height});
+          Object.defineProperty(visual,'offsetTop',{configurable:true,value:top});
+          visual.dispatchEvent(new Event('resize'));visual.dispatchEvent(new Event('scroll'));
+        };
+      });
+      await pg.route('**/*',route=>{
+        if(/\/(consumables|inventory\/movements)(?:\?|$)/.test(route.request().url())&&['PUT','POST','DELETE'].includes(route.request().method()))writes.push(route.request().url());
+        return routeFixture(route);
+      });
+      await pg.goto(target,{waitUntil:'domcontentloaded'});
+      const shell=pg.locator('[data-v2-app].v2-app--workspace');await shell.waitFor({timeout:30000});
+      await pg.locator('[data-v2-workspace-surface]').waitFor({state:'attached',timeout:20000});
+      for(const node of (await pg.locator('[data-modal][data-v2-layer-kind="top"]').all()).reverse())await node.evaluate(n=>n.v2Close?.());
+      if(!await pg.locator('[data-journal-view]').first().isVisible()){
+        const edge=shell.locator('[data-v2-edge-swipe].is-active');
+        if(!await shell.evaluate(n=>n.classList.contains('is-deck-open'))){
+          for(let attempt=0;attempt<3;attempt++){
+            await edge.waitFor({state:'visible',timeout:20000});const box=await edge.boundingBox(),x=box.x+Math.min(8,box.width/2),y=box.y+box.height/2;
+            await pg.mouse.move(x,y);await pg.mouse.down();await pg.mouse.move(x+240,y,{steps:12});await pg.mouse.up();
+            try{await pg.waitForFunction(()=>document.querySelector('[data-v2-app]').classList.contains('is-deck-open'),null,{timeout:2000});break}catch(e){if(attempt===2)throw e}
+          }
+        }
+        await shell.locator('[data-v2-root-item="journal"]').click({timeout:20000});
+      }
+      await pg.locator('[data-journal-view]').first().waitFor({state:'attached',timeout:20000}).catch(async cause=>{throw Error('Journal fixture failed: '+(await pg.locator('[data-v2-app]').innerText()).slice(0,800)+'; '+cause.message)});
+      await pg.evaluate(()=>window.dispatchEvent(new CustomEvent('professional:desktop-journal-date',{detail:{date:new Date(2026,0,5,12)}})));
+      await pg.locator('[data-journal-timeline-host] [data-time-usage="smoke-keyboard-record"]').click({timeout:30000});
+      await pg.locator('.record-view-q [data-record-view-consumables]').click();
+      const q=pg.locator('.record-consumption-q'),header=q.locator('[data-v2-q-header]'),body=q.locator('[data-v2-q-body]');
+      await q.waitFor();await q.locator('[data-record-consumption-action]').click();
+      const last=q.locator('[data-record-consumption-quantity="0:13:1"]'),previous=q.locator('[data-record-consumption-quantity="0:13:0"]');
+      await last.waitFor({state:'attached'});
+      await pg.waitForFunction(()=>{const q=document.querySelector('.record-consumption-q'),r=q?.getBoundingClientRect();return r&&Math.abs(r.right-innerWidth)<=1});
+      const snapshot=()=>q.evaluate(node=>{
+        const area=node.querySelector('[data-v2-q-body]'),h=node.querySelector('[data-v2-q-header]');
+        const field=node.querySelector('[data-record-consumption-quantity="0:13:1"]'),r=field.getBoundingClientRect();
+        return {q:node.getBoundingClientRect().toJSON(),header:h.getBoundingClientRect().toJSON(),body:area.getBoundingClientRect().toJSON(),scroll:area.scrollTop,
+          outer:node.scrollTop,document:window.scrollY,field:r.toJSON(),active:document.activeElement?.dataset.recordConsumptionQuantity||'',inset:parseFloat(document.documentElement.style.getPropertyValue('--ui-keyboard-inset'))||0};
+      });
+      await body.evaluate(node=>{node.scrollTop=node.scrollHeight});
+      const before=await snapshot();
+      assert.ok(before.scroll>500&&before.field.bottom>520,'Tall historical recipe lower row starts near keyboard area '+JSON.stringify(before));
+      await pg.screenshot({path:'record-keyboard-before-'+name+'.jpg',type:'jpeg',quality:70,animations:'disabled'});
+      await pg.evaluate(()=>{window.__recordFocusAt=[];document.addEventListener('focusin',(event)=>{if(event.target.matches('[data-record-consumption-quantity]'))window.__recordFocusAt.push({key:event.target.dataset.recordConsumptionQuantity,bottom:event.target.getBoundingClientRect().bottom});},true);});
+      await last.tap();
+      assert.equal(await last.evaluate(node=>node===document.activeElement),true,'Real touch focuses actual gram field');
+      const tapped=await pg.evaluate(()=>window.__recordFocusAt.at(-1));
+      assert.ok(tapped.bottom<=448,'Low last row revealed in body before native focus '+JSON.stringify(tapped));
+      await pg.evaluate(()=>window.__keyboardViewport(460,140));
+      await pg.waitForFunction(()=>document.documentElement.classList.contains('keyboard-open'));
+      await pg.waitForFunction(()=>{const r=document.querySelector('[data-record-consumption-quantity="0:13:1"]').getBoundingClientRect();return r.bottom<=458&&r.top>160});
+      const after=await snapshot();
+      assert.ok(Math.abs(after.q.top-before.q.top)<1&&Math.abs(after.q.bottom-before.q.bottom)<1&&Math.abs(after.header.top-before.header.top)<1,'Physical sheet and title remain fixed '+JSON.stringify({before,after}));
+      assert.equal(after.document,0);assert.equal(after.outer,0);
+      assert.equal(after.inset,384);assert.ok(after.field.bottom<=460&&after.field.top>=after.body.top);
+      await last.fill('71');
+      await pg.screenshot({path:'record-keyboard-after-'+name+'.jpg',type:'jpeg',quality:70,animations:'disabled'});
+      assert.equal(await last.inputValue(),'71');
+      assert.equal(await last.evaluate(node=>node===document.activeElement),true);
+      const typed=await snapshot();
+      // WebKit can make a small native in-body adjustment on fill. The
+      // actual failure is a jump of the paper/header or loss of the row.
+      console.log('Record gram input local scroll adjustment '+name+': '+(typed.scroll-after.scroll)+'px');
+      assert.ok(typed.scroll>500&&Math.abs(typed.scroll-after.scroll)<=12&&
+        Math.abs(typed.header.top-before.header.top)<1&&typed.outer===0&&typed.document===0&&
+        typed.field.top>=typed.body.top&&typed.field.bottom<=460,
+        'Typing keeps the same lower recipe, fixed header, and field above keyboard '+JSON.stringify({after,typed}));
+      await previous.tap();await previous.fill('72');
+      assert.equal(await previous.evaluate(node=>node===document.activeElement),true);
+      assert.equal(await last.inputValue(),'71');
+      // Native keyboard next/previous is a focus transition without a tap.
+      await last.focus();await pg.waitForFunction(()=>document.activeElement?.dataset.recordConsumptionQuantity==='0:13:1');
+      await previous.focus();await pg.waitForFunction(()=>document.activeElement?.dataset.recordConsumptionQuantity==='0:13:0');
+      await pg.evaluate(()=>window.__keyboardViewport(844,0));await pg.waitForTimeout(100);
+      await pg.evaluate(()=>window.__keyboardViewport(460,80));await pg.waitForFunction(()=>document.documentElement.classList.contains('keyboard-open'));
+      const during=await snapshot();
+      assert.ok(Math.abs(during.header.top-before.header.top)<1,'Transient focus rebound does not move title');
+      // Close keyboard, then continue adding a row and using the product
+      // picker at a lower recipe without resetting the body's scroll.
+      await previous.blur();await pg.evaluate(()=>window.__keyboardViewport(844,0));
+      await pg.waitForFunction(()=>!document.documentElement.classList.contains('keyboard-open'));
+      const add=q.locator('[data-record-consumption-pick="0:13"]');await add.scrollIntoViewIfNeeded();
+      const position=await body.evaluate(node=>node.scrollTop);assert.ok(position>500);
+      await add.tap();
+      assert.equal(await q.locator('[data-record-consumption-replace="0:13:2"]').count(),1);
+      assert.ok(await body.evaluate(node=>node.scrollTop)>500,'Group add preserves lower recipe scroll');
+      await q.locator('[data-record-consumption-replace="0:13:2"]').tap();
+      const chooser=q.locator('[data-record-consumption-chooser]'),query=chooser.locator('[data-record-consumption-search]');
+      await query.waitFor();await query.tap();await pg.evaluate(()=>window.__keyboardViewport(460,80));await query.fill('краситель');
+      const pickerBounds=await chooser.boundingBox(),headerBounds=await header.boundingBox();assert.ok(pickerBounds&&headerBounds&&pickerBounds.y>=headerBounds.y+headerBounds.height-1&&pickerBounds.y+pickerBounds.height<=460,'Product picker fits below fixed header and above keyboard '+JSON.stringify({pickerBounds,headerBounds}));
+      await pg.screenshot({path:'record-keyboard-picker-'+name+'.jpg',type:'jpeg',quality:70,animations:'disabled'});
+      await pg.evaluate(()=>{document.activeElement.blur();window.__keyboardViewport(844,0)});
+      await q.locator('[data-v2-q-header] [data-v2-z-dismiss]').tap();
+      await q.waitFor({state:'detached'});
+      assert.deepEqual(writes,[]);assert.equal(JSON.stringify(journalTestRecords),original);assert.equal(JSON.stringify(smokeStock),stockBefore);
+      assert.deepEqual(failures,[]);
+      await pg.close();if(engine!==browser)await engine.close();
+      console.log('PASS: historical Record long recipe, native touch, stationary keyboard Q, adjacent grams, lower group add and product picker '+name);
+    }
+    await browser.close();process.exit(0);
+  }
 
   // Packing: exact Professional browser flow with synthetic inventory and history.
   // This block never reaches tenant data/stock writes.
@@ -6405,7 +6553,52 @@ try {
   // correct one, save exactly once. Backend fixture returns the exact receipt.
   const formerPriceRecord=structuredClone(journalTestRecords[0]),formerPriceSettlement=structuredClone(journalPriceSettlement);
   const formerProcedureCatalog=journalTestProcedures;
-  journalTestProcedures=[...journalTestProcedures,{id:'smoke-roots-correction',name:'Окраска корней',duration:60,cost:7000,workplaces:[{workplaceId:'smoke-day-a'}]}];
+  const shatush={id:'smoke-shatush-correction',name:'Шатуш',duration:90,cost:8000,workplaces:[{workplaceId:'smoke-day-a'}]};
+  journalTestProcedures=[...journalTestProcedures,{id:'smoke-roots-correction',name:'Окраска корней',duration:60,cost:7000,workplaces:[{workplaceId:'smoke-day-a'}]},shatush];
+  const formerPaid=journalPaidFixture,formerClosed=journalClosedPriceFixture;
+  const restoreHistoricalGearClock=await page.evaluate(()=>Date.now());
+  await page.clock.setSystemTime(new Date('2026-01-06T12:00:00Z'));
+  journalPaidFixture=0;journalClosedPriceFixture=false;
+  journalTestRecords=[{...structuredClone(formerPriceRecord),procedures:[shatush,...formerPriceRecord.procedures],
+    consumablesPosted:true,consumableTemplates:[{procedureId:shatush.id,groups:[{name:'Длина',items:[{itemId:'smoke-stock-a',quantity:10,unit:'г'}]}]}]}];
+  journalPriceSettlement={...structuredClone(formerPriceSettlement),items:[{sourceType:'procedure',sourceId:shatush.id,name:shatush.name,price:8000,pricePercent:20,planAmount:6400},...formerPriceSettlement.items],
+    serviceTotal:27000,planTotal:21600};
+  const unpaidId=journalTestRecords[0].id,unpaidDate=journalTestRecords[0].date,unpaidTo=journalTestRecords[0].to;
+  const openGear=async()=>{await existingRecordQ.locator('[data-record-view-service-settings]').click();await page.locator('[data-record-view-add-service]').click();};
+  const gear=page.locator('[data-record-creation-flow]'),saveGear=gear.locator('[data-records-procedures-next]');
+  await openPriceRecord();
+  await openGear();
+  assert.equal(await saveGear.isDisabled(),true,'Unchanged set is not a write');
+  await gear.locator('[data-records-procedure="'+shatush.id+'"]').click();
+  assert.equal(await saveGear.isEnabled(),true,'Only unchecking Шатуш on an old unpaid visit enables Save');
+  await gear.locator('[data-records-procedure="smoke-color"]').click();
+  await gear.locator('[data-records-procedure="smoke-cut"]').click();
+  assert.equal(await saveGear.isDisabled(),true,'Empty service set is rejected');
+  await gear.locator('[data-records-procedure="smoke-color"]').click();
+  await gear.locator('[data-records-procedure="smoke-cut"]').click();
+  assert.equal(await saveGear.isEnabled(),true);
+  await saveGear.click();await gear.waitFor({state:'detached'});
+  assert.deepEqual(journalTestRecords[0].procedures.map(item=>item.id),['smoke-color','smoke-cut']);
+  assert.equal(journalTestRecords[0].id,unpaidId);assert.equal(journalTestRecords[0].date,unpaidDate);assert.equal(journalTestRecords[0].to,unpaidTo);
+  assert.equal(journalPriceSettlement.planTotal,15200);assert.equal(journalPaidFixture,0);
+  assert.equal(journalTestRecords[0].historicalProcedures[0].id,shatush.id);
+  await recordToolbar.locator('[data-record-view-consumables]').click();
+  await expenseTable.waitFor({state:'visible'});
+  assert.match(await expenseTable.innerText(),/Шатуш · история/);
+  await expenseQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await expenseQ.waitFor({state:'detached'});
+  await openGear();
+  await gear.locator('[data-records-procedure="'+shatush.id+'"]').click();
+  assert.equal(await saveGear.isEnabled(),true,'Only adding one service also enables Save');
+  await saveGear.click();await gear.waitFor({state:'detached'});
+  assert.equal(journalTestRecords[0].procedures.length,3);assert.equal(journalTestRecords[0].historicalProcedures.length,0);
+  assert.equal(journalTestRecords[0].consumableTemplates[0].procedureId,shatush.id);assert.equal(journalTestRecords[0].to,unpaidTo);
+  assert.equal(journalPriceSettlement.planTotal,21600);
+  console.log('PASS: actual old unpaid gear unchecks Шатуш and saves without a replacement; empty/unchanged disabled, archive visible in existing expense editor, pure addition restores service without copying recipe');
+  await page.clock.setSystemTime(new Date(restoreHistoricalGearClock));
+  journalPaidFixture=formerPaid;journalClosedPriceFixture=formerClosed;
+  journalTestRecords=[structuredClone(formerPriceRecord)];journalPriceSettlement=structuredClone(formerPriceSettlement);
+  const correctionCount=journalProcedureCorrectionWrites.length;
   await openPriceRecord({paid:true});
   await existingRecordQ.locator('[data-record-view-service-settings]').click();
   await page.locator('[data-record-view-add-service]').click();
@@ -6413,11 +6606,11 @@ try {
   await chooser.locator('[data-records-procedure="smoke-color"]').click();
   await chooser.locator('[data-records-procedure="smoke-roots-correction"]').click();
   assert.equal(await chooser.locator('[data-records-procedures-next]').innerText(),'Сохранить');
-  assert.equal(journalProcedureCorrectionWrites.length,0);
+  assert.equal(journalProcedureCorrectionWrites.length,correctionCount);
   await chooser.locator('[data-records-procedures-next]').click();
   await chooser.waitFor({state:'detached'});
-  assert.equal(journalProcedureCorrectionWrites.length,1);
-  assert.equal(journalProcedureCorrectionWrites[0].fromProcedureId,'smoke-color');
+  assert.equal(journalProcedureCorrectionWrites.length,correctionCount+1);
+  assert.deepEqual(journalProcedureCorrectionWrites.at(-1).procedureIds,['smoke-roots-correction','smoke-cut']);
   assert.equal(journalTestRecords[0].procedures[0].duration,formerPriceRecord.procedures[0].duration);
   assert.equal(journalTestRecords[0].to,formerPriceRecord.to);
   await existingRecordQ.getByText(/Переплата/).waitFor({state:'visible'});

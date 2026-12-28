@@ -101,8 +101,24 @@ export function projectPositionMovements(operations,ledger,lastId=''){
     }
    }else if(!unresolved.has(source)){
     const items=positions(d);
-    if(items&&[...balance].every(([k,n])=>n===0||items.some(p=>p.positionKey===k&&p.capacity>=n))){
+    const compatible=items&&[...balance].every(([k,n])=>n===0||items.some(p=>p.positionKey===k&&p.capacity>=n));
+    if(items&&(compatible||d.recordProcedureCorrection===true)){
      const used=new Map(balance),next=[];let valid=true;
+     if(!compatible){
+      // A deliberately changed Record keeps old paid parts as history.
+      // Their real credit still covers current obligations in the existing
+      // settlement order; do not fabricate new ledger entries for it.
+      let carry=0;
+      for(const [k,n] of balance){
+       const capacity=items.find(p=>p.positionKey===k)?.capacity??0;
+       carry+=Math.max(0,n-capacity);
+       if(capacity>0)used.set(k,Math.min(capacity,Math.max(0,n)));else used.delete(k);
+      }
+      for(const p of items){
+       const n=Math.max(0,used.get(p.positionKey)||0),take=Math.min(carry,Math.max(0,p.capacity-n));
+       used.set(p.positionKey,n+take);carry-=take;
+      }
+     }
      const tipType=items.some(p=>p.positionType==='procedure')?'procedure':'product';
      for(const s of src){
       let left=s.amount;

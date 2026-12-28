@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { selectedProcedureCorrection } from '../../core/records/procedure-correction.js';
+import { selectedProcedureCorrection, selectedProcedureChange } from '../../core/records/procedure-correction.js';
 import { calculateSettlement, calculateSettlementPaymentState, repriceSettlement } from '../../core/finance/rules.js';
 import { recordPaymentButtonSummary } from '../../core/finance/prepayment-model.js';
 const service=id=>({id});
@@ -25,3 +25,14 @@ assert.match(editor,/if \(initialStep === 'procedures' && \(!scheduleOnly \|\| h
 assert.match(editor,/correctRecordProcedure\(state.recordId, correctionCommand\)/);
 assert.doesNotMatch(view,/Услугу проведённой записи нельзя заменить здесь/);
 console.log('PASS: existing selection, unambiguous one-for-one correction, saved 100% discount, exact paid amount, debt and overpayment without invented tips');
+
+const old=[service('shatush'),service('cut'),service('color')];
+assert.equal(selectedProcedureChange(old,old),null);
+assert.equal(selectedProcedureChange(old,[]),null);
+assert.deepEqual(selectedProcedureChange(old,[service('cut'),service('color')]),{
+  expectedProcedureIds:['shatush','cut','color'],procedureIds:['cut','color'],addedIds:[],removedIds:['shatush']});
+assert.deepEqual(selectedProcedureChange([service('cut'),service('color')],[...old.slice(1),service('roots')]).procedureIds,['cut','color','roots']);
+assert.deepEqual(selectedProcedureChange(old,[service('cut'),service('roots'),service('style')]).procedureIds,['cut','roots','style']);
+assert.match(editor,/const change = selectionChange\(\);[\s\S]{0,180}Boolean\(change\)/);
+assert.doesNotMatch(editor,/historicalProcedureCorrection \? Boolean\(correctionPair\(\)\)/);
+console.log('PASS: existing gear accepts pure removal, addition, swap, multi change, but unchanged/empty selection cannot save');

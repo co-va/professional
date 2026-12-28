@@ -43,7 +43,8 @@ export function planServiceGroupExpenses(facts,templates,phase){
   }
   if(noShow)return [];
   const explicit=new Set(templates.filter(t=>t.groups.some(g=>g.items.length)).map(t=>t.procedureId));
-  const serviceIds=new Set(arr(facts.record?.procedures).map(p=>text(p.id)));
+  const historicalIds=new Set(arr(facts.record?.historicalProcedureIds).map(text));
+  const serviceIds=new Set(arr(facts.record?.procedures).map(p=>text(p.id)).filter(id=>!historicalIds.has(id)));
   const active=new Map(facts.consumptionGroups.filter(g=>!g.archivedAt).map(g=>[text(g.groupId),g]));
   const visitDay=day(facts.record?.date);
   const from=/^\d{2}:\d{2}$/.test(text(facts.record?.from))?text(facts.record.from):'12:00';
@@ -65,7 +66,7 @@ export function planServiceGroupExpenses(facts,templates,phase){
   };
   const rates=new Map(projectConsumptionGroups({groups:[...active.values()],stock},amountOnVisit).groups
     .map(g=>[g.groupId,g.averageUnitCost]));
-  const seen=new Set(),rows=[];
+  const rows=old.filter(row=>historicalIds.has(text(row.procedureId))),seen=new Set();
   for(const entry of facts.procedureGroupNorms.map(obj)){
     const procedureId=text(entry.procedureId);
     if(!serviceIds.has(procedureId)||explicit.has(procedureId))continue;
@@ -97,14 +98,32 @@ export function planRecordConsumption(facts,input,{phase}={}) {
   const record=obj(facts?.record),body=obj(input);
   const items=new Map(arr(facts?.items).map(item=>[item.itemId,item]));
   const validProcedures=new Set(arr(record.procedures).map(p=>text(p.id)));
-  const source=phase==='reverse'?[]:body.templates;
-  if(!Array.isArray(source)||source.length>100)throw Error('Некорректный шаблон расхода.');
+  const historicalIds=new Set(arr(record.historicalProcedureIds).map(text));
+  const savedHistorical=arr(record.consumableTemplates).filter(template=>historicalIds.has(text(template?.procedureId)));
+  const supplied=phase==='reverse'?[]:body.templates;
+  if(!Array.isArray(supplied)||supplied.length>100)throw Error('Некорректный шаблон расхода.');
+  // A client that edits a current recipe must not accidentally erase a
+  // separately retained historical recipe. Explicitly clearing its row is
+  // still allowed in the existing editor.
+  const source=phase==='reverse'?[]:[...supplied,...savedHistorical.filter(saved=>
+    !supplied.some(template=>text(template?.procedureId)===text(saved.procedureId)))];
+  if(source.length>100)throw Error('Некорректный шаблон расхода.');
+  const recipeShape=template=>JSON.stringify(arr(template?.groups).map(group=>({name:text(group?.name),items:arr(group?.items).map(row=>({
+    itemId:text(row?.itemId),quantity:row?.quantity==null||row.quantity===''?null:Number(row.quantity),unit:canonicalInventoryUnit(row?.unit)||'',used:row?.used===true
+  }))})));
   const templates=[],desired=new Map(),seen=new Set();
   for(const raw of source){
     const t=obj(raw),procedureId=text(t.procedureId),groups=[];
     if(!procedureId||!validProcedures.has(procedureId)||seen.has(procedureId)||!Array.isArray(t.groups)||t.groups.length>100)
       throw Error('Некорректный шаблон услуги.');
     seen.add(procedureId);
+    const archived=savedHistorical.find(template=>text(template.procedureId)===procedureId);
+    // Unchanged historical facts can refer to a now archived item. They
+    // are not a new expense and must not prevent unrelated recipe editing.
+    if(archived&&recipeShape(archived)===recipeShape(t)){
+      templates.push(archived);
+      continue;
+    }
     for(const entry of t.groups){
       const group=obj(entry),rows=[];
       if(!Array.isArray(group.items)||group.items.length>200)throw Error('Некорректные материалы.');
@@ -135,9 +154,18 @@ export function planRecordConsumption(facts,input,{phase}={}) {
   }
   const note=phase==='reverse'||!Object.hasOwn(body,'note')?record.consumablesNote??'':body.note??'';
   if(typeof note!=='string')throw Error('Примечание должно быть текстом.');
+  const historicalUnchanged=new Set();
+  if(phase!=='reverse'){
+    for(const id of historicalIds){
+      const saved=savedHistorical.find(template=>text(template.procedureId)===id);
+      const next=templates.find(template=>text(template.procedureId)===id);
+      if(recipeShape(saved)===recipeShape(next))historicalUnchanged.add(id);
+    }
+  }
+  const preservedHistoricalMovement=arr(facts.movements).some(movement=>historicalUnchanged.has(text(movement.procedureKey)));
   const consumptionGroupExpenses=planServiceGroupExpenses(facts,templates,phase);
   const plan={stockVersion:facts.stockVersion,recordId:record.id,
-    recipe:phase==='reverse'?null:{templates,posted:phase==='posted'&&(templates.length>0||consumptionGroupExpenses.length>0),note,
+    recipe:phase==='reverse'?null:{templates,posted:phase==='posted'&&(templates.length>0||consumptionGroupExpenses.length>0||preservedHistoricalMovement),note,
       ...(Array.isArray(facts.procedureGroupNorms)?{consumptionGroupExpenses}:{})},movements:[]};
   if(phase==='draft')return plan;
   const previous=new Map(),when=new Map();
@@ -156,6 +184,7 @@ export function planRecordConsumption(facts,input,{phase}={}) {
   const changes=new Map();
   for(const k of new Set([...desired.keys(),...previous.keys()])){
     const after=desired.get(k),old=previous.get(k),{procedureId,itemId}=after??old;
+    if(historicalUnchanged.has(procedureId))continue;
     const delta=Math.round(((after?.amount??0)-(old?.amount??0))*1000)/1000;
     if(!delta)continue;
     const item=items.get(itemId);
