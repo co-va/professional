@@ -124,6 +124,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
   const layer = mountModal(document.body, modal(panel, { title: 'Расходники', variant: 'q', surface: 'app', className: 'record-consumption-q service-consumables-q' }));
   if (!layer) return null;
   const host = layer.querySelector('[data-record-consumption-services]');
+  const scrollBody=host.closest('[data-v2-q-body]');
   const desktop = isV2DesktopWorkspace(layer.closest('[data-v2-app]'));
   const count = layer.querySelector('[data-record-consumption-count]');
   const action = layer.querySelector('[data-record-consumption-action]');
@@ -143,6 +144,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     if(width>0&&width!==noteWidth){noteWidth=width;fitNote();}
   }):null;
   noteResize?.observe(noteField.parentElement);
+  fitNote();
   const historyAction = layer.querySelector('[data-record-consumption-history]');
   const visibilityAction=layer.querySelector('[data-record-expense-visibility]');
   moveDesktopQTool(visibilityAction,{compactHeader:true,titleBelow:true});
@@ -177,7 +179,6 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     copiedDraftNotice.hidden=!(historySelected&&editing);
     const notice=copiedDraftNotice.hidden?'':'Из истории. Проверьте граммы перед применением.';
     if(copiedDraftNotice.textContent!==notice)copiedDraftNotice.textContent=notice;
-    fitNote();
     updateCostLabels();
     requestCosts();
   };
@@ -351,6 +352,9 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
   // Movement and Record consume the same native table and disclosure rows.
   // Norms remain a separate reference, never treated as actual expense.
   function render() {
+    // Adding or replacing a product rebuilds the native table. Keep the
+    // existing inner Q scroll position, never the outer sheet or document.
+    const scrollPosition=scrollBody?.scrollTop||0;
     closeChooser();
     disposeReorders.forEach(dispose=>dispose());disposeReorders=[];
     const items=stock();
@@ -485,6 +489,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
       }
     }
     sync();
+    if(scrollBody&&scrollPosition>0)scrollBody.scrollTop=scrollPosition;
   }
   host.addEventListener('click', event => {
     const n = event.target.closest('button');
@@ -553,6 +558,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
   noteField.addEventListener('input',()=>{
     if(busy||!editing)return;
     expenseNote=noteField.value;
+    fitNote();
     error.textContent='';
     sync();
   });
