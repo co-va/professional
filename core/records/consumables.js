@@ -6,7 +6,7 @@ import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
 import { HISTORY_ICON } from '../../ui/buttons/index.js';
 import { apiRequest } from '../auth.js';
 import { getInventoryItems } from '../inventory/data.js';
-import { loadInventory, loadInventoryConsumptionPricing, quoteInventoryConsumption } from '../inventory/service.js';
+import { loadInventoryConsumptionCatalog, loadInventoryConsumptionPricing, quoteInventoryConsumption } from '../inventory/service.js';
 import { getRecords } from '../record/index.js';
 import { procedureConsumableUnit } from '../service/procedures/consumables.js';
 import { selectionTrigger } from '../../ui/selectors/index.js';
@@ -27,15 +27,16 @@ const samePerson = (left, right) => {
   return ids.size > 0 && personKeys(right).some(id => ids.has(id));
 };
 const visitMoment = record => text(record?.date).slice(0,10) + 'T' + (text(record?.from) || '00:00');
-function savedExpensesForClient(record, records, procedureIds) {
+function savedExpensesForClient(record, records, procedureIds, linkedKeys = null) {
+  const allowed=Array.isArray(linkedKeys)?new Set(linkedKeys.map(text).filter(Boolean)):null;
   // A visit's date never limits the history; compare stable service IDs.
   return records.filter(other =>
-    text(other.id) !== text(record.id) && samePerson(other, record)
+    text(other.id) !== text(record.id) && (allowed?personKeys(other).some(id=>allowed.has(id)):samePerson(other, record))
   ).sort((left,right)=>visitMoment(right).localeCompare(visitMoment(left))).map(previous=>{
     const expenses=(Array.isArray(previous.consumableTemplates)?previous.consumableTemplates:[])
       .filter(template=>procedureIds.has(text(template?.procedureId))&&Array.isArray(template.groups)&&template.groups.some(group=>actualItems(group).length))
       .map(template=>({procedureId:text(template.procedureId),groups:template.groups}));
-    return {date:previous.date,from:previous.from,expenses};
+    return {recordId:text(previous.id),date:previous.date,from:previous.from,expenses};
   }).filter(visit=>visit.expenses.length);
 }
 
@@ -82,20 +83,23 @@ function expenseCostMarkup(costs){
   return '<span class="record-expense-cost" title="'+(partial?'Неполная себестоимость':'Себестоимость')+'">'+escapeHtml(money(total))+(partial?'*':'')+'</span>';
 }
 
-export function openRecordConsumptionEditor(record, services = [], { onSaved = () => {} } = {}) {
+export function openRecordConsumptionEditor(record, services = [], { onSaved = () => {}, planDraft = null } = {}) {
+  const planMode=Boolean(planDraft && typeof planDraft.onApply==='function');
+  const keptItems=group=>planMode?(group.items||[]).filter(row=>text(row?.itemId)||text(row?.itemName)):actualItems(group);
   const data = services.map(service => ({
-    ...service, groups: actualGroups(record, service.id), expanded: false, templateChoice: '',
+    ...service, rows:planMode?[]:service.rows, groups: actualGroups(record, service.id), expanded: false, templateChoice: '',
   }));
-  const hasActual = () => data.some(service => service.groups.some(group => actualItems(group).length));
+  const hasActual = () => data.some(service => service.groups.some(group => keptItems(group).length));
   let expenseNote = typeof record.consumablesNote === 'string' ? record.consumablesNote : '';
-  let estimatedGroups=Array.isArray(record.consumptionGroupExpenses)?clone(record.consumptionGroupExpenses):[];
+  let estimatedGroups=!planMode&&Array.isArray(record.consumptionGroupExpenses)?clone(record.consumptionGroupExpenses):[];
   let saved = hasActual() || Boolean(expenseNote) || estimatedGroups.length>0;
-  let editing = !saved;
-  let costVisible = true;
+  let editing = planMode||!saved;
+  let costVisible = !planMode;
   let historySelected = false;
   const ensureNewRecipe = () => {
+    if(planMode&&!planDraft.extra)return;
     for (const service of data) if (!service.groups.length) {
-      service.groups.push({name:'',items:[]});
+      service.groups.push({name:planMode&&planDraft.extra?'Дополнительно':'',items:[]});
       service.expanded = true;
     }
   };
@@ -105,16 +109,17 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
   let posted = record.consumablesPosted === true;
   const signature = () => JSON.stringify({note:expenseNote,templates:data.map(({ id, groups }) => ({
     procedureId: id,
-    groups: groups.filter(group => actualItems(group).length).map(group => ({
-      name: text(group.name), items: actualItems(group).map(row => ({
+    groups: groups.filter(group => keptItems(group).length).map(group => ({
+      name: text(group.name), items: keptItems(group).map(row => ({
         itemId: text(row.itemId), quantity: row.quantity == null || row.quantity === '' ? null : Number(String(row.quantity).replace(',', '.')), unit: text(row.unit),
       })),
     })),
   }))});
   let initial = signature();
   // New expenses start empty. Other visits are copied only after explicit selection.
-  const historyExpenses = savedExpensesForClient(record,getRecords(),new Set(data.map(service=>text(service.id))));
-  const panel = '<label class="field record-expense-note"><textarea rows="1" placeholder="Примечание" aria-label="Примечание" data-record-expense-note></textarea></label>' +
+  const historyExpenses = planMode&&planDraft.noHistory?[]:savedExpensesForClient(record,planMode&&Array.isArray(planDraft.historyRecords)?planDraft.historyRecords:getRecords(),new Set(data.map(service=>text(service.id))),planMode?planDraft.personKeys:null);
+  let planHistoryId=null;
+  const panel = (planMode?'':'<label class="field record-expense-note"><textarea rows="1" placeholder="Примечание" aria-label="Примечание" data-record-expense-note></textarea></label>') +
     '<p class="ui-list__secondary" data-record-expense-copied-draft role="status" hidden></p>' +
     '<div class="ui-table-totals" data-table-totals-align="end"><output data-record-consumption-count aria-label="Количество позиций">0</output></div><div data-record-consumption-services></div><div data-record-consumption-costs></div>' +
     '<div class="form-error" role="alert" data-record-consumption-error></div>' +
@@ -132,8 +137,9 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
   const error = layer.querySelector('[data-record-consumption-error]');
   const copiedDraftNotice=layer.querySelector('[data-record-expense-copied-draft]');
   const noteField = layer.querySelector('[data-record-expense-note]');
-  noteField.value=expenseNote;
+  if(noteField)noteField.value=expenseNote;
   const fitNote=()=>{
+    if(planMode)return;
     noteField.style.height='auto';
     const style=getComputedStyle(noteField);
     const border=parseFloat(style.borderTopWidth)+parseFloat(style.borderBottomWidth);
@@ -144,7 +150,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     const width=entry.contentRect.width;
     if(width>0&&width!==noteWidth){noteWidth=width;fitNote();}
   }):null;
-  noteResize?.observe(noteField.parentElement);
+  if(noteField)noteResize?.observe(noteField.parentElement);
   fitNote();
   const historyAction = layer.querySelector('[data-record-consumption-history]');
   const visibilityAction=layer.querySelector('[data-record-expense-visibility]');
@@ -153,15 +159,32 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
   moveDesktopQTool(action,{compactHeader:true,titleBelow:true});
   let busy = false;
   let loaded = false;
+  let catalogItems = getInventoryItems(), inventoryLoad = null, catalogError = '';
+  const ensureInventory = () => {
+    if (loaded) return Promise.resolve(catalogItems);
+    if (inventoryLoad) return inventoryLoad;
+    inventoryLoad = loadInventoryConsumptionCatalog().then(items => {
+      catalogItems = items;
+      loaded = true;
+      if (layer.isConnected && error.textContent === catalogError) error.textContent = '';
+      if (layer.isConnected && !pendingChooser && !host.contains(document.activeElement) && !host.querySelector('.is-reordering')) render();
+      return items;
+    }).catch(cause => {
+      catalogError = text(cause?.message) || 'Не удалось загрузить каталог расходников.';
+      if (layer.isConnected) error.textContent = catalogError;
+      throw cause;
+    }).finally(() => { inventoryLoad = null; });
+    return inventoryLoad;
+  };
   let priceSources=new Map(),costMap=new Map(),costSignature='',costRevision=0,costStatus='idle',pricingRequest=null;
-  const stock = () => new Map(getInventoryItems().map(item => [text(item.itemId), item]));
+  const stock = () => new Map(catalogItems.map(item => [text(item.itemId), item]));
   const draft = () => data.map(({ id, groups }) => ({ procedureId: id,
-    groups: groups.map(group => ({ ...group, items: actualItems(group) })),
+    groups: groups.map(group => ({ ...group, items: keptItems(group) })),
   }));
   const sync = () => {
     const changed = signature() !== initial;
     count.textContent = String(data.reduce((sum,service)=>sum+service.groups.reduce((n,group)=>n+group.items.length,0),0));
-    setSharedActionVisible(action, saved || changed || historySelected);
+    setSharedActionVisible(action, planMode||saved || changed || historySelected);
     const applying = editing || changed || historySelected;
     const actionLabel=applying?'Применить':'Редактировать';
     if(action.getAttribute('aria-label')!==actionLabel){
@@ -170,13 +193,13 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     }
     action.classList.toggle('ui-button--icon',!applying);
     action.disabled = busy;
-    setSharedActionVisible(historyAction,editing);
+    setSharedActionVisible(historyAction,editing&&(!planMode||historyExpenses.length>0));
     historyAction.disabled = busy || !historyExpenses.length || !data.length;
-    setSharedActionVisible(visibilityAction,!editing);
+    setSharedActionVisible(visibilityAction,!planMode&&!editing);
     visibilityAction.setAttribute('aria-pressed',String(costVisible));
     visibilityAction.setAttribute('aria-label',costVisible?'Скрыть себестоимость':'Показать себестоимость');
     visibilityAction.innerHTML=expenseEyeIcon(costVisible);
-    noteField.readOnly = busy || !editing;
+    if(noteField)noteField.readOnly = busy || !editing;
     copiedDraftNotice.hidden=!(historySelected&&editing);
     const notice=copiedDraftNotice.hidden?'':'Из истории. Проверьте граммы перед применением.';
     if(copiedDraftNotice.textContent!==notice)copiedDraftNotice.textContent=notice;
@@ -207,6 +230,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     });
   }
   function requestCosts(){
+    if(planMode)return;
     const entries=costEntries(),date=text(record.date).slice(0,10);
     const key=JSON.stringify([date,entries]);
     if(key===costSignature)return;
@@ -261,7 +285,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     closeChooser();
     const ticket = chooserRequest;
     pendingChooser=anchor;
-    try { await inventoryLoad; }
+    try { await ensureInventory(); }
     catch (e) { if (layer.isConnected && ticket === chooserRequest) error.textContent = text(e?.message) || 'Склад недоступен.'; return; }
     finally { if(ticket === chooserRequest) pendingChooser=null; }
     if (!anchor.isConnected || ticket !== chooserRequest || !editing || busy) return;
@@ -369,7 +393,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     const makeRow=(row,si,gi,ri,norm=false)=>{
       const item=items.get(text(row.itemId));
       return {row,si,gi,ri,norm,k:si+':'+gi+':'+ri,
-        title:!text(row.itemId)?'Выбрать продукт':item?.name||(loaded?'Товар недоступен':'…'),
+        title:!text(row.itemId)?(planMode&&text(row.itemName)||'Выбрать продукт'):item?.name||(planMode&&text(row.itemName)||(loaded?'Товар недоступен':'…')),
         unit:row.unit||(item?procedureConsumableUnit(item):''),cost:viewCost?.get(si+':'+gi+':'+ri)??null};
     };
     const groups=data.map((service,si)=>{
@@ -562,7 +586,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     } else return;
     error.textContent = ''; sync();
   });
-  noteField.addEventListener('input',()=>{
+  noteField?.addEventListener('input',()=>{
     if(busy||!editing)return;
     expenseNote=noteField.value;
     fitNote();
@@ -584,7 +608,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     }));
     const menu=popup?.querySelector('[data-record-expense-history-menu]');
     if(!menu)return;
-    const copyExpensesToDraft=assignments=>{
+    const copyExpensesToDraft=(assignments,visit)=>{
       if(busy||!layer.isConnected||!assignments.length)return;
       for(const [expense,service] of assignments){
         service.groups=clone(expense.groups);
@@ -593,6 +617,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
         expandedRead.set(service,true);
       }
       historySelected=true;
+      if(planMode)planHistoryId=visit?.recordId||null;
       editing=true;
       popup.v2Close?.();
       error.textContent='';
@@ -604,12 +629,12 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
       if(!visit)return;
       const assignments=visit.expenses.map(expense=>[expense,data.find(service=>text(service.id)===expense.procedureId)])
         .filter(([,service])=>service);
-      copyExpensesToDraft(assignments);
+      copyExpensesToDraft(assignments,visit);
     }));
   });
   action.addEventListener('click', async () => {
     if (busy) return;
-    if (!editing && !historySelected && signature() === initial) {
+    if (!planMode && !editing && !historySelected && signature() === initial) {
       editing = true;
       for (const service of data) {
         if (!service.groups.length) addGroup(service);
@@ -619,7 +644,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
       render();
       return;
     }
-    if (signature() === initial) {
+    if (!planMode && signature() === initial) {
       historySelected = false;
       editing = !saved;
       for (const service of data) service.groups = service.groups.map(group=>({...group,items:actualItems(group)})).filter(group=>group.items.length);
@@ -636,17 +661,25 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
           name: text(group.name),
           items: group.items.map(row => {
             const itemId=text(row.itemId),unit=text(row.unit);
-            if(noQuantity(row))return {itemId,quantity:null,unit,used:true};
+            if(noQuantity(row)){
+              if(planMode&&planDraft.requireQuantity)throw new Error('Укажите количество дополнительного расходника.');
+              return planMode?{itemId,itemName:text(row.itemName||stock().get(itemId)?.name),quantity:null,unit}:{itemId,quantity:null,unit,used:true};
+            }
             const quantity=Number(String(row.quantity).replace(',', '.'));
-            if(!unit||!Number.isFinite(quantity)||quantity<=0)
+            if((!unit&&!planMode)||!Number.isFinite(quantity)||quantity<=0)
               throw new Error('Введите количество больше нуля или оставьте поле пустым.');
-            return {itemId,quantity,unit};
+            return planMode?{itemId,itemName:text(row.itemName||stock().get(itemId)?.name),quantity,unit}:{itemId,quantity,unit};
           }),
         })),
       })).filter(template => template.groups.length);
     } catch(e) { error.textContent = text(e.message); return; }
     busy = true; sync(); error.textContent = '';
     try {
+      if(planMode){
+        await planDraft.onApply(clone(templates),{recipeRecordId:planHistoryId});
+        layer.v2Close?.();
+        return;
+      }
       // Dedicated Core contract. Never send these as product sales, write
       // local-only facts, or issue manual movements from the frontend.
       const response = await apiRequest('/business-state/records/' + encodeURIComponent(record.id) + '/consumables', {
@@ -684,7 +717,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
   };
   // A past catalog can now price a saved group. Read the updated valuation
   // without changing grams, stock movements, or the user's open draft.
-  if(estimatedGroups.length&&record.id){
+  if(!planMode&&estimatedGroups.length&&record.id){
     void apiRequest('/business-state/records/'+encodeURIComponent(record.id)+'/consumables')
       .then(async response=>response.ok?response.json():null).then(result=>{
         if(!layer.isConnected||editing||!Array.isArray(result?.consumptionGroupExpenses))return;
@@ -692,11 +725,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
         render();
       }).catch(()=>{});
   }
-  const inventoryLoad = loadInventory({ preferRecent: true }).then(() => {
-    loaded = true;
-    if (layer.isConnected && !pendingChooser && !host.contains(document.activeElement) && !host.querySelector('.is-reordering')) render();
-  });
-  void inventoryLoad.catch(e => { if (layer.isConnected) error.textContent = text(e.message) || 'Склад недоступен.'; });
+  void ensureInventory().catch(() => {});
   render();
   return layer;
 }

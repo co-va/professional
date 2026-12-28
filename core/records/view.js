@@ -741,7 +741,6 @@ export function openRecordView(record, {
       phone: capabilities.contactIdentity ? (person.phone || contactDisplay.phone || '') : professionalDisplay.phone,
       duration: durationText(appointmentMinutes),
       discountMoney: discountLabel,
-      paid: !readOnlyHistory && payment.paidTotal > 0.009 ? formatMoney(payment.paidTotal) : '',
       total: readOnlyHistory || !settlementReady ? '—' : formatMoney(settlement?.planTotal),
       procedures: [
         ...procedures.map((item) => {
