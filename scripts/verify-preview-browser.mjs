@@ -1008,6 +1008,9 @@ try {
   // Real historical Record entry, not a synthetic Q. Native touch runs in
   // both engines; the OS keyboard itself is simulated via VisualViewport.
   if(process.argv.includes('--record-keyboard-only')){
+    // The full smoke deliberately holds operational hydration until its
+    // desktop calendar assertion. This standalone real Record requires it.
+    releaseOperational();
     journalWorkplaces=[journalWorkplaceFixture[0]];
     journalDays=[{date:'2026-01-05',workplaceId:'smoke-day-a',from:'09:00',to:'12:00'}];
     journalTestPeople=[{key:'smoke-journal-person',name:'Тестовый клиент',uei:'T003',phones:[]}];
@@ -1054,7 +1057,7 @@ try {
         }
         await shell.locator('[data-v2-root-item="journal"]').click({timeout:20000});
       }
-      await pg.locator('[data-journal-view]').first().waitFor({state:'attached',timeout:20000});
+      await pg.locator('[data-journal-view]').first().waitFor({state:'attached',timeout:20000}).catch(async cause=>{throw Error('Journal fixture failed: '+(await pg.locator('[data-v2-app]').innerText()).slice(0,800)+'; '+cause.message)});
       await pg.evaluate(()=>window.dispatchEvent(new CustomEvent('professional:desktop-journal-date',{detail:{date:new Date(2026,0,5,12)}})));
       await pg.locator('[data-journal-timeline-host] [data-time-usage="smoke-keyboard-record"]').click({timeout:30000});
       await pg.locator('.record-view-q [data-record-view-consumables]').click();
