@@ -6426,6 +6426,8 @@ try {
   const shatush={id:'smoke-shatush-correction',name:'Шатуш',duration:90,cost:8000,workplaces:[{workplaceId:'smoke-day-a'}]};
   journalTestProcedures=[...journalTestProcedures,{id:'smoke-roots-correction',name:'Окраска корней',duration:60,cost:7000,workplaces:[{workplaceId:'smoke-day-a'}]},shatush];
   const formerPaid=journalPaidFixture,formerClosed=journalClosedPriceFixture;
+  const restoreHistoricalGearClock=await page.evaluate(()=>Date.now());
+  await page.clock.setSystemTime(new Date('2026-01-06T12:00:00Z'));
   journalPaidFixture=0;journalClosedPriceFixture=false;
   journalTestRecords=[{...structuredClone(formerPriceRecord),procedures:[shatush,...formerPriceRecord.procedures],
     consumablesPosted:true,consumableTemplates:[{procedureId:shatush.id,groups:[{name:'Длина',items:[{itemId:'smoke-stock-a',quantity:10,unit:'г'}]}]}]}];
@@ -6463,6 +6465,7 @@ try {
   assert.equal(journalTestRecords[0].consumableTemplates[0].procedureId,shatush.id);assert.equal(journalTestRecords[0].to,unpaidTo);
   assert.equal(journalPriceSettlement.planTotal,21600);
   console.log('PASS: actual old unpaid gear unchecks Шатуш and saves without a replacement; empty/unchanged disabled, archive visible in existing expense editor, pure addition restores service without copying recipe');
+  await page.clock.setSystemTime(new Date(restoreHistoricalGearClock));
   journalPaidFixture=formerPaid;journalClosedPriceFixture=formerClosed;
   journalTestRecords=[structuredClone(formerPriceRecord)];journalPriceSettlement=structuredClone(formerPriceSettlement);
   const correctionCount=journalProcedureCorrectionWrites.length;
