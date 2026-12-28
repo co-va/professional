@@ -11,14 +11,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: a67ca20ad9de0f6880f840264bb1be46179aeacb
+          ref: 6bc469a85c2a71a15f776d30431fb9ea025bfb6c
           fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - run: test "$(git rev-parse HEAD)" = "a67ca20ad9de0f6880f840264bb1be46179aeacb"
+      - run: test "$(git rev-parse HEAD)" = "6bc469a85c2a71a15f776d30431fb9ea025bfb6c"
       - run: npm install --no-save --no-package-lock esbuild@0.25.12 playwright@1.56.1 eslint@9.39.1 globals@16.5.0 postcss@8.5.6
-      - run: npx playwright install chromium
+      - run: npx playwright install --with-deps chromium webkit
       - run: |
           node scripts/ci/shared-keyboard-layout-smoke.mjs
           node scripts/audit-professional-clean.mjs
@@ -27,15 +27,6 @@ jobs:
           node scripts/guard-shared-ui.mjs
           node scripts/release/verify-closures.mjs
           node scripts/audit-professional-clean.mjs --symbols
-      - name: Real historical Record native touch on Chromium
-        run: |
-          echo '127.0.0.1 professional-volokovykh.msk1.amvera.tech' | sudo tee -a /etc/hosts
-          PROFESSIONAL_PREVIEW_BUILD=1 node scripts/build-web.mjs
-          python3 -m http.server 3000 --bind 127.0.0.1 --directory dist >/tmp/record-http.log 2>&1 &
-          trap 'kill $! || true' EXIT
-          for i in $(seq 1 10); do curl -fsS http://127.0.0.1:3000/ >/dev/null && break; sleep 1; done
-          node scripts/verify-preview-browser.mjs http://professional-volokovykh.msk1.amvera.tech:3000/ --local --record-keyboard-only
-      - run: npx playwright install --with-deps webkit
       - name: Real historical Record native touch on WebKit and Chromium
         run: |
           echo '127.0.0.1 professional-volokovykh.msk1.amvera.tech' | sudo tee -a /etc/hosts
@@ -60,12 +51,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: a67ca20ad9de0f6880f840264bb1be46179aeacb
+          ref: 6bc469a85c2a71a15f776d30431fb9ea025bfb6c
           fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - run: test "$(git rev-parse HEAD)" = "a67ca20ad9de0f6880f840264bb1be46179aeacb"
+      - run: test "$(git rev-parse HEAD)" = "6bc469a85c2a71a15f776d30431fb9ea025bfb6c"
       - run: npm install --no-save --no-package-lock esbuild@0.25.12 playwright@1.56.1 eslint@9.39.1 globals@16.5.0 postcss@8.5.6
       - run: npx playwright install chromium
       - name: Full native app and existing Record regression

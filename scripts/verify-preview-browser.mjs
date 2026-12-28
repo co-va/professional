@@ -1092,7 +1092,14 @@ try {
       await pg.screenshot({path:'record-keyboard-after-'+name+'.jpg',type:'jpeg',quality:70,animations:'disabled'});
       assert.equal(await last.inputValue(),'71');
       assert.equal(await last.evaluate(node=>node===document.activeElement),true);
-      assert.ok(Math.abs((await snapshot()).scroll-after.scroll)<=1,'Typing does not jump back to beginning');
+      const typed=await snapshot();
+      // WebKit can make a small native in-body adjustment on fill. The
+      // actual failure is a jump of the paper/header or loss of the row.
+      console.log('Record gram input local scroll adjustment '+name+': '+(typed.scroll-after.scroll)+'px');
+      assert.ok(typed.scroll>500&&Math.abs(typed.scroll-after.scroll)<=12&&
+        Math.abs(typed.header.top-before.header.top)<1&&typed.outer===0&&typed.document===0&&
+        typed.field.top>=typed.body.top&&typed.field.bottom<=460,
+        'Typing keeps the same lower recipe, fixed header, and field above keyboard '+JSON.stringify({after,typed}));
       await previous.tap();await previous.fill('72');
       assert.equal(await previous.evaluate(node=>node===document.activeElement),true);
       assert.equal(await last.inputValue(),'71');
