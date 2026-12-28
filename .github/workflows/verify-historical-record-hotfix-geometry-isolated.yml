@@ -1,0 +1,87 @@
+name: Verify stationary Q geometry owner
+on:
+  push:
+    branches: [verify/historical-record-hotfix-geometry-20261228]
+permissions:
+  contents: read
+jobs:
+  strict-geometry:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 404e7eb146e9127adcfec155ad13d06ef5a42e6c
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          test "$(git rev-parse HEAD)" = "404e7eb146e9127adcfec155ad13d06ef5a42e6c"
+          node scripts/ci/ui-geometry-guard.mjs
+          node scripts/check-light-entry.mjs
+          node scripts/check-ui-contract.mjs
+          node scripts/guard-shared-ui.mjs
+          node scripts/release/verify-closures.mjs
+  focused-browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 404e7eb146e9127adcfec155ad13d06ef5a42e6c
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: test "$(git rev-parse HEAD)" = "404e7eb146e9127adcfec155ad13d06ef5a42e6c"
+      - run: npm install --no-save --no-package-lock esbuild@0.25.12 playwright@1.56.1 eslint@9.39.1 globals@16.5.0 postcss@8.5.6
+      - run: npx playwright install --with-deps chromium webkit
+      - run: |
+          node scripts/ci/shared-keyboard-layout-smoke.mjs
+          node scripts/ci/historical-procedure-correction-smoke.mjs
+          node scripts/audit-professional-clean.mjs
+          node scripts/check-light-entry.mjs
+          node scripts/check-ui-contract.mjs
+          node scripts/guard-shared-ui.mjs
+          node scripts/release/verify-closures.mjs
+          node scripts/audit-professional-clean.mjs --symbols
+      - name: Real historical Record native touch on WebKit and Chromium
+        run: |
+          echo '127.0.0.1 professional-volokovykh.msk1.amvera.tech' | sudo tee -a /etc/hosts
+          PROFESSIONAL_PREVIEW_BUILD=1 node scripts/build-web.mjs
+          python3 -m http.server 3000 --bind 127.0.0.1 --directory dist >/tmp/record-http.log 2>&1 &
+          trap 'kill $! || true' EXIT
+          for i in $(seq 1 10); do curl -fsS http://127.0.0.1:3000/ >/dev/null && break; sleep 1; done
+          node scripts/verify-preview-browser.mjs http://professional-volokovykh.msk1.amvera.tech:3000/ --local --record-keyboard-only --record-keyboard-webkit
+      - name: Screenshot evidence
+        if: always()
+        run: |
+          node --input-type=module -e "import{readdirSync,readFileSync}from'node:fs';for(const f of readdirSync('.').filter(f=>/^record-keyboard-.*\\.jpg$/.test(f)))console.log('RECORD_VISUAL_'+f.replace(/\\.jpg$/,'')+'='+readFileSync(f).toString('base64'));"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: record-keyboard-browser
+          path: record-keyboard-*.jpg
+          if-no-files-found: ignore
+  full-regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 404e7eb146e9127adcfec155ad13d06ef5a42e6c
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: test "$(git rev-parse HEAD)" = "404e7eb146e9127adcfec155ad13d06ef5a42e6c"
+      - run: npm install --no-save --no-package-lock esbuild@0.25.12 playwright@1.56.1 eslint@9.39.1 globals@16.5.0 postcss@8.5.6
+      - run: npx playwright install chromium
+      - name: Full native app and existing Record regression
+        run: |
+          node scripts/ci/historical-procedure-correction-smoke.mjs
+          docker build --progress=plain -t professional-release .
+          docker run --rm professional-release nginx -t
+          bash scripts/verify-image-runtime.sh professional-release
+          bash scripts/verify-preview-routing.sh
