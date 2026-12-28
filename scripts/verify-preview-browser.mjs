@@ -1095,11 +1095,11 @@ try {
       const typed=await snapshot();
       // WebKit can make a small native in-body adjustment on fill. The
       // actual failure is a jump of the paper/header or loss of the row.
-      assert.ok(typed.scroll>500&&Math.abs(typed.scroll-after.scroll)<44&&
+      console.log('Record gram input local scroll adjustment '+name+': '+(typed.scroll-after.scroll)+'px');
+      assert.ok(typed.scroll>500&&Math.abs(typed.scroll-after.scroll)<=12&&
         Math.abs(typed.header.top-before.header.top)<1&&typed.outer===0&&typed.document===0&&
         typed.field.top>=typed.body.top&&typed.field.bottom<=460,
         'Typing keeps the same lower recipe, fixed header, and field above keyboard '+JSON.stringify({after,typed}));
-      console.log('Record gram input local scroll adjustment '+name+': '+(typed.scroll-after.scroll)+'px');
       await previous.tap();await previous.fill('72');
       assert.equal(await previous.evaluate(node=>node===document.activeElement),true);
       assert.equal(await last.inputValue(),'71');
