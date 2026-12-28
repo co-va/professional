@@ -1022,6 +1022,136 @@ try {
     return r.continue();
   };
 
+  // Real historical Record entry, not a synthetic Q. Native touch runs in
+  // both engines; the OS keyboard itself is simulated via VisualViewport.
+  if(process.argv.includes('--record-keyboard-only')){
+    // The full smoke deliberately holds operational hydration until its
+    // desktop calendar assertion. This standalone real Record requires it.
+    releaseOperational();
+    journalWorkplaces=[journalWorkplaceFixture[0]];
+    journalDays=[{date:'2026-01-05',workplaceId:'smoke-day-a',from:'09:00',to:'12:00'}];
+    journalTestPeople=[{key:'smoke-journal-person',name:'Тестовый клиент',uei:'T003',phones:[]}];
+    journalTestProcedures=[{id:'smoke-journal-service',name:'Окраска',workplaces:[{workplaceId:'smoke-day-a'}]}];
+    journalTestRecords=[{id:'smoke-keyboard-record',workplaceId:'smoke-day-a',date:'2026-01-05',from:'10:00',to:'11:00',
+      person:{key:'smoke-journal-person',name:'Тестовый клиент'},procedures:[{id:'smoke-journal-service',name:'Окраска',cost:9000}],
+      consumablesNote:'Примечание исторического рецепта',consumableTemplates:[{procedureId:'smoke-journal-service',groups:Array.from({length:14},(_,index)=>({name:index%2?'Длина':'Корни',items:[{itemId:'smoke-stock-b',quantity:10+index,unit:'мл'},{itemId:'smoke-stock-a',quantity:20+index,unit:'г'}]}))}]}];
+    const original=JSON.stringify(journalTestRecords),stockBefore=JSON.stringify(smokeStock);
+    const engines=[['chromium',browser]];
+    if(process.argv.includes('--record-keyboard-webkit')){const {webkit}=await import('playwright');engines.push(['webkit',await webkit.launch()]);}
+    for(const [name,engine] of engines){
+      const pg=await engine.newPage({serviceWorkers:'block',viewport:{width:390,height:844},isMobile:true,hasTouch:true,
+        userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1'});
+      const failures=[],writes=[];
+      pg.on('pageerror',error=>failures.push(error.message));
+      await installLocalUuid(pg);
+      await pg.addInitScript(()=>{
+        localStorage.setItem('va-tools.auth.token','preview-smoke-synthetic-token');
+        // Real browser layout remains 844px; deliver WebKit's keyboard
+        // resize and transient pan signals without changing that layout.
+        const visual=window.visualViewport;
+        window.__keyboardViewport=(height,top=0)=>{
+          Object.defineProperty(visual,'height',{configurable:true,value:height});
+          Object.defineProperty(visual,'offsetTop',{configurable:true,value:top});
+          visual.dispatchEvent(new Event('resize'));visual.dispatchEvent(new Event('scroll'));
+        };
+      });
+      await pg.route('**/*',route=>{
+        if(/\/(consumables|inventory\/movements)(?:\?|$)/.test(route.request().url())&&['PUT','POST','DELETE'].includes(route.request().method()))writes.push(route.request().url());
+        return routeFixture(route);
+      });
+      await pg.goto(target,{waitUntil:'domcontentloaded'});
+      const shell=pg.locator('[data-v2-app].v2-app--workspace');await shell.waitFor({timeout:30000});
+      await pg.locator('[data-v2-workspace-surface]').waitFor({state:'attached',timeout:20000});
+      for(const node of (await pg.locator('[data-modal][data-v2-layer-kind="top"]').all()).reverse())await node.evaluate(n=>n.v2Close?.());
+      if(!await pg.locator('[data-journal-view]').first().isVisible()){
+        const edge=shell.locator('[data-v2-edge-swipe].is-active');
+        if(!await shell.evaluate(n=>n.classList.contains('is-deck-open'))){
+          for(let attempt=0;attempt<3;attempt++){
+            await edge.waitFor({state:'visible',timeout:20000});const box=await edge.boundingBox(),x=box.x+Math.min(8,box.width/2),y=box.y+box.height/2;
+            await pg.mouse.move(x,y);await pg.mouse.down();await pg.mouse.move(x+240,y,{steps:12});await pg.mouse.up();
+            try{await pg.waitForFunction(()=>document.querySelector('[data-v2-app]').classList.contains('is-deck-open'),null,{timeout:2000});break}catch(e){if(attempt===2)throw e}
+          }
+        }
+        await shell.locator('[data-v2-root-item="journal"]').click({timeout:20000});
+      }
+      await pg.locator('[data-journal-view]').first().waitFor({state:'attached',timeout:20000}).catch(async cause=>{throw Error('Journal fixture failed: '+(await pg.locator('[data-v2-app]').innerText()).slice(0,800)+'; '+cause.message)});
+      await pg.evaluate(()=>window.dispatchEvent(new CustomEvent('professional:desktop-journal-date',{detail:{date:new Date(2026,0,5,12)}})));
+      await pg.locator('[data-journal-timeline-host] [data-time-usage="smoke-keyboard-record"]').click({timeout:30000});
+      await pg.locator('.record-view-q [data-record-view-consumables]').click();
+      const q=pg.locator('.record-consumption-q'),header=q.locator('[data-v2-q-header]'),body=q.locator('[data-v2-q-body]');
+      await q.waitFor();await q.locator('[data-record-consumption-action]').click();
+      const last=q.locator('[data-record-consumption-quantity="0:13:1"]'),previous=q.locator('[data-record-consumption-quantity="0:13:0"]');
+      await last.waitFor({state:'attached'});
+      await pg.waitForFunction(()=>{const q=document.querySelector('.record-consumption-q'),r=q?.getBoundingClientRect();return r&&Math.abs(r.right-innerWidth)<=1});
+      const snapshot=()=>q.evaluate(node=>{
+        const area=node.querySelector('[data-v2-q-body]'),h=node.querySelector('[data-v2-q-header]');
+        const field=node.querySelector('[data-record-consumption-quantity="0:13:1"]'),r=field.getBoundingClientRect();
+        return {q:node.getBoundingClientRect().toJSON(),header:h.getBoundingClientRect().toJSON(),body:area.getBoundingClientRect().toJSON(),scroll:area.scrollTop,
+          outer:node.scrollTop,document:window.scrollY,field:r.toJSON(),active:document.activeElement?.dataset.recordConsumptionQuantity||'',inset:parseFloat(document.documentElement.style.getPropertyValue('--ui-keyboard-inset'))||0};
+      });
+      await body.evaluate(node=>{node.scrollTop=node.scrollHeight});
+      const before=await snapshot();
+      assert.ok(before.scroll>500&&before.field.bottom>520,'Tall historical recipe lower row starts near keyboard area '+JSON.stringify(before));
+      await pg.screenshot({path:'record-keyboard-before-'+name+'.jpg',type:'jpeg',quality:70,animations:'disabled'});
+      await pg.evaluate(()=>{window.__recordFocusAt=[];document.addEventListener('focusin',(event)=>{if(event.target.matches('[data-record-consumption-quantity]'))window.__recordFocusAt.push({key:event.target.dataset.recordConsumptionQuantity,bottom:event.target.getBoundingClientRect().bottom});},true);});
+      await last.tap();
+      assert.equal(await last.evaluate(node=>node===document.activeElement),true,'Real touch focuses actual gram field');
+      const tapped=await pg.evaluate(()=>window.__recordFocusAt.at(-1));
+      assert.ok(tapped.bottom<=448,'Low last row revealed in body before native focus '+JSON.stringify(tapped));
+      await pg.evaluate(()=>window.__keyboardViewport(460,140));
+      await pg.waitForFunction(()=>document.documentElement.classList.contains('keyboard-open'));
+      await pg.waitForFunction(()=>{const r=document.querySelector('[data-record-consumption-quantity="0:13:1"]').getBoundingClientRect();return r.bottom<=458&&r.top>160});
+      const after=await snapshot();
+      assert.ok(Math.abs(after.q.top-before.q.top)<1&&Math.abs(after.q.bottom-before.q.bottom)<1&&Math.abs(after.header.top-before.header.top)<1,'Physical sheet and title remain fixed '+JSON.stringify({before,after}));
+      assert.equal(after.document,0);assert.equal(after.outer,0);
+      assert.equal(after.inset,384);assert.ok(after.field.bottom<=460&&after.field.top>=after.body.top);
+      await last.fill('71');
+      await pg.screenshot({path:'record-keyboard-after-'+name+'.jpg',type:'jpeg',quality:70,animations:'disabled'});
+      assert.equal(await last.inputValue(),'71');
+      assert.equal(await last.evaluate(node=>node===document.activeElement),true);
+      const typed=await snapshot();
+      // WebKit can make a small native in-body adjustment on fill. The
+      // actual failure is a jump of the paper/header or loss of the row.
+      console.log('Record gram input local scroll adjustment '+name+': '+(typed.scroll-after.scroll)+'px');
+      assert.ok(typed.scroll>500&&Math.abs(typed.scroll-after.scroll)<=12&&
+        Math.abs(typed.header.top-before.header.top)<1&&typed.outer===0&&typed.document===0&&
+        typed.field.top>=typed.body.top&&typed.field.bottom<=460,
+        'Typing keeps the same lower recipe, fixed header, and field above keyboard '+JSON.stringify({after,typed}));
+      await previous.tap();await previous.fill('72');
+      assert.equal(await previous.evaluate(node=>node===document.activeElement),true);
+      assert.equal(await last.inputValue(),'71');
+      // Native keyboard next/previous is a focus transition without a tap.
+      await last.focus();await pg.waitForFunction(()=>document.activeElement?.dataset.recordConsumptionQuantity==='0:13:1');
+      await previous.focus();await pg.waitForFunction(()=>document.activeElement?.dataset.recordConsumptionQuantity==='0:13:0');
+      await pg.evaluate(()=>window.__keyboardViewport(844,0));await pg.waitForTimeout(100);
+      await pg.evaluate(()=>window.__keyboardViewport(460,80));await pg.waitForFunction(()=>document.documentElement.classList.contains('keyboard-open'));
+      const during=await snapshot();
+      assert.ok(Math.abs(during.header.top-before.header.top)<1,'Transient focus rebound does not move title');
+      // Close keyboard, then continue adding a row and using the product
+      // picker at a lower recipe without resetting the body's scroll.
+      await previous.blur();await pg.evaluate(()=>window.__keyboardViewport(844,0));
+      await pg.waitForFunction(()=>!document.documentElement.classList.contains('keyboard-open'));
+      const add=q.locator('[data-record-consumption-pick="0:13"]');await add.scrollIntoViewIfNeeded();
+      const position=await body.evaluate(node=>node.scrollTop);assert.ok(position>500);
+      await add.tap();
+      assert.equal(await q.locator('[data-record-consumption-replace="0:13:2"]').count(),1);
+      assert.ok(await body.evaluate(node=>node.scrollTop)>500,'Group add preserves lower recipe scroll');
+      await q.locator('[data-record-consumption-replace="0:13:2"]').tap();
+      const chooser=q.locator('[data-record-consumption-chooser]'),query=chooser.locator('[data-record-consumption-search]');
+      await query.waitFor();await query.tap();await pg.evaluate(()=>window.__keyboardViewport(460,80));await query.fill('краситель');
+      const pickerBounds=await chooser.boundingBox(),headerBounds=await header.boundingBox();assert.ok(pickerBounds&&headerBounds&&pickerBounds.y>=headerBounds.y+headerBounds.height-1&&pickerBounds.y+pickerBounds.height<=460,'Product picker fits below fixed header and above keyboard '+JSON.stringify({pickerBounds,headerBounds}));
+      await pg.screenshot({path:'record-keyboard-picker-'+name+'.jpg',type:'jpeg',quality:70,animations:'disabled'});
+      await pg.evaluate(()=>{document.activeElement.blur();window.__keyboardViewport(844,0)});
+      await q.locator('[data-v2-q-header] [data-v2-z-dismiss]').tap();
+      await q.waitFor({state:'detached'});
+      assert.deepEqual(writes,[]);assert.equal(JSON.stringify(journalTestRecords),original);assert.equal(JSON.stringify(smokeStock),stockBefore);
+      assert.deepEqual(failures,[]);
+      await pg.close();if(engine!==browser)await engine.close();
+      console.log('PASS: historical Record long recipe, native touch, stationary keyboard Q, adjacent grams, lower group add and product picker '+name);
+    }
+    await browser.close();process.exit(0);
+  }
+
   // Packing: exact Professional browser flow with synthetic inventory and history.
   // This block never reaches tenant data/stock writes.
   {

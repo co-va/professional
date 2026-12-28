@@ -24,10 +24,56 @@ let trackThrough = 0;
 let focusFrame = 0;
 let stableOrientation = null;
 let recoverySince = null;
+let recordTouch = null;
+let recordFocusRoom = null;
+let recordFocusTimer = 0;
 
 function setRootPixel(name, value) {
   const next = `${Math.round(value)}px`;
   if (root.style.getPropertyValue(name) !== next) root.style.setProperty(name, next);
+}
+
+function recordExpenseField(field) {
+  return field?.closest?.('.record-consumption-q') && field.matches?.(EDITABLE_SELECTOR);
+}
+function recordQuantityField(field) {
+  return recordExpenseField(field) && field.matches('[data-record-consumption-quantity]');
+}
+function touchWebKit() {
+  return /iPad|iPhone|iPod/.test(window.navigator?.userAgent || '')
+    || (/Macintosh/.test(window.navigator?.userAgent || '') && window.navigator?.maxTouchPoints > 1);
+}
+
+// A real iPhone tap must reveal the row inside the scrollable paper before
+// focus opens the native keyboard. At the end of a long recipe there may
+// be no scroll room until WebKit reports the keyboard: extend ONLY that
+// inner scroll body for the focus transition, not the physical sheet.
+function releaseRecordFocusRoom() {
+  if(recordFocusTimer)clearTimeout(recordFocusTimer);
+  recordFocusTimer=0;
+  if(recordFocusRoom){recordFocusRoom.style.removeProperty('--ui-record-focus-room');recordFocusRoom=null;}
+}
+function prepareRecordField(field) {
+  if(!recordQuantityField(field))return;
+  const area=field.closest('[data-v2-q-body]');
+  if(!area)return; // The product search has its own viewport-anchored menu.
+  const bounds=area.getBoundingClientRect();
+  const rect=field.getBoundingClientRect();
+  // Before the native keyboard has a measured height, place a low field
+  // near the upper part of its current scroll body, leaving the header fixed.
+  const band=keyboardInset>0?Math.min(bounds.bottom,stableHeight-keyboardInset)-12
+    : Math.min(bounds.bottom-12,bounds.top+Math.min(bounds.height*.42,220));
+  if(rect.bottom<=band+1)return;
+  area.scrollBy({top:rect.bottom-band,behavior:'instant'});
+  const remaining=field.getBoundingClientRect().bottom-band;
+  if(remaining>1&&!keyboardInset){
+    releaseRecordFocusRoom();
+    area.style.setProperty('--ui-record-focus-room',Math.ceil(remaining+12)+'px');
+    recordFocusRoom=area;
+    area.scrollBy({top:remaining+1,behavior:'instant'});
+    // Hardware keyboards and cancelled focus never leave artificial tail room.
+    recordFocusTimer=setTimeout(releaseRecordFocusRoom,800);
+  }
 }
 
 function activeEditable() {
@@ -120,6 +166,7 @@ function syncViewport() {
   const priorInset = Number.parseFloat(root.style.getPropertyValue('--ui-keyboard-inset')) || 0;
   setRootPixel('--ui-keyboard-inset', nextInset);
   root.classList.toggle('keyboard-open', keyboardOpen);
+  if(keyboardOpen && recordFocusRoom)releaseRecordFocusRoom();
   if (keyboardOpen && Math.abs(nextInset - priorInset) > 1) {
     scheduleActionSync();
     scheduleFocusedFieldVisibility();
@@ -225,7 +272,9 @@ function keepFocusedFieldVisible() {
   const bounds = area.getBoundingClientRect();
   const fieldBounds = field.getBoundingClientRect();
   const vv = viewport();
-  const visibleBottom = Number(vv?.offsetTop || 0) + Number(vv?.height || window.innerHeight || 0);
+  const visibleBottom = recordExpenseField(field)&&touchWebKit()&&Math.abs(Number(vv?.scale||1)-1)<.02
+    ? Number(vv?.height || window.innerHeight || 0)
+    : Number(vv?.offsetTop || 0) + Number(vv?.height || window.innerHeight || 0);
   const tableHeader = area === tableRail ? tableRail.querySelector('thead')
     : area.matches('[data-table-document-scroll]') ? area.querySelector('[data-table-scroll-totals]') : null;
   const gap = tableRail ? 2 : 12;
@@ -297,21 +346,49 @@ function ensureViewportTracking(milliseconds = 0) {
 
 function onViewportChange() {
   syncViewport();
-  if (root.classList.contains('keyboard-open')) ensureViewportTracking();
+  if (root.classList.contains('keyboard-open')) {
+    // Resolve the real WebKit resize in its event, before a stale viewport
+    // pan can hide the stationary Record header for an extra frame.
+    if(recordExpenseField(activeEditable()))keepFocusedFieldVisible();
+    ensureViewportTracking();
+  }
 }
+
+// A touchend is the actual user gesture on iOS; synthesized mousedown can
+// arrive after WebKit's default focus scroll. Do not steal a finger swipe or
+// a long press, and do not replace the input with a proxy.
+document.addEventListener('touchstart',event=>{
+  const field=event.target,touch=event.changedTouches?.[0];
+  recordTouch=touchWebKit()&&event.touches?.length===1&&touch&&recordQuantityField(field)&&field!==document.activeElement
+    ? {field,id:touch.identifier,x:touch.clientX,y:touch.clientY,at:performance.now()} : null;
+},{capture:true,passive:true});
+document.addEventListener('touchmove',event=>{
+  if(!recordTouch)return;
+  const touch=Array.from(event.changedTouches||[]).find(t=>t.identifier===recordTouch.id);
+  if(!touch||Math.hypot(touch.clientX-recordTouch.x,touch.clientY-recordTouch.y)>8)recordTouch=null;
+},{capture:true,passive:true});
+document.addEventListener('touchcancel',()=>{recordTouch=null;},{capture:true,passive:true});
+document.addEventListener('touchend',event=>{
+  const tap=recordTouch;recordTouch=null;
+  if(!tap||!event.cancelable||event.defaultPrevented||!tap.field.isConnected||!recordQuantityField(tap.field)||performance.now()-tap.at>450)return;
+  const touch=[...event.changedTouches].find(t=>t.identifier===tap.id);
+  if(!touch||Math.hypot(touch.clientX-tap.x,touch.clientY-tap.y)>8)return;
+  event.preventDefault();
+  prepareRecordField(tap.field);
+  tap.field.focus({preventScroll:true});
+},{capture:true,passive:false});
 
 // Intercept initial iOS tap focus before Safari's default focus scroll.
 // Native picker controls and an already focused field retain their normal
 // interactions. The real input stays in place and owns its keyboard.
 document.addEventListener('mousedown', (event) => {
   const field = event.target;
-  const touchWebKit = /iPad|iPhone|iPod/.test(window.navigator?.userAgent || '')
-    || (/Macintosh/.test(window.navigator?.userAgent || '') && window.navigator?.maxTouchPoints > 1);
-  if (!touchWebKit || event.button !== 0 || !event.cancelable || event.defaultPrevented
+  if (!touchWebKit() || event.button !== 0 || !event.cancelable || event.defaultPrevented
       || !field?.matches?.(EDITABLE_SELECTOR) || field === document.activeElement
       || field.matches('input[type="date"],input[type="time"],input[type="datetime-local"],input[type="month"],input[type="week"],input[type="color"]')
       || !field.closest('[data-v2-app]') || typeof field.focus !== 'function') return;
   event.preventDefault();
+  prepareRecordField(field);
   field.focus({ preventScroll: true });
 }, { capture: true, passive: false });
 
@@ -321,7 +398,8 @@ document.addEventListener('focusin', (event) => {
   scheduleFocusedFieldVisibility();
   ensureViewportTracking(800);
 });
-document.addEventListener('focusout', () => {
+document.addEventListener('focusout', (event) => {
+  if(recordFocusRoom&&event?.relatedTarget&&!recordExpenseField(event.relatedTarget)) releaseRecordFocusRoom();
   blurGraceUntil = performance.now() + 180;
   onViewportChange();
   ensureViewportTracking(500);
