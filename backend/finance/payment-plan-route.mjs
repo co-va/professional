@@ -142,6 +142,7 @@ const positionAllocation = value => shape(value,{
 const positionData = value => shape(value,{
   allocations:optionalList(linkedAllocation),depositAllocations:optionalList(positionAllocation),
   personalAccountAmount:amount,personalAccountRestored:amount,serviceAmount:amount,tips:amount,paymentTiming:movementKind,
+  recordProcedureCorrection:optionalBoolean,
   settlement:value=>shape(value,{items:optionalList(positionItem), pricePercentTotal:amount}),
   positionMovements:optionalList(part),depositDiscount:value=>shape(value,{depositId:positionRef}),
   priceCondition:value=>shape(value,{depositId:positionRef,programType:movementKind}),
