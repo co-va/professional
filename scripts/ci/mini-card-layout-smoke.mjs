@@ -60,6 +60,7 @@ const paidViewerLayout = {
   services: [{value: 'Стрижка · 1 ч', rightValue: '9 000 ₽'}, {value:'Окраска · 2 ч', rightValue: '9 000 ₽'}],
   duration: '4 ч',
   discount: '2 000 ₽',
+  paid: '25 000 ₽',
   total: '25 000 ₽',
   footerLayout: 'three-column',
   rightAction: { label: '↻', data: 'data-record-view-repeat' },
@@ -82,6 +83,8 @@ for(const [label,value] of [['Время','4 ч'],['Скидка','2 000 ₽'],[
   assert.ok(paidViewer.includes('mini-card__record-stat-value">' + value + '</strong>'), 'Stat value ' + value);
 }
 assert.equal(paidViewer.split('>Скидка</span>').length - 1, 1, 'Discount label cannot duplicate');
+assert.deepEqual([...paidViewer.matchAll(/class="mini-card__record-stat-label">([^<]+)<\/span>/g)].map(match=>match[1]), ['Время','Скидка','Итого'], 'Only the three approved footer labels are allowed even with a paid amount');
+assert.doesNotMatch(paidViewer, /data-record-paid-amount|>Оплачено</);
 assert.ok(css.includes('.mini-card__record-stat-value{font-size:16px;line-height:20px;font-weight:800'));
 assert.ok(css.includes('.mini-card--record-person .mini-card__record-top--no-left{grid-template-columns:minmax(0,1fr) 44px}'));
 assert.ok(css.includes('.mini-card__record-footer--triple{grid-template-columns:'));

@@ -6348,11 +6348,15 @@ try {
   journalTestRecords=[beforeClientCorrection];
   journalPaidFixture=1000;
   await openPriceRecord();
-  const paidStat=existingRecordQ.locator('[data-record-paid-amount]');
-  await paidStat.waitFor({state:'visible'});
-  assert.match((await paidStat.innerText()).replace(/\s/g,''),/^1000₽$/,'Saved advance is visible as money already paid inside the card');
+  const assertMiniCardFooter=async()=>{
+    const card=existingRecordQ.locator('.record-confirmation-mini-card');
+    await card.waitFor({state:'visible'});
+    assert.deepEqual(await card.locator('.mini-card__record-stat-label').allTextContents(),['Время','Скидка','Итого']);
+    assert.equal(await card.locator('[data-record-paid-amount]').count(),0);
+  };
+  await assertMiniCardFooter();
   assert.match((await paymentText()).replace(/\s/g,''),/^Коплате:14200₽$/,'Same header labels the remaining balance after the advance');
-  console.log('PASS: saved partial advance is visible in the card and deducted from the header balance');
+  console.log('PASS: saved partial advance is deducted from the header balance; mini-card has only the three approved labels');
   // Use the real existing paid-record Q and payment menu, not a mock view.
   // No query parameter: the regular Preview editor shows purpose as well.
   const purposeWrites = [];
@@ -6454,7 +6458,8 @@ try {
   console.log('PASS: one upper payment button becomes Pay in the same Q; lower fields have no submit; no finance writes');
   await assignment.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await assignment.waitFor({state:'detached'});
-  assert.equal((await paidStat.innerText()).replace(/\s/g,''),'1000₽');
+  await assertMiniCardFooter();
+  assert.match((await paymentText()).replace(/\s/g,''),/^Коплате:14200₽$/);
   await existingRecordQ.locator('[data-record-view-actions]').click();
   assert.ok(await recordActions.locator('[data-record-view-correct]').isEnabled(),'Started paid visit still has its edit action');
   assert.ok(await recordActions.locator('[data-record-view-cancel]').isEnabled(),'Started paid visit still has its cancellation action');
@@ -6633,15 +6638,17 @@ try {
     assert.equal(journalPriceSettlement.planTotal,15200);
   };
   await openPriceRecord();
-  await paidStat.waitFor({state:'visible'});
+  await assertMiniCardFooter();
   await updatePaidDuration(45,'11:45');
-  assert.match((await paidStat.innerText()).replace(/\s/g,''),/^1000₽$/);
+  await assertMiniCardFooter();
+  assert.match((await paymentText()).replace(/\s/g,''),/^Коплате:14200₽$/);
   journalPaidFixture=15200;
   journalClosedPriceFixture=true;
   journalPaidSaleFixture=true;
   quickSaleUiFixture=true;
   await openPriceRecord({paid:true});
-  await paidStat.waitFor({state:'visible'});
+  await assertMiniCardFooter();
+  await existingRecordQ.getByText(/^К оплате:\s*0\s*₽$/).waitFor({state:'visible'});
   await updatePaidDuration(30,'11:30');
   // Same real Journal selector: toggle the incorrect service off, select the
   // correct one, save exactly once. Backend fixture returns the exact receipt.
@@ -6740,7 +6747,7 @@ try {
   assert.equal(journalTestRecords[0].products.length,1);
   assert.equal(journalTestRecords[0].products[0].inventoryItemId,'smoke-sale-shampoo');
   assert.equal(journalTestRecords[0].products[0].quantity,2);
-  assert.match((await paidStat.innerText()).replace(/\s/g,''),/^15200₽$/);
+  await assertMiniCardFooter();
   assert.match((await paymentText()).replace(/\s/g,''),/^Коплате:1500₽$/);
   assert.deepEqual(afterPaymentWrites,[],'A duration edit or added sale never writes, deletes or repeats an old payment');
   page.off('request',trackAfterPaymentWrite);
@@ -6776,14 +6783,15 @@ try {
   journalPriceSettlement={items:[{sourceType:'procedure',sourceId:shortProcedure.id,name:shortProcedure.name,price:3000,planAmount:3000}],serviceTotal:3000,planTotal:3000};
   const beforeWorkspaceMove=structuredClone(journalTestRecords[0]);
   await openPriceRecord();
-  await paidStat.waitFor({state:'visible'});
+  await assertMiniCardFooter();
   const financeWritesDuringWorkspaceMove=[];
   const watchWorkspaceFinance=request=>{
     if(isApi(request.url())&&!['GET','HEAD','OPTIONS'].includes(request.method())&&/\/finance(?:\/|\?|$)/.test(new URL(request.url()).pathname))
       financeWritesDuringWorkspaceMove.push(request.url());
   };
   page.on('request',watchWorkspaceFinance);
-  assert.match((await paidStat.innerText()).replace(/\s/g,''),/^1000₽$/);
+  await assertMiniCardFooter();
+  assert.match((await paymentText()).replace(/\s/g,''),/^Коплате:2000₽$/);
   await startRecordCorrection('workplace');
   await correction.locator('[data-records-workplace="smoke-day-b"]').click();
   await correctionDay().click();
@@ -6799,13 +6807,14 @@ try {
   const toMinutes=value=>{const [h,m]=value.split(':').map(Number);return h*60+m;};
   assert.equal(toMinutes(journalTestRecords[0].to)-toMinutes(journalTestRecords[0].from),
     toMinutes(beforeWorkspaceMove.to)-toMinutes(beforeWorkspaceMove.from));
-  assert.match((await paidStat.innerText()).replace(/\s/g,''),/^1000₽$/);
+  await assertMiniCardFooter();
+  assert.match((await paymentText()).replace(/\s/g,''),/^Коплате:2000₽$/);
   await existingRecordQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await existingRecordQ.waitFor({state:'detached'});
   assert.equal(journalTestRecords[0].date,'2026-01-05');
   await openPriceRecord({workspace:'smoke-day-b'});
-  await paidStat.waitFor({state:'visible'});
-  assert.match((await paidStat.innerText()).replace(/\s/g,''),/^1000₽$/);
+  await assertMiniCardFooter();
+  assert.match((await paymentText()).replace(/\s/g,''),/^Коплате:2000₽$/);
   await existingRecordQ.locator('[data-record-view-actions]').click();
   assert.ok(await recordActions.locator('[data-record-payment-correct]').isEnabled(),'Same paid record still has the payment actions in its new workplace');
   assert.deepEqual(financeWritesDuringWorkspaceMove,[]);
