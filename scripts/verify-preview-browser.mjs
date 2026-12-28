@@ -1114,10 +1114,11 @@ try {
       assert.ok(await body.evaluate(node=>node.scrollTop)>500,'Group add preserves lower recipe scroll');
       await q.locator('[data-record-consumption-replace="0:13:2"]').tap();
       const chooser=q.locator('[data-record-consumption-chooser]'),query=chooser.locator('[data-record-consumption-search]');
-      await query.waitFor();await query.tap();await pg.evaluate(()=>window.__keyboardViewport(460,0));await query.fill('краситель');
-      const pickerBounds=await chooser.boundingBox();assert.ok(pickerBounds&&pickerBounds.y+pickerBounds.height<=460,'Product picker fits above keyboard '+JSON.stringify(pickerBounds));
+      await query.waitFor();await query.tap();await pg.evaluate(()=>window.__keyboardViewport(460,80));await query.fill('краситель');
+      const pickerBounds=await chooser.boundingBox(),headerBounds=await header.boundingBox();assert.ok(pickerBounds&&headerBounds&&pickerBounds.y>=headerBounds.y+headerBounds.height-1&&pickerBounds.y+pickerBounds.height<=460,'Product picker fits below fixed header and above keyboard '+JSON.stringify({pickerBounds,headerBounds}));
+      await pg.screenshot({path:'record-keyboard-picker-'+name+'.jpg',type:'jpeg',quality:70,animations:'disabled'});
       await pg.evaluate(()=>{document.activeElement.blur();window.__keyboardViewport(844,0)});
-      await q.locator('[data-v2-q-header] [data-v2-z-dismiss]').click();
+      await q.locator('[data-v2-q-header] [data-v2-z-dismiss]').tap();
       await q.waitFor({state:'detached'});
       assert.deepEqual(writes,[]);assert.equal(JSON.stringify(journalTestRecords),original);assert.equal(JSON.stringify(smokeStock),stockBefore);
       assert.deepEqual(failures,[]);
