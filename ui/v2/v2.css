@@ -118,6 +118,12 @@
 }
 [data-v2-z-header],[data-v2-q-header]{flex:0 0 auto}
 [data-v2-z-body],[data-v2-q-body]{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
+/* Opt-in stationary-focus Q: the shared body owns overflow and the
+   temporary focus scroll room; its header and outer paper never scroll. */
+@media(max-width:767px),(any-pointer:coarse){
+  [data-v2-q-body][data-q-stationary-focus]{overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;overflow-anchor:none}
+  [data-v2-q-body][data-q-stationary-focus]::after{content:"";display:block;height:var(--ui-record-focus-room,0px);pointer-events:none}
+}
 [data-v2-z-body]::-webkit-scrollbar,[data-v2-q-body]::-webkit-scrollbar{display:none}
 .v2-app.is-deck-open > .v2-app__stage > .v2-front{transform:translate3d(100%,0,0)}
 .v2-app:not(.is-deck-open).is-revealing-deck > .v2-app__stage > .v2-front.is-dragging{transform:translate3d(var(--v2-front-drag-x,0px),0,0)}

@@ -125,6 +125,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
   if (!layer) return null;
   const host = layer.querySelector('[data-record-consumption-services]');
   const scrollBody=host.closest('[data-v2-q-body]');
+  scrollBody?.setAttribute('data-q-stationary-focus','');
   const desktop = isV2DesktopWorkspace(layer.closest('[data-v2-app]'));
   const count = layer.querySelector('[data-record-consumption-count]');
   const action = layer.querySelector('[data-record-consumption-action]');
