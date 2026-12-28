@@ -1,6 +1,6 @@
 import {orderListDocument,orderListState} from './order-list-formation.js';
 import { apiRequest, getAuthToken } from '../auth.js';
-import { applyInventoryClassificationGroups, applyInventorySnapshot, applyInventoryPositionChanges, getInventoryItem, getInventoryItems, getInventoryCriteria, getInventorySnapshot, removeArchivedInventoryItems, setInventoryCriteriaCatalog } from './data.js';
+import { applyInventoryClassificationGroups, applyInventorySnapshot, applyInventoryPositionChanges, projectStockItem, getInventoryItem, getInventoryItems, getInventoryCriteria, getInventorySnapshot, removeArchivedInventoryItems, setInventoryCriteriaCatalog } from './data.js';
 import { canonicalInventoryUnit, stockQuantityForUnit, planStockTargets } from './stock-movement-quantity.js';
 import { inventoryEndPosition } from './position-reorder-plan.js';
 import { catalogPurchaseFact, currentWarehousePurchase, primaryPurchaseOffer, purchasePeriods, warehouseExpensePurchase, quoteWarehousePurchase, warehouseToday } from './warehouse-pricing.js';
@@ -1123,12 +1123,24 @@ export async function loadInventoryStockAnalytics(itemId){
   const cost=quoteWarehousePurchase(item,currentPurchase);
   return {itemId:String(itemId),today,purchaseHistory,currentPurchase,unitCost:cost.unitCost,accountingUnit:cost.unit};
 }
+// A recipe only reads product identity/units. Pricing is a separate
+// data-only projection; neither read replaces the full warehouse snapshot.
+export async function loadInventoryConsumptionCatalog({pricing=false}={}){
+  const token=getAuthToken(),epoch=inventorySubmissionEpoch;
+  if(!token)throw Error('Требуется авторизация.');
+  const response=await apiRequest('/inventory/consumables-catalog'+(pricing?'?pricing=1':''),{cache:'no-store',timeoutMs:20000});
+  if(getAuthToken()!==token||epoch!==inventorySubmissionEpoch)throw Error('Сеанс изменился.');
+  if(!response.ok)throw Error(pricing?'Не удалось загрузить цены расходников.':'Не удалось загрузить каталог расходников. Нажмите на продукт, чтобы повторить.');
+  const payload=await response.json();
+  if(!Array.isArray(payload?.items))throw Error('Каталог расходников не подтверждён.');
+  return pricing?payload.items.map(projectStockItem):payload.items;
+}
 export async function loadInventoryConsumptionPricing(itemIds){
   const token=getAuthToken();
   if(!token)throw Error('Требуется авторизация.');
-  const snapshot=await loadInventory({preferRecent:true});
+  const items=await loadInventoryConsumptionCatalog({pricing:true});
   if(getAuthToken()!==token)throw Error('Сеанс изменился.');
-  const byId=new Map(snapshot.items.map(item=>[String(item.itemId),item]));
+  const byId=new Map(items.map(item=>[String(item.itemId),item]));
   const wanted=[...new Set(itemIds.map(String))].map(id=>byId.get(id)).filter(Boolean);
   return {token,byId,histories:await loadPurchaseHistories(wanted,token)};
 }

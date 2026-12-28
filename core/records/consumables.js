@@ -6,7 +6,7 @@ import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
 import { HISTORY_ICON } from '../../ui/buttons/index.js';
 import { apiRequest } from '../auth.js';
 import { getInventoryItems } from '../inventory/data.js';
-import { loadInventory, loadInventoryConsumptionPricing, quoteInventoryConsumption } from '../inventory/service.js';
+import { loadInventoryConsumptionCatalog, loadInventoryConsumptionPricing, quoteInventoryConsumption } from '../inventory/service.js';
 import { getRecords } from '../record/index.js';
 import { procedureConsumableUnit } from '../service/procedures/consumables.js';
 import { selectionTrigger } from '../../ui/selectors/index.js';
@@ -159,8 +159,25 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
   moveDesktopQTool(action,{compactHeader:true,titleBelow:true});
   let busy = false;
   let loaded = false;
+  let catalogItems = getInventoryItems(), inventoryLoad = null, catalogError = '';
+  const ensureInventory = () => {
+    if (loaded) return Promise.resolve(catalogItems);
+    if (inventoryLoad) return inventoryLoad;
+    inventoryLoad = loadInventoryConsumptionCatalog().then(items => {
+      catalogItems = items;
+      loaded = true;
+      if (layer.isConnected && error.textContent === catalogError) error.textContent = '';
+      if (layer.isConnected && !pendingChooser && !host.contains(document.activeElement) && !host.querySelector('.is-reordering')) render();
+      return items;
+    }).catch(cause => {
+      catalogError = text(cause?.message) || 'Не удалось загрузить каталог расходников.';
+      if (layer.isConnected) error.textContent = catalogError;
+      throw cause;
+    }).finally(() => { inventoryLoad = null; });
+    return inventoryLoad;
+  };
   let priceSources=new Map(),costMap=new Map(),costSignature='',costRevision=0,costStatus='idle',pricingRequest=null;
-  const stock = () => new Map(getInventoryItems().map(item => [text(item.itemId), item]));
+  const stock = () => new Map(catalogItems.map(item => [text(item.itemId), item]));
   const draft = () => data.map(({ id, groups }) => ({ procedureId: id,
     groups: groups.map(group => ({ ...group, items: keptItems(group) })),
   }));
@@ -268,7 +285,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     closeChooser();
     const ticket = chooserRequest;
     pendingChooser=anchor;
-    try { await inventoryLoad; }
+    try { await ensureInventory(); }
     catch (e) { if (layer.isConnected && ticket === chooserRequest) error.textContent = text(e?.message) || 'Склад недоступен.'; return; }
     finally { if(ticket === chooserRequest) pendingChooser=null; }
     if (!anchor.isConnected || ticket !== chooserRequest || !editing || busy) return;
@@ -708,11 +725,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
         render();
       }).catch(()=>{});
   }
-  const inventoryLoad = loadInventory({ preferRecent: true }).then(() => {
-    loaded = true;
-    if (layer.isConnected && !pendingChooser && !host.contains(document.activeElement) && !host.querySelector('.is-reordering')) render();
-  });
-  void inventoryLoad.catch(e => { if (layer.isConnected) error.textContent = text(e.message) || 'Склад недоступен.'; });
+  void ensureInventory().catch(() => {});
   render();
   return layer;
 }

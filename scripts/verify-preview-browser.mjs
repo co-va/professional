@@ -392,10 +392,19 @@ try {
   const catalogWrites=[],supplierCodeWrites=[];
   const previewRecords=()=>[{id:'smoke-recipe-record',date:'2026-01-02',from:'10:00',to:'11:00',person:{key:'smoke-movement-person',uei:'T003',name:'Тестовый клиент'},procedures:[{id:'smoke-movement-procedure',name:'Тестовая процедура'},{id:'smoke-haircut',name:'Стрижка'}],consumablesPosted:true,consumableTemplates:[{procedureId:'smoke-movement-procedure',groups:[{name:'Корни',items:[{itemId:'smoke-stock-a',quantity:10,unit:'г'}]},{name:'Своя формула',items:[{itemId:'smoke-stock-a',quantity:20,unit:'г'}]}]}]},...journalTestRecords];
   let packingFixture=false,packingPlans=[],packingWriteViolations=[];
+  let recipeWarehouseUnavailable=false,recipeCatalogReads=0,recipeCatalogFailures=0;
   const previewAssets=new Map();
   const routeFixture=async r=>{
     const url=new URL(r.request().url());
     if(isApi(url.href)) {
+      if(url.pathname.endsWith('/inventory/consumables-catalog')&&r.request().method()==='GET'){
+        if(!url.searchParams.has('pricing')){
+          recipeCatalogReads++;
+          if(recipeCatalogFailures>0){recipeCatalogFailures--;return r.fulfill({status:500,json:{message:'Catalogue temporarily unavailable'}});}
+        }
+        return r.fulfill({status:200,json:{items:smokeStock.items}});
+      }
+      if(recipeWarehouseUnavailable&&url.pathname.endsWith('/inventory')&&r.request().method()==='GET')return r.fulfill({status:500,json:{message:'Internal server error'}});
       if(packingFixture&&['POST','PUT','PATCH','DELETE'].includes(r.request().method())&&/\/(?:business-state\/records|inventory\/(?:movements|items))\b/.test(url.pathname)){packingWriteViolations.push(url.pathname);return r.fulfill({status:400,json:{message:'Packing must not write actual facts'}})}
       if(packingFixture&&/\/inventory\/packing-plans(?:\/[^/]+)?$/.test(url.pathname)){
         const method=r.request().method(),id=url.pathname.split('/').at(-1);
@@ -5962,6 +5971,10 @@ try {
   const secondJournalRecord=page.locator('[data-journal-timeline-host] [data-time-usage="smoke-journal-record-b1"]');
   await secondJournalRecord.click();
   await existingRecordQ.waitFor({state:'visible'});
+  recipeWarehouseUnavailable=true;
+  const catalogReadsBeforeRecipe=recipeCatalogReads;
+  recipeCatalogFailures=1;
+  let recipeReloaded=false;
   await recordToolbar.locator('[data-record-view-consumables]').click();
   await expenseTable.waitFor({state:'visible'});
   assert.equal(await expenseTable.locator('[data-record-consumption-row]').count(),0,'New visit never copies prior actual expense on open');
@@ -5970,6 +5983,7 @@ try {
   // A concurrent test snapshot can still be active after the preceding
   // service editor. Reload the server fixture once if History is disabled.
   if (!await expenseHistory.isEnabled()) {
+    recipeReloaded=true;
     await page.reload({waitUntil:'domcontentloaded',timeout:60000});
     await journalTools.waitFor({state:'visible'});
     await page.evaluate(()=>window.dispatchEvent(new CustomEvent('professional:desktop-journal-date',{detail:{date:new Date(2026,0,5,12)}})));
@@ -5991,8 +6005,12 @@ try {
   assert.equal(await cellDrop.count(),0,'Plus never opens a selector');
   assert.equal(await page.locator('.service-consumable-picker:visible').count(),0,'Plus must not open the stock XModal');
   assert.equal(await expenseAction.isVisible(),false,'Blank slots never enable Apply');
+  // A transient catalog read must be retryable without closing the draft,
+  // while the unrelated full warehouse endpoint is still failing.
+  if(!recipeReloaded)await page.waitForFunction(()=>document.querySelector('[data-record-consumption-error]')?.textContent?.includes('каталог'));
   await expenseSlots.first().locator('[data-record-consumption-replace]').click();
   await cellDrop.waitFor({state:'visible'});
+  assert.ok(recipeCatalogReads>catalogReadsBeforeRecipe,'Recipe reads the dedicated product catalogue while full warehouse is unavailable');
   assert.equal(await page.locator('.service-consumable-picker:visible').count(),0,'The table cell owns a nonmodal selector');
   const expenseSearch=cellDrop.locator('[data-record-consumption-search]');
   await expenseSearch.fill('тестовый-краситель');
@@ -6136,6 +6154,8 @@ try {
   assert.equal(planRecordConsumption(facts,capturedExpense,{phase:'posted'}).movements.length,0);
   console.log('PASS: quantity is optional for any product; unmeasured use persists without stock movement; write-off counts distinct procedures');
   await page.unroute(expenseSaveRoute);
+  recipeWarehouseUnavailable=false;recipeCatalogFailures=0;
+  console.log('PASS: expense selection and save work despite warehouse HTTP 500');
   console.log('PASS: independent multiline expense note is saved with the edited expense');
   await expenseQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await expenseQ.waitFor({state:'detached'});
