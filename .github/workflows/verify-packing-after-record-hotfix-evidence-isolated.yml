@@ -1,0 +1,36 @@
+name: Verify pending packing operational evidence after Record hotfix
+on:
+  push:
+    branches: [verify/packing-after-record-hotfix-evidence-20261228]
+permissions:
+  contents: read
+jobs:
+  exact-receipt:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 97337af6e7c0ef8fbefd4f03689916aff007f565
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Pinned Core evidence history check
+        shell: bash
+        env:
+          BASE_SHA: bb0d6bcdc520c5c316185ffaf19bb3b852a24ed0
+          HEAD_SHA: 97337af6e7c0ef8fbefd4f03689916aff007f565
+          CORE_GATE_SHA: cc60a79f516d771e5d8d02420fb1dbd9cd5b9f60
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          test "$(git rev-parse HEAD^{tree})" = "bd3e4cc8eef8cd54195a6a7ed24cddc1268c3520"
+          gate_dir="$(mktemp -d "$RUNNER_TEMP/core-release-gate.XXXXXX")"
+          trap 'rm -rf "$gate_dir"' EXIT
+          git -C "$gate_dir" init -q
+          git -C "$gate_dir" fetch --no-tags --depth=1 https://github.com/co-va/core.git "$CORE_GATE_SHA"
+          git -C "$gate_dir" checkout --detach -q FETCH_HEAD
+          test "$(git -C "$gate_dir" rev-parse HEAD)" = "$CORE_GATE_SHA"
+          node "$gate_dir/tests/release-evidence.test.mjs"
+          node scripts/release/check-evidence-history.mjs "$gate_dir/scripts/check-release-evidence.mjs" "$BASE_SHA" "$HEAD_SHA" professional
