@@ -1,3 +1,4 @@
+import { inventoryPositionComparator } from './inventory.js';
 import { inventoryDesktop, inventoryDesktopHeader, inventoryDesktopFilter, inventoryDesktopSort, inventoryTable, inventoryRowButton, bindInventoryTableRows } from './desktop.js';
 import { actionBlock, button, compactButton, emptyState, escapeHtml, field, modal, mountModal, page, select, setV2ZHeaderRows, workspaceHeaderContext } from '../../ui/ui.js';
 import { openSelectorAt } from '../../ui/selectors/index.js';
@@ -26,7 +27,7 @@ const today=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+
 const option=(value,label)=>({value:text(value),label:text(label)});
 const labelPerson=p=>[p.name,p.surname].filter(Boolean).join(' ')||text(p.id)||text(p.key);
 const identities=key=>[...new Set([key,...getIdentityMemberKeys(key),...getIdentityPeople(key).flatMap(p=>[p.key,p.id])].map(text).filter(Boolean))];
-const catalog=()=>getInventoryItems().filter(i=>!i.archivedAt);
+const catalog=()=>getInventoryItems().filter(i=>!i.archivedAt).sort(inventoryPositionComparator);
 const request=async(path='',method='GET',body)=>apiResponseJson(await apiRequest(PATH+path,{method,...(body===undefined?{}:{body:JSON.stringify(body)})}),'Не удалось сохранить или загрузить комплектацию');
 const pick=(name,label,opts,value='',searchable=true)=>select({name,label,value,options:[option('','Выберите'),...opts],searchable});
 const removeButton=(attr,index,aria='Удалить')=>compactButton({kind:'remove',data:attr+'="'+index+'"',aria});

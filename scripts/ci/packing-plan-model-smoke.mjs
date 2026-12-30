@@ -100,3 +100,7 @@ assert.equal(everyDate[0].id,'recent-outside');assert.ok(everyDate.some(r=>r.id=
 const selectedOther=latestExpectedClient({key:'p1',name:'Клиент'},[allSpaceHistory[0]],clientServices,['p1'],'2026-12-27',stock);
 assert.equal(selectedOther.length,2);assert.equal(packingTotals({clients:selectedOther},stock).rows[0].forecast,55);
 assert.ok(!packingClientProcedures([],allSpaceHistory,['unknown'],'2026-12-27').length);
+
+const orderedCatalog=[{itemId:'first',manufacturer:'CHI',position:1,name:'Z',unit:'г'},{itemId:'second',manufacturer:'CHI',position:2,name:'A',unit:'г'},{itemId:'third',manufacturer:'HS',position:1,name:'B',unit:'г'}];
+const reverseDemand={clients:[{recipeItems:[...orderedCatalog].reverse().map(i=>({itemId:i.itemId,quantity:10,unit:'г'}))}]};
+assert.deepEqual(packingTotals(reverseDemand,orderedCatalog).rows.map(r=>r.itemId),['first','second','third']);

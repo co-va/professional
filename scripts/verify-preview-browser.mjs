@@ -1307,6 +1307,9 @@ try {
       assert.match(await editor.locator('[data-packing-totals]').innerText(),/40 г/);
       const chooseProduct=async(id,query)=>{await editor.locator('button[data-packing-add-extra]').click();assert.equal(await pg.locator('[data-ui-selector] [data-ui-select-option] small').count(),0,'Short names only, identifier search hidden');await pg.locator('[data-ui-selector-search]').fill(query);await pg.locator('[data-ui-selector] [data-ui-select-option][data-value="'+id+'"]').click();};
       await chooseProduct('smoke-stock-a','CHI-BL');
+      await chooseProduct('smoke-packing-liquid','PACK-LIQUID');
+      assert.deepEqual(await editor.locator('[data-packing-replace-product]').evaluateAll(nodes=>nodes.map(n=>n.dataset.packingReplaceProduct)),['smoke-stock-a','smoke-packing-liquid'],'Manual warehouse position, not alphabetic product name');
+      await editor.locator('[data-packing-remove-reserve="smoke-packing-liquid"]').click();
       const count=editor.locator('[data-packing-packed-count="smoke-stock-a"]'),loose=editor.locator('[data-packing-packed-loose="smoke-stock-a"]');
       const coverage=editor.locator('[data-packing-coverage="smoke-stock-a"]');
       assert.equal(await coverage.textContent(),'-40 г');assert.equal(await coverage.getAttribute('data-coverage-state'),'short');

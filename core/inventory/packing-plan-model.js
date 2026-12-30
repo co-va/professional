@@ -227,7 +227,8 @@ export function packingTotals(plan,catalog,{selectedItemIds=[]}={}){
   accumulate(reserve,plan.extras,'Дополнительно');
   accumulate(packed,plan.packed,'Собрано');
   const ids=new Set([...required.keys(),...reserve.keys(),...packed.keys(),...selectedItemIds.filter(id=>items.has(id))]);
-  const rows=[...ids].map(itemId=>{
+  // Keep the incoming canonical warehouse order, never sort the names.
+  const rows=[...items.keys()].filter(itemId=>ids.has(itemId)).map(itemId=>{
     const item=items.get(itemId),{unit,perStock}=packingMeasure(item);
     const forecast=round((required.get(itemId)||0)*perStock),extra=round((reserve.get(itemId)||0)*perStock),need=round(forecast+extra),have=plan.storageLocationId?round(Number(list(item.locationBalances).find(l=>text(l.locationId)===text(plan.storageLocationId))?.balance||0)*perStock):null;
     const collect=round(Math.max(0,need-Math.max(0,have??0))),gathered=round((packed.get(itemId)||0)*perStock);
@@ -235,6 +236,6 @@ export function packingTotals(plan,catalog,{selectedItemIds=[]}={}){
     const packageUnit=breakdown?.packageUnit??null,packages=breakdown?Math.ceil(collect/breakdown.factor):null;
     const packedFields=packingPackedFields(item,plan.packed),coverage=packingCoverage(collect,gathered);
     return {itemId,name:packingProductName(item),unit,forecast,extra,need,have,collect,gathered,breakdown,reserveBreakdown,packedFields,coverage,remaining:round(Math.max(0,collect-gathered)),packages,packageUnit};
-  }).sort((a,b)=>a.name.localeCompare(b.name,'ru',{numeric:true}));
+  });
   return {rows,warnings};
 }
