@@ -579,7 +579,8 @@ function renderServices(state) {
     return;
   }
   const committed = new Set(participant.procedureIds);
-  const selected = new Set(participant.procedureIds);
+  const availableIds=new Set(procedureRows(state,participant).map(p=>text(p.id)));
+  const selected = new Set(participant.procedureIds.filter(id=>availableIds.has(id)));
 
   const render = () => {
     const body = recordProcedureList(procedureRows(state, participant), {
@@ -885,7 +886,7 @@ async function confirmBooking(state, action) {
 function renderPreview(state) {
   const host = renderFrame(state, {
     title: state.preliminary?'Предварительная запись':'Запись',
-    body: previewMarkup(state)+(state.preliminary?`<p>Время пока не резервируется. Когда рабочие даты откроются, мы пришлём приглашение.</p>${field({label:'Email',name:'preliminaryEmail',type:'email',value:state.booker.email,required:true})}`:''),
+    body: previewMarkup(state)+(state.preliminary?`<p>Время пока не резервируется. Когда рабочие даты откроются, мы пришлём приглашение.</p>${state.booker.email?'':field({label:'Email',name:'preliminaryEmail',type:'email',value:'',required:true})}`:''),
     action: actionBlock(button(state.preliminary?'Подтвердить предварительную запись':'Подтвердить запись', { data: 'data-booking-confirm' })),
     back: state.history.length > 0,
   });
