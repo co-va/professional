@@ -177,7 +177,7 @@ function productTypeText(item = {}, exact = false) {
   return String(item.productType || (exact?'':item.category) || '').trim();
 }
 
-function inventoryPositionComparator(left, right) {
+export function inventoryPositionComparator(left, right) {
   // The manual position is independent for each manufacturer. Together, companies
   // remain grouped by name, with numbered items before unnumbered items inside.
   const company = manufacturerName(left).localeCompare(manufacturerName(right), 'ru', { numeric: true, sensitivity: 'base' });

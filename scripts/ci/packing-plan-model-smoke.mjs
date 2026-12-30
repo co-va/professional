@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { recipeChoices, normalizeRecipe, upcomingRows, addPlannedClient, packingTotals, latestExpectedClient, groupPackingClients, addExpectedClients, mergeBookedClients, recipeGroups, packingPackage, packingReserve, packingBreakdown } from '../../core/inventory/packing-plan-model.js';
-const stock=[{itemId:'dye',name:'8RB',unit:'г',thresholdUnit:'шт.',thresholdStockFactor:60,receiptUnit:'шт.',netPackageWeight:60,locationBalances:[{locationId:'anapa',balance:20}]}];
+import { recipeChoices, normalizeRecipe, upcomingRows, addPlannedClient, packingTotals, latestExpectedClient, groupPackingClients, addExpectedClients, mergeBookedClients, recipeGroups, packingPackage, packingReserve, packingBreakdown, packingPackedRows, packingPackedFields, packingCoverage, packingClientVisits, packingMeasure, packingProductName, replacePackingProduct, packingClientProcedures, packingStoredOrder, packingOrderedFacts, removePackingProduct, packingCounts } from '../../core/inventory/packing-plan-model.js';
+const stock=[{itemId:'dye',name:'8RB',unit:'г',thresholdUnit:'шт.',thresholdStockFactor:60,receiptUnit:'шт.',netPackageWeight:60,grossWeight:70,tareWeight:10,locationBalances:[{locationId:'anapa',balance:20}]}];
 const recipe={itemId:'dye',quantity:45,unit:'г'};
 const history=[{id:'old',date:'2026-10-12',person:{key:'p1'},consumableTemplates:[{procedureId:'colour',groups:[{items:[recipe]}]}]},{id:'other',date:'2026-11-12',person:{key:'p2'},consumableTemplates:[{procedureId:'colour',groups:[{items:[recipe]}]}]}];
 assert.deepEqual(recipeChoices(history,['p1'],'colour').map(r=>r.id),['old']);
@@ -45,3 +45,89 @@ assert.equal(packingReserve({unit:'шт.'},'',3),3);assert.throws(()=>packingRes
 const extraOnly=packingTotals({extras:[{itemId:dye.itemId,quantity:75,unit:'г'}]},stock);
 assert.equal(extraOnly.rows.length,1);assert.equal(extraOnly.rows[0].forecast,0);assert.equal(extraOnly.rows[0].collect,75);
 assert.equal(packingTotals({},stock,{selectedItemIds:[dye.itemId]}).rows[0].need,0);
+
+assert.deepEqual(packingCoverage(20,0),{value:-20,state:'short'});
+assert.deepEqual(packingCoverage(20,20),{value:20,state:'exact'});
+assert.deepEqual(packingCoverage(20,60),{value:60,state:'surplus'});
+const packedFacts=packingPackedRows(dye,1,80);
+assert.deepEqual(packedFacts,[{itemId:'dye',quantity:1,unit:'шт.'},{itemId:'dye',quantity:80,unit:'г'}]);
+assert.deepEqual(packingPackedFields(dye,packedFacts),{count:1,loose:80,countUnit:'шт.',looseUnit:'г'});
+const packedOnly=packingTotals({packed:packedFacts},stock).rows[0];
+assert.equal(packedOnly.gathered,70);assert.equal(packedOnly.collect,0);assert.equal(packedOnly.coverage.state,'surplus');
+assert.equal(packingTotals({packed:packingPackedRows(dye,'','')},stock).rows.length,1);
+assert.deepEqual(packingPackedFields(dye,[{itemId:'dye',quantity:80,unit:'г'}]),{count:0,loose:80,countUnit:'шт.',looseUnit:'г'});
+assert.throws(()=>packingPackedRows(dye,-1,0));
+assert.deepEqual(packingClientVisits(groupedHistory,[{id:'colour'}],['p1'],'2026-12-27').map(r=>r.id),['relevant']);
+
+const pieceDye={itemId:'6v',name:'Кр-6V',unit:'шт.',consumeUnit:'г',receiptUnit:'шт.',nominalUnit:'г',nominalQuantity:85,grossWeight:100,tareWeight:15,conversionRules:[{unit:'г',stockPerUnit:1/85}],locationBalances:[{locationId:'anapa',balance:0.1}]};
+const pieceRecipe={clients:[{recipeItems:[{itemId:'6v',quantity:15,unit:'г'}]}]};
+assert.equal(packingMeasure(pieceDye).unit,'г');
+let dyeRow=packingTotals(pieceRecipe,[pieceDye]).rows[0];
+assert.equal(dyeRow.unit,'г');assert.equal(dyeRow.forecast,15);assert.equal(dyeRow.collect,15);
+assert.deepEqual(dyeRow.coverage,{value:-15,state:'short'});
+assert.deepEqual(dyeRow.packedFields,{count:0,loose:0,countUnit:'шт.',looseUnit:'г'});
+const pieceDyePacked=packingPackedRows(pieceDye,1,20);
+assert.deepEqual(pieceDyePacked,[{itemId:'6v',quantity:1,unit:'шт.'},{itemId:'6v',quantity:20,unit:'г'}]);
+dyeRow=packingTotals({...pieceRecipe,packed:pieceDyePacked},[pieceDye]).rows[0];
+assert.equal(dyeRow.gathered,5);assert.deepEqual(dyeRow.coverage,{value:-10,state:'short'});
+assert.deepEqual(dyeRow.packedFields,{count:1,loose:20,countUnit:'шт.',looseUnit:'г'});
+assert.equal(packingTotals({...pieceRecipe,storageLocationId:'anapa'},[pieceDye]).rows[0].collect,6.5);
+assert.deepEqual(packingPackedFields(pieceDye,[{itemId:'6v',quantity:0.176,unit:'шт.'}]),{count:0,loose:14.96,countUnit:'шт.',looseUnit:'г'});
+assert.equal(packingMeasure({unit:'шт.',consumeUnit:'г',receiptUnit:'шт.'}).unit,'шт.','No invented conversion');
+assert.deepEqual(packingPackedRows({itemId:'piece',unit:'шт.'},2,''),[{itemId:'piece',quantity:2,unit:'шт.'}]);
+
+const liquid={itemId:'liquid',shortName:'Жид-6V',name:'Обычное название',unit:'г',consumeUnit:'г',receiptUnit:'шт.',grossWeight:107,tareWeight:20};
+assert.equal(packingProductName(liquid),'Жид-6V');
+assert.equal(packingProductName({name:'Обычное название',catalogName:'Другое'}),'Обычное название');
+assert.equal(packingProductName({catalogName:'Обычное название'}),'Обычное название');
+const previousPlan={clients:[{key:'one',recipeRecordId:'old',recipeItems:[{itemId:'6v',quantity:15,unit:'г',groupName:'Корни',groupIndex:0},{itemId:'liquid',quantity:5,unit:'г',groupName:'Длина',groupIndex:1}]},{key:'two',recipeItems:[{itemId:'6v',quantity:10,unit:'г',groupName:'Корни',groupIndex:0}]}],extras:[],packed:[{itemId:'6v',quantity:1,unit:'шт.'},{itemId:'liquid',quantity:7,unit:'г'}]};
+const originalPlanJson=JSON.stringify(previousPlan),changed=replacePackingProduct(previousPlan,'6v','liquid',[pieceDye,liquid]);
+assert.equal(JSON.stringify(previousPlan),originalPlanJson);
+assert.equal(changed.clients[0].recipeRecordId,'old');
+assert.equal(changed.clients[0].recipeItems[0].groupName,'Корни');
+assert.deepEqual(changed.packed,[{itemId:'liquid',quantity:7,unit:'г'}]);
+assert.equal(packingTotals(changed,[pieceDye,liquid]).rows.length,1);
+assert.equal(packingTotals(changed,[pieceDye,liquid]).rows[0].forecast,30);
+assert.equal(packingTotals(changed,[pieceDye,liquid]).rows[0].gathered,7);
+assert.throws(()=>replacePackingProduct(previousPlan,'6v','piece',[pieceDye,liquid,{itemId:'piece',unit:'шт.'}]));
+assert.deepEqual(replacePackingProduct(previousPlan,'6v','6v',[pieceDye,liquid]),previousPlan);
+
+const allSpaceHistory=[{id:'moscow-latest',date:'2026-12-24',workplaceId:'moscow',person:{key:'p1'},procedures:[{id:'other',name:'Другая процедура'},{id:'archived-service',name:'Старая процедура'}],consumableTemplates:[{procedureId:'other',groups:[{items:[recipe]}]},{procedureId:'archived-service',groups:[{items:[{...recipe,quantity:10}]}]}]},...groupedHistory];
+const clientServices=packingClientProcedures([{id:'colour',name:'Окраска',workplaces:[{workplaceId:'anapa'}]}],allSpaceHistory,['p1'],'2026-12-27');
+assert.equal(clientServices.find(p=>p.id==='archived-service').name,'Старая процедура');
+const everyDate=packingClientVisits(allSpaceHistory,clientServices,['p1'],'2026-12-27');
+assert.equal(everyDate[0].id,'recent-outside');assert.ok(everyDate.some(r=>r.id==='moscow-latest'));
+const selectedOther=latestExpectedClient({key:'p1',name:'Клиент'},[allSpaceHistory[0]],clientServices,['p1'],'2026-12-27',stock);
+assert.equal(selectedOther.length,2);assert.equal(packingTotals({clients:selectedOther},stock).rows[0].forecast,55);
+assert.ok(!packingClientProcedures([],allSpaceHistory,['unknown'],'2026-12-27').length);
+
+const orderedCatalog=[{itemId:'first',manufacturer:'CHI',position:1,name:'Z',unit:'г'},{itemId:'second',manufacturer:'CHI',position:2,name:'A',unit:'г'},{itemId:'third',manufacturer:'HS',position:1,name:'B',unit:'г'}];
+const reverseDemand={clients:[{recipeItems:[...orderedCatalog].reverse().map(i=>({itemId:i.itemId,quantity:10,unit:'г'}))}]};
+assert.deepEqual(packingTotals(reverseDemand,orderedCatalog).rows.map(r=>r.itemId),['first','second','third']);
+
+// Two open tubes are one measured gross weight; subtract their known tare.
+for(const [count,gross,net,coverage] of [[1,45,30,{value:30,state:'surplus'}],[2,45,15,{value:15,state:'exact'}],[2,40,10,{value:-5,state:'short'}],[2,100,70,{value:70,state:'surplus'}],[2,30,0,{value:-15,state:'short'}],[2,0,0,{value:-15,state:'short'}]]){
+  const rows=packingPackedRows(pieceDye,count,gross),row=packingTotals({...pieceRecipe,packed:rows},[pieceDye]).rows[0];
+  assert.equal(row.gathered,net);assert.deepEqual(row.coverage,coverage);
+  assert.equal(row.packedFields.count,count);assert.equal(row.packedFields.loose,gross);
+}
+assert.throws(()=>packingPackedRows(pieceDye,2,29));
+assert.throws(()=>packingPackedRows({...pieceDye,tareWeight:null},1,45));
+
+// Start with the warehouse order, save a distinct order in the existing plan
+// facts (including zero quantities), and never mutate original recipes/stock.
+const sortedPlan={...reverseDemand,packed:[]};
+const manual=['third','first','second'];
+assert.deepEqual(packingStoredOrder(sortedPlan,orderedCatalog),[]);
+const manualRows=packingTotals(sortedPlan,orderedCatalog,{positionOrder:manual}).rows;
+assert.deepEqual(manualRows.map(r=>r.itemId),manual);
+const savedOrder=packingOrderedFacts([],manualRows);
+assert.deepEqual(savedOrder.map(r=>r.itemId),manual);
+assert.ok(savedOrder.every(r=>r.quantity===0));
+assert.deepEqual(packingStoredOrder({...sortedPlan,packed:savedOrder},orderedCatalog),manual);
+assert.deepEqual(packingStoredOrder({...sortedPlan,packed:savedOrder.slice(0,1)},orderedCatalog),[]);
+const beforeRemoval=JSON.stringify(sortedPlan),removed=removePackingProduct({...sortedPlan,packed:savedOrder},'first');
+assert.equal(JSON.stringify(sortedPlan),beforeRemoval);
+assert.deepEqual(packingTotals(removed,orderedCatalog,{positionOrder:manual}).rows.map(r=>r.itemId),['third','second']);
+assert.equal(removed.clients[0].recipeItems.some(r=>r.itemId==='first'),false);
+assert.deepEqual(packingCounts([packingTotals({...pieceRecipe,packed:packingPackedRows(pieceDye,2,100)},[pieceDye]).rows[0]]),{positions:1,pieces:2,packages:0});

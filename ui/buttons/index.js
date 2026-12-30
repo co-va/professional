@@ -83,10 +83,10 @@ export function button(label, { className = '', data = '', type = 'button', aria
 // Kind changes presentation only; data/aria remain owned by the caller.
 export const SETTINGS_ICON = '<svg class="mini-card__record-action-icon" viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.5 2.5h3l.6 2.2 2.1.9 2-.9 2.1 2.1-.9 2 .9 2.1 2.2.6v3l-2.2.6-.9 2.1.9 2-2.1 2.1-2-.9-2.1.9-.6 2.2h-3l-.6-2.2-2.1-.9-2 .9-2.1-2.1.9-2-.9-2.1-2.2-.6v-3l2.2-.6.9-2.1-.9-2 2.1-2.1 2 .9 2.1-.9Z"/><circle cx="12" cy="12" r="3"/></svg>';
 export function compactButton({ kind = 'add', symbol = '', className = '', data = '', aria = '', disabled = false } = {}) {
-  const variant = ['add', 'remove', 'info', 'copy', 'settings', 'repeat', 'card', 'previous', 'next', 'document', 'history', 'payment', 'filter', 'sort', 'group', 'storage', 'edit', 'columns', 'bulk', 'hidden', 'profile', 'programs', 'order-defer'].includes(kind) ? kind : 'info';
-  const labels = { add: 'Добавить', remove: 'Удалить', info: 'Информация', copy: 'Скопировать', settings: 'Настроить', repeat: 'Повторить', card: 'Действие карты', previous: 'Предыдущая дата', next: 'Следующая дата', document: 'Документы', history: 'История', payment: 'Платёж / Возврат', filter: 'Фильтр', sort: 'Сортировка', group: 'Группы', storage: 'Склад', edit: 'Редактировать', columns: 'Столбцы таблицы', bulk: 'Операции с выбранными позициями', hidden: 'Скрытые позиции', profile: 'Профиль', programs: 'Программы', 'order-defer':'Перенести позицию' };
+  const variant = ['add', 'remove', 'trash', 'info', 'copy', 'settings', 'repeat', 'card', 'previous', 'next', 'document', 'history', 'payment', 'filter', 'sort', 'group', 'storage', 'edit', 'columns', 'bulk', 'hidden', 'profile', 'programs', 'order-defer'].includes(kind) ? kind : 'info';
+  const labels = { add: 'Добавить', remove: 'Удалить', trash: 'Удалить', info: 'Информация', copy: 'Скопировать', settings: 'Настроить', repeat: 'Повторить', card: 'Действие карты', previous: 'Предыдущая дата', next: 'Следующая дата', document: 'Документы', history: 'История', payment: 'Платёж / Возврат', filter: 'Фильтр', sort: 'Сортировка', group: 'Группы', storage: 'Склад', edit: 'Редактировать', columns: 'Столбцы таблицы', bulk: 'Операции с выбранными позициями', hidden: 'Скрытые позиции', profile: 'Профиль', programs: 'Программы', 'order-defer':'Перенести позицию' };
   const copyIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="11" height="11" rx="2"></rect><path d="M16 8V7a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h1"></path></svg><span class="small-action-button__done" aria-hidden="true">✓</span>';
-  const glyph = variant === 'add' ? '+' : variant === 'remove' ? '×'
+  const glyph = variant === 'add' ? '+' : variant === 'remove' ? '×' : variant === 'trash' ? TRASH_ICON
     : variant === 'info' ? '<span class="small-action-button__info" aria-hidden="true">i</span>'
     : variant === 'copy' ? copyIcon
     : variant === 'filter' ? '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h18l-7 8v6l-4 2v-8z"/></svg>'
@@ -110,7 +110,7 @@ export function compactButton({ kind = 'add', symbol = '', className = '', data 
   const legacy = variant === 'info' || variant === 'copy'
     ? ` small-action-button small-action-button--${variant}${variant === 'copy' ? ' copy-icon-button' : ''}`
     : '';
-  const classes = `ui-compact-button ui-compact-button--${variant}${legacy}${className ? ' ' + escapeHtml(className) : ''}`;
+  const classes = `ui-compact-button ui-compact-button--${variant==='trash'?'remove':variant}${legacy}${className ? ' ' + escapeHtml(className) : ''}`;
   return `<button type="button" class="${classes}"${data ? ' ' + data.trim() : ''} aria-label="${escapeHtml(aria || labels[variant])}"${disabled ? ' disabled' : ''}>${glyph}</button>`;
 }
 

@@ -2492,7 +2492,7 @@ html.keyboard-open{--ui-order-end-clearance:var(--v2-z-body-section-gap,20px)}
  .v2-app--workspace :is(.inventory-order-seed-q,.inventory-stocktake-q,.inventory-transfer-table-q,.inventory-movement-document-q) :is(.inventory-order-seed-form,.inventory-stocktake-form,.inventory-transfer-table-form,.inventory-movement-document-form):has(:is([data-order-mobile-list],[data-stock-audit-mobile-list],[data-transfer-mobile-list],[data-movement-mobile-list],[data-packing-clients])){display:flex;flex-direction:column;width:100%;min-width:0;max-width:100%;box-sizing:border-box;gap:6px;overflow:visible}
  .v2-app--workspace :is(.inventory-order-seed-q,.inventory-stocktake-q,.inventory-transfer-table-q,.inventory-movement-document-q) :is(.inventory-order-seed-form,.inventory-stocktake-form,.inventory-transfer-table-form,.inventory-movement-document-form):has(:is([data-order-mobile-list],[data-stock-audit-mobile-list],[data-transfer-mobile-list],[data-movement-mobile-list],[data-packing-clients]))>*{flex-shrink:0}
  .v2-app--workspace .inventory-stocktake-q [data-packing-editor] [data-inventory-table].ui-data-table--compact table{width:100%;min-width:0;table-layout:fixed;border-collapse:collapse}
- .v2-app--workspace .inventory-stocktake-q [data-packing-editor] td[data-table-column="name"] :is(strong,span,small){white-space:normal;overflow-wrap:anywhere;word-break:normal;max-height:none}
+
  .v2-app--workspace :is(.inventory-order-seed-q,.inventory-stocktake-q,.inventory-transfer-table-q,.inventory-movement-document-q) :is(.inventory-order-seed-form,.inventory-stocktake-form,.inventory-transfer-table-form,.inventory-movement-document-form):has(:is([data-order-mobile-list],[data-stock-audit-mobile-list],[data-transfer-mobile-list],[data-movement-mobile-list],[data-packing-clients]))>:is([data-inventory-order-seed-summary],[data-stock-audit-summary],[data-transfer-summary],[data-movement-document-summary]){position:sticky;top:0;z-index:10;background:var(--v2-inner-surface,#F5F5F3);isolation:isolate}
  .v2-app--workspace :is(.inventory-order-seed-q,.inventory-stocktake-q,.inventory-transfer-table-q,.inventory-movement-document-q) [data-v2-q-header-content]>.inventory-order-mobile-query{width:100%;min-width:0;margin:0}
  .v2-app--workspace :is(.inventory-order-seed-q,.inventory-stocktake-q,.inventory-transfer-table-q,.inventory-movement-document-q) .inventory-order-counterparty-button{flex:0 0 36px;width:36px;min-width:36px;max-width:36px;height:36px;min-height:36px;max-height:36px;padding:0}
@@ -2969,13 +2969,38 @@ html.keyboard-open{--ui-order-end-clearance:var(--v2-z-body-section-gap,20px)}
    reconciliation line has the full row width on a phone. */
 .inventory-stocktake-q .stocktake-reconciliation-summary{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 12px;padding:4px 8px;font-size:14px;color:var(--text);border-bottom:1px solid var(--border);min-width:0}
 .inventory-stocktake-q [data-stock-audit-difference]{font-weight:600;white-space:normal;overflow-wrap:anywhere}
-.v2-app--workspace .inventory-stocktake-q :is([data-stock-audit-table] td[data-table-column="auditDifference"],[data-packing-totals] td[data-table-column="gathered"],[data-packing-totals] td[data-table-column="reserve"],[data-packing-totals] td[data-table-column="collect"],[data-packing-totals] td[data-table-column="name"],[data-packing-clients] td[data-table-column="name"],[data-packing-extras] td[data-table-column="name"]){height:auto;max-height:none;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;word-break:normal;line-height:16px;vertical-align:middle;padding-inline:4px}
+ .v2-app--workspace .inventory-stocktake-q [data-stock-audit-table] td[data-table-column="auditDifference"]{height:auto;max-height:none;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;word-break:normal;line-height:16px;vertical-align:middle;padding-inline:4px}
 .v2-app--workspace .inventory-stocktake-q [data-stock-audit-table] td[data-table-column="auditDifference"]>:is([data-stock-audit-difference],.ui-list__secondary){display:block;max-width:100%;height:auto;max-height:none;white-space:normal;overflow:visible;overflow-wrap:anywhere;text-overflow:clip;line-height:16px;margin:0;color:var(--text)}
 
-/* Packing uses the existing compact table and 36px input cells. A paired
-   reserve has two controls; let the enclosing native row contain them. */
-.v2-app--workspace .inventory-stocktake-q [data-packing-totals] td:is([data-table-column="reserve"],[data-table-column="gathered"])>:is(.form-grid,.stock-inline-cell){max-height:none;overflow:visible}
-.v2-app--workspace .inventory-stocktake-q [data-packing-reserve-fields]{gap:4px;grid-template-columns:repeat(2,minmax(0,1fr))}
-.v2-app--workspace .inventory-stocktake-q [data-packing-reserve-fields]:not(.form-grid--two){grid-template-columns:minmax(0,1fr)}
-.v2-app--workspace .inventory-stocktake-q [data-packing-totals] .stock-inline-cell input[type="number"]{min-width:0;padding:2px;box-sizing:border-box}
-.v2-app--workspace .inventory-stocktake-q [data-packing-totals] td[data-table-column="collect"] strong{white-space:normal;overflow-wrap:anywhere;max-height:none}
+
+/* Комплектация: standard 44px table rows, two actual quantity fields. */
+.v2-app--workspace .inventory-stocktake-q [data-packing-editor] tbody tr:not([data-table-group-level])>td{box-sizing:border-box;height:44px;min-height:44px;max-height:44px;padding:2px 4px;line-height:16px;vertical-align:middle;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.v2-app--workspace .inventory-stocktake-q [data-packing-clients] col[data-table-column="actions"]{width:72px}
+.v2-app--workspace .inventory-stocktake-q [data-packing-client-row]{cursor:pointer}
+.v2-app--workspace .inventory-stocktake-q :is([data-packing-client-row],[data-packing-total-row]) .stock-mobile-identity{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;min-width:0;width:100%;max-height:36px;padding:0;border:0;border-radius:0;background:transparent;color:inherit;text-align:start;line-height:16px}
+.v2-app--workspace .inventory-stocktake-q [data-packing-client-row] .stock-mobile-identity :is(strong,span){display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.v2-app--workspace .inventory-stocktake-q [data-packing-client-icon]{display:grid;place-items:center;width:24px;flex-shrink:0}
+.v2-app--workspace .inventory-stocktake-q [data-packing-totals] td[data-table-column="name"]{position:relative}
+.v2-app--workspace .inventory-stocktake-q [data-packing-totals] .packing-product-name{display:flex;align-items:center;height:16px;min-width:0}
+.v2-app--workspace .inventory-stocktake-q [data-packing-totals] .packing-product-name strong{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
+.v2-app--workspace .inventory-stocktake-q [data-packing-totals] .packing-product-coverage{display:flex;align-items:center;gap:6px;min-width:0;height:16px;font-size:14px;line-height:16px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.v2-app--workspace .inventory-stocktake-q [data-packing-coverage][data-coverage-state="short"]{color:#D62828}
+.v2-app--workspace .inventory-stocktake-q [data-packing-coverage][data-coverage-state="exact"]{color:#267348}
+.v2-app--workspace .inventory-stocktake-q [data-packing-coverage][data-coverage-state="surplus"]{color:#2563A6}
+.v2-app--workspace .inventory-stocktake-q [data-packing-totals] .packing-quantity-field{position:relative;width:100%;min-width:0}
+.v2-app--workspace .inventory-stocktake-q [data-packing-totals] .packing-quantity-field input[type="number"]{box-sizing:border-box;height:36px;min-height:36px;max-height:36px;width:100%;min-width:0;padding:2px 21px 2px 3px;text-align:right;font-size:16px;line-height:20px;appearance:textfield;-webkit-appearance:none}
+.v2-app--workspace .inventory-stocktake-q [data-packing-totals] .packing-quantity-field input::-webkit-inner-spin-button,.v2-app--workspace .inventory-stocktake-q [data-packing-totals] .packing-quantity-field input::-webkit-outer-spin-button{appearance:none;margin:0}
+.v2-app--workspace .inventory-stocktake-q [data-packing-totals] .packing-quantity-field>small{position:absolute;right:3px;top:50%;transform:translateY(-50%);pointer-events:none;color:var(--text-secondary);font-size:11px;white-space:nowrap}
+
+/* Shared opt-in Q leading icon and standard table reorder interaction. */
+.v2-app--workspace .ui-data-table--compact tbody[data-ui-table-reorder].list-entries{display:table-row-group;gap:0}
+.v2-app--workspace [data-q-compact-header] [data-q-primary-leading]>.desktop-q-leading-icon{order:-1}
+.v2-app--workspace .ui-data-table--compact tbody[data-ui-table-reorder] .list-entry__reorder-handle{width:var(--ui-compact-size);height:var(--ui-compact-size);margin:0 auto}
+.v2-app--workspace .ui-data-table--compact tbody[data-ui-table-reorder] tr.is-reordering{position:relative;z-index:4;transform:translateY(var(--list-entry-drag-y,0px));pointer-events:none;background:var(--white)}
+.v2-app--workspace .ui-data-table--compact tbody[data-ui-table-reorder] tr.is-reorder-target-before>td{box-shadow:inset 0 2px var(--text)}
+.v2-app--workspace .ui-data-table--compact tbody[data-ui-table-reorder] tr.is-reorder-target-after>td{box-shadow:inset 0 -2px var(--text)}
+
+/* Native Q sections share the Q body scrollport and release their heading at
+   the end of their own content. The next section takes over at the top. */
+.v2-app--workspace [data-v2-q-body] [data-q-sticky-section]+[data-q-sticky-section]{margin-block-start:var(--v2-surface-header-spacing,12px)}
+.v2-app--workspace [data-v2-q-body] [data-q-sticky-section]>[data-q-sticky-section-heading]{position:sticky;top:0;z-index:10;background:var(--v2-inner-surface,#F5F5F3);isolation:isolate}
