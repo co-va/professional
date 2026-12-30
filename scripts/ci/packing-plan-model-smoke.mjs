@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { recipeChoices, normalizeRecipe, upcomingRows, addPlannedClient, packingTotals, latestExpectedClient, groupPackingClients, addExpectedClients, mergeBookedClients, recipeGroups, packingPackage, packingReserve, packingBreakdown, packingPackedRows, packingPackedFields, packingCoverage, packingClientVisits, packingMeasure, packingProductName, replacePackingProduct, packingClientProcedures } from '../../core/inventory/packing-plan-model.js';
+import { recipeChoices, normalizeRecipe, upcomingRows, addPlannedClient, packingTotals, latestExpectedClient, groupPackingClients, addExpectedClients, mergeBookedClients, recipeGroups, packingPackage, packingReserve, packingBreakdown, packingPackedRows, packingPackedFields, packingCoverage, packingClientVisits, packingMeasure, packingProductName, replacePackingProduct, packingClientProcedures, packingStoredOrder, packingOrderedFacts, removePackingProduct, packingCounts } from '../../core/inventory/packing-plan-model.js';
 const stock=[{itemId:'dye',name:'8RB',unit:'г',thresholdUnit:'шт.',thresholdStockFactor:60,receiptUnit:'шт.',netPackageWeight:60,grossWeight:70,tareWeight:10,locationBalances:[{locationId:'anapa',balance:20}]}];
 const recipe={itemId:'dye',quantity:45,unit:'г'};
 const history=[{id:'old',date:'2026-10-12',person:{key:'p1'},consumableTemplates:[{procedureId:'colour',groups:[{items:[recipe]}]}]},{id:'other',date:'2026-11-12',person:{key:'p2'},consumableTemplates:[{procedureId:'colour',groups:[{items:[recipe]}]}]}];
@@ -113,3 +113,21 @@ for(const [count,gross,net,coverage] of [[1,45,30,{value:30,state:'surplus'}],[2
 }
 assert.throws(()=>packingPackedRows(pieceDye,2,29));
 assert.throws(()=>packingPackedRows({...pieceDye,tareWeight:null},1,45));
+
+// Start with the warehouse order, save a distinct order in the existing plan
+// facts (including zero quantities), and never mutate original recipes/stock.
+const sortedPlan={...reverseDemand,packed:[]};
+const manual=['third','first','second'];
+assert.deepEqual(packingStoredOrder(sortedPlan,orderedCatalog),[]);
+const manualRows=packingTotals(sortedPlan,orderedCatalog,{positionOrder:manual}).rows;
+assert.deepEqual(manualRows.map(r=>r.itemId),manual);
+const savedOrder=packingOrderedFacts([],manualRows);
+assert.deepEqual(savedOrder.map(r=>r.itemId),manual);
+assert.ok(savedOrder.every(r=>r.quantity===0));
+assert.deepEqual(packingStoredOrder({...sortedPlan,packed:savedOrder},orderedCatalog),manual);
+assert.deepEqual(packingStoredOrder({...sortedPlan,packed:savedOrder.slice(0,1)},orderedCatalog),[]);
+const beforeRemoval=JSON.stringify(sortedPlan),removed=removePackingProduct({...sortedPlan,packed:savedOrder},'first');
+assert.equal(JSON.stringify(sortedPlan),beforeRemoval);
+assert.deepEqual(packingTotals(removed,orderedCatalog,{positionOrder:manual}).rows.map(r=>r.itemId),['third','second']);
+assert.equal(removed.clients[0].recipeItems.some(r=>r.itemId==='first'),false);
+assert.deepEqual(packingCounts([packingTotals({...pieceRecipe,packed:packingPackedRows(pieceDye,2,100)},[pieceDye]).rows[0]]),{positions:1,pieces:2,packages:0});

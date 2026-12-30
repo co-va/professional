@@ -1232,7 +1232,7 @@ try {
       assert.ok(storageBox&&saveBox&&storageBox.x+storageBox.width<=saveBox.x+1&&Math.abs(storageBox.y+storageBox.height/2-saveBox.y-saveBox.height/2)<=2,'Warehouse left of Apply on the same second header row '+width+': '+JSON.stringify({saveBox,storageBox}));
       assert.equal(await pg.locator('[data-packing-storage]').evaluate(node=>Boolean(node.closest('[data-v2-q-header]'))),true);
       if(width<768){
-        assert.ok(saveBox.width>=85&&saveBox.width<=140&&Math.abs(toolbarBox.x+toolbarBox.width-saveBox.x-saveBox.width)<=2&&saveBox.x-storageBox.x-storageBox.width<=16,'Compact right-aligned Apply and adjacent warehouse '+width+': '+JSON.stringify({saveBox,storageBox,toolbarBox}));
+        assert.ok(saveBox.width>=85&&saveBox.width<=140&&Math.abs(toolbarBox.x+toolbarBox.width-saveBox.x-saveBox.width)<=2&&Math.abs(storageBox.x-toolbarBox.x)<=2,'Compact right-aligned Apply and left-edge warehouse '+width+': '+JSON.stringify({saveBox,storageBox,toolbarBox}));
       }
       await screenshot(pg,'empty',width);
       await editor.locator('[name="packingName"]').fill('Анапа - тест');
@@ -1346,21 +1346,34 @@ try {
         assert.ok(geometry.contained,'Packing field clipped '+width+': '+JSON.stringify(geometry));
       }
       for(const row of await editor.locator('[data-packing-total-row],[data-packing-client-row]').all()){const h=(await row.boundingBox()).height;assert.ok(h>=43&&h<=45,'Packing 44px standard row '+width+': '+h);}
+      assert.equal(await editor.locator('[data-packing-product-count]').textContent(),'2 поз.');
+      assert.equal(await editor.locator('[data-packing-piece-count]').textContent(),'2 шт.');
+      const counters=await editor.locator('[data-packing-product-count]').evaluate(node=>{const a=node.getBoundingClientRect(),b=node.nextElementSibling.getBoundingClientRect(),r=node.parentElement.getBoundingClientRect();return {left:a.left-r.left,right:r.right-b.right}});
+      assert.ok(Math.abs(counters.left)<=2&&Math.abs(counters.right)<=2,'Counters on opposite edges '+width+': '+JSON.stringify(counters));
+      const drag=editor.locator('tr[data-reorder-id="smoke-stock-b"] [data-reorder-handle]');
+      const drop=editor.locator('tr[data-reorder-id="smoke-stock-a"] [data-reorder-handle]');
+      await drag.scrollIntoViewIfNeeded();await drop.scrollIntoViewIfNeeded();
+      const from=await drag.boundingBox(),to=await drop.boundingBox();
+      await pg.mouse.move(from.x+from.width/2,from.y+from.height/2);await pg.mouse.down();await pg.mouse.move(to.x+to.width/2,to.y+3,{steps:10});await pg.mouse.up();
+      assert.deepEqual(await editor.locator('[data-packing-total-row]').evaluateAll(nodes=>nodes.map(n=>n.dataset.reorderId)),['smoke-stock-b','smoke-stock-a']);
       await screenshot(pg,'two-products',width);
-      await editor.locator('[data-packing-remove-reserve="smoke-stock-b"]').click();
-      assert.equal(await editor.locator('[data-packing-total-row]').count(),1);
       await loose.blur();
       await pg.locator('[data-packing-save]:visible').click();await pg.locator('[data-packing-open]').waitFor();
       assert.equal(packingPlans.length,1);assert.equal(packingPlans[0].clients.length,2);
       assert.equal(packingPlans[0].clients.find(c=>c.personKey==='smoke-movement-person').recipeItems[0].quantity,15);
       assert.equal(packingPlans[0].clients.find(c=>c.personKey==='packing-new-person').recipeItems[0].groupName,'Корни');
       assert.equal(packingPlans[0].extras.length,0);
-      assert.deepEqual(packingPlans[0].packed,[{itemId:'smoke-stock-a',quantity:2,unit:'шт.'},{itemId:'smoke-stock-a',quantity:80,unit:'г'}]);
+      assert.deepEqual(packingPlans[0].packed,[{itemId:'smoke-stock-b',quantity:7,unit:'мл'},{itemId:'smoke-stock-a',quantity:2,unit:'шт.'},{itemId:'smoke-stock-a',quantity:80,unit:'г'}]);
       assert.equal(previewRecords()[0].consumableTemplates[0].groups[0].items[0].quantity,10,'Historical recipe remains unchanged');
       await pg.locator('[data-packing-open]').click();await editor.waitFor();
       assert.equal(await editor.locator('[data-packing-packed-count="smoke-stock-a"]').inputValue(),'2');
       assert.equal(await editor.locator('[data-packing-packed-loose="smoke-stock-a"]').inputValue(),'80');
       assert.equal(await editor.locator('[data-packing-coverage="smoke-stock-a"]').textContent(),'60 г');
+      assert.deepEqual(await editor.locator('[data-packing-total-row]').evaluateAll(nodes=>nodes.map(n=>n.dataset.reorderId)),['smoke-stock-b','smoke-stock-a'],'Plan custom order persists');
+      const header=await pg.locator('[data-packing-delete]').evaluate(node=>{const row=node.parentElement;const a=row.querySelector('[data-packing-storage]').getBoundingClientRect(),s=row.querySelector('[data-packing-save]').getBoundingClientRect(),d=node.getBoundingClientRect(),r=row.getBoundingClientRect();return {left:a.left-r.left,right:r.right-d.right,buttonWidth:s.width,order:s.right<=d.left+1,color:getComputedStyle(node).color,svg:!!node.querySelector('svg')}});
+      assert.ok(header.order&&header.svg&&header.color==='rgb(255, 17, 17)'&&Math.abs(header.left)<=2&&Math.abs(header.right)<=2,'Left warehouse, right Apply and red delete '+width+': '+JSON.stringify(header));
+      await editor.locator('[data-packing-remove-reserve="smoke-stock-b"]').click();
+      assert.equal(await editor.locator('[data-packing-total-row]').count(),1);
       await screenshot(pg,'aggregate',width);
       assert.equal(await editor.locator('[data-packing-client-row]').count(),2);
       await editor.locator('[data-packing-replace-product="smoke-stock-a"]').click();
@@ -1382,6 +1395,14 @@ try {
       assert.equal(previewRecords()[0].consumableTemplates[0].groups[0].items[0].itemId,'smoke-stock-a');
       await pg.locator('[data-packing-open]').click();await editor.waitFor();
       assert.equal(await editor.locator('[data-packing-packed-loose="smoke-packing-liquid"]').inputValue(),'40');
+      await editor.locator('[data-packing-remove-reserve="smoke-packing-liquid"]').click();
+      assert.equal(await editor.locator('[data-packing-total-row]').count(),0,'Forecast product may be removed');
+      assert.equal(await editor.locator('[data-packing-client-row]').count(),2);
+      assert.equal(await editor.locator('[data-packing-product-count]').textContent(),'0 поз.');
+      await pg.locator('[data-packing-save]:visible').click();await pg.locator('[data-packing-open]').waitFor();
+      await pg.locator('[data-packing-open]').click();await editor.waitFor();
+      assert.equal(await editor.locator('[data-packing-total-row]').count(),0);
+      assert.equal(previewRecords()[0].consumableTemplates[0].groups[0].items[0].itemId,'smoke-stock-a');
       pg.once('dialog',d=>d.dismiss());await pg.locator('[data-packing-delete]').click();assert.equal(packingPlans.length,1);
       pg.once('dialog',d=>d.accept());await pg.locator('[data-packing-delete]').click();await pg.getByText('Планы не найдены',{exact:true}).waitFor();
       assert.equal(packingPlans.length,0);assert.equal(JSON.stringify(smokeStock),stockBefore);

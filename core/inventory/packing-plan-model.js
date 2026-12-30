@@ -214,7 +214,43 @@ export function replacePackingProduct(plan,sourceId,targetId,catalog){
   if(!packed.some(row=>text(row.itemId)===targetId))packed.push({itemId:targetId,quantity:0,unit:to.unit});
   return {...plan,clients,extras,packed};
 }
-export function packingTotals(plan,catalog,{selectedItemIds=[]}={}){
+// The plan's ordered packed array is the document's own ordering. A complete
+// position list contains a zero fact for any position with no packed quantity.
+// Old partial packed lists use canonical warehouse order until saved.
+export function packingStoredOrder(plan,catalog){
+  const actual=packingTotals(plan,catalog).rows.map(row=>row.itemId),known=new Set(actual);
+  const saved=[...new Set(list(plan.packed).map(row=>text(row.itemId)))].filter(id=>known.has(id));
+  return saved.length===actual.length?saved:[];
+}
+export function packingOrderedFacts(facts,rows){
+  const pending=new Map();
+  for(const fact of list(facts)){
+    const id=text(fact.itemId);
+    if(!pending.has(id))pending.set(id,[]);
+    pending.get(id).push(fact);
+  }
+  const ordered=[];
+  for(const row of rows){
+    const same=pending.get(row.itemId);
+    ordered.push(...(same?.length?same:[{itemId:row.itemId,quantity:0,unit:row.unit}]));
+    pending.delete(row.itemId);
+  }
+  // Do not discard existing facts for a historical item absent from this catalog.
+  return ordered.concat([...pending.values()].flat());
+}
+export function removePackingProduct(plan,itemId){
+  const keep=row=>text(row.itemId)!==itemId;
+  return {...plan,clients:list(plan.clients).map(row=>({...row,recipeItems:list(row.recipeItems).filter(keep)})),extras:list(plan.extras).filter(keep),packed:list(plan.packed).filter(keep)};
+}
+export function packingCounts(rows){
+  const counts=new Map();
+  for(const row of rows){
+    const unit=row.packedFields.countUnit,count=row.packedFields.count;
+    if(unit&&Number.isFinite(count))counts.set(unit,(counts.get(unit)||0)+count);
+  }
+  return {positions:rows.length,pieces:counts.get('шт.')||0,packages:counts.get('уп.')||0};
+}
+export function packingTotals(plan,catalog,{selectedItemIds=[],positionOrder=[]}={}){
   const items=new Map(catalog.map(item=>[text(item.itemId),item]));
   const required=new Map(),reserve=new Map(),packed=new Map(),warnings=[];
   const accumulate=(map,rows,label)=>{
@@ -241,8 +277,10 @@ export function packingTotals(plan,catalog,{selectedItemIds=[]}={}){
     packed.set(id,0);
   }
   const ids=new Set([...required.keys(),...reserve.keys(),...packed.keys(),...selectedItemIds.filter(id=>items.has(id))]);
-  // Keep the incoming canonical warehouse order, never sort the names.
-  const rows=[...items.keys()].filter(itemId=>ids.has(itemId)).map(itemId=>{
+  // Default is warehouse order. A manually arranged plan keeps its own order;
+  // newly included products follow it in the canonical warehouse order.
+  const ordered=[...new Set([...positionOrder,...items.keys()])].filter(itemId=>items.has(itemId)&&ids.has(itemId));
+  const rows=ordered.map(itemId=>{
     const item=items.get(itemId),{unit,perStock}=packingMeasure(item);
     const forecast=round((required.get(itemId)||0)*perStock),extra=round((reserve.get(itemId)||0)*perStock),need=round(forecast+extra),have=plan.storageLocationId?round(Number(list(item.locationBalances).find(l=>text(l.locationId)===text(plan.storageLocationId))?.balance||0)*perStock):null;
     const collect=round(Math.max(0,need-Math.max(0,have??0)));

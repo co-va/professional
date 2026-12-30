@@ -3,6 +3,7 @@ import { inventoryDesktop, inventoryDesktopHeader, inventoryDesktopFilter, inven
 import { actionBlock, button, compactButton, emptyState, escapeHtml, field, modal, mountModal, page, select, setV2ZHeaderRows, workspaceHeaderContext } from '../../ui/ui.js';
 import { openSelectorAt } from '../../ui/selectors/index.js';
 import { compactCheck } from '../../ui/selection/check-list.js';
+import { initV2ListReorder } from '../../ui/lists/list-entry.js';
 import { CONSUMABLES_ICON } from '../../ui/buttons/index.js';
 import { openRecordConsumptionEditor } from '../records/consumables.js';
 import { bindDesktopQStickyCatalog, moveDesktopQTool } from '../../ui/v2/z-layout.js';
@@ -17,7 +18,7 @@ import { getRecords } from '../record/read.js';
 import { getProcedures } from '../service/procedures/data.js';
 import { loadRecordCreationOperationalState } from '../runtime/operational-state.js';
 import { loadBusinessState } from '../runtime/business-state.js';
-import { flattenRecipeGroups, recipeGroups, isPastRecipeRecord, normalizeRecipe, latestExpectedClient, groupPackingClients, addExpectedClients, packingTotals, packingClientVisits, packingPackedRows, packingProductName, replacePackingProduct, packingClientProcedures } from './packing-plan-model.js';
+import { flattenRecipeGroups, recipeGroups, isPastRecipeRecord, normalizeRecipe, latestExpectedClient, groupPackingClients, addExpectedClients, packingTotals, packingClientVisits, packingPackedRows, packingProductName, replacePackingProduct, packingClientProcedures, packingStoredOrder, packingOrderedFacts, removePackingProduct, packingCounts } from './packing-plan-model.js';
 
 const PATH='/inventory/packing-plans';
 const text=v=>String(v??'').trim();
@@ -43,7 +44,7 @@ function openPackingEditor(current,onSaved){
   const records=getRecords();
   const draft=clone(current||{id:crypto.randomUUID(),name:'',storageLocationId:'',from:null,to:null,clients:[],extras:[],packed:[]});
   const selectedProducts=new Set(),invalidPacked=new Set();
-  let replacementId='';
+  let replacementId='',positionOrder=packingStoredOrder(draft,stock),disposeReorder=()=>{};
   const heading=(label,action='')=>'<div class="ui-table-totals" data-table-totals-align="'+(action?'edges':'start')+'"><output>'+label+'</output>'+action+'</div>';
   const body=['<div class="compact-form inventory-stocktake-form" data-packing-editor>',
     '<div class="inventory-order-catalog-controls">',
@@ -52,9 +53,9 @@ function openPackingEditor(current,onSaved){
     '<div>'+heading('Клиенты <span data-packing-client-count></span>',compactButton({kind:'add',data:'data-packing-add-client',aria:'Добавить клиентов'}))+
     '<div data-packing-clients data-v2-layer-gesture-ignore></div></div>',
     '<div>'+heading('Комплектация',select({name:'packingProduct',value:'',options:stock.map(i=>({value:text(i.itemId),label:packingProductName(i),searchText:stockIdentitySearchValues(i).filter(Boolean).join(' ')})),searchable:true,triggerKind:'add',pickerTitle:'Продукция',placeholder:'Название, артикул',data:'data-packing-add-extra',aria:'Добавить продукцию'}))+
-    '<div data-packing-totals data-v2-layer-gesture-ignore></div></div><p class="form-error" role="alert" data-packing-error hidden></p>',
+    '<div class="ui-table-totals" data-table-totals-align="edges"><output data-packing-product-count></output><output data-packing-piece-count></output></div><div data-packing-totals data-v2-layer-gesture-ignore></div></div><p class="form-error" role="alert" data-packing-error hidden></p>',
     '</div>',compactButton({kind:'storage',data:'data-packing-storage',aria:'Склад назначения'}),button('Применить',{className:'ui-button--content-width',data:'data-packing-save'}),
-    current?'<div class="people-overview-footer ui-header-actions">'+button('Удалить',{variant:'danger',data:'data-packing-delete'})+'</div>':'',
+    current?compactButton({kind:'trash',data:'data-packing-delete',aria:'Удалить комплектацию'}):'',
   ].join('');
   const layer=mountModal(document.body,modal(body,{title:'Комплектация',variant:'q',surface:'app',className:'inventory-stocktake-q'}));
   if(!layer)return;
@@ -64,6 +65,12 @@ function openPackingEditor(current,onSaved){
   const storageButton=layer.querySelector('[data-packing-storage]');
   moveDesktopQTool(storageButton,{actionBelowTitle:true});
   moveDesktopQTool(save,{actionBelowTitle:true});
+  const toolbar=save.closest('.desktop-q-toolbar');
+  toolbar?.setAttribute('data-q-primary-leading','');
+  storageButton.classList.add('desktop-q-leading-icon');
+  save.classList.add('desktop-q-h-action');
+  const deletePlan=layer.querySelector('[data-packing-delete]');
+  if(deletePlan)moveDesktopQTool(deletePlan,{actionBelowTitle:true});
   const storageChoices=[option('','Без склада'),...locations.map(p=>option(p.locationId,storageName(p)))];
   const syncStorage=()=>{
     const choice=storageChoices.find(p=>p.value===text(draft.storageLocationId));
@@ -87,7 +94,13 @@ function openPackingEditor(current,onSaved){
   const clientProcedures=key=>packingClientProcedures(procedures,records,identities(key),today());
   const groupedClients=()=>groupPackingClients(draft.clients,identities);
   const materialCount=rows=>rows.reduce((n,row)=>n+rowItems(row.recipeItems).length,0);
+  let previousDemand=new Set(packingTotals(draft,stock).rows.filter(row=>row.forecast>0||row.extra>0).map(row=>row.itemId));
   function renderDetails(){
+    const demand=new Set(packingTotals(draft,stock).rows.filter(row=>row.forecast>0||row.extra>0).map(row=>row.itemId));
+    // Ordered zero placeholders must not turn a removed client's forecast into
+    // an extra product; keep any measured or explicitly selected product.
+    draft.packed=draft.packed.filter(row=>Number(row.quantity)>0||!previousDemand.has(text(row.itemId))||demand.has(text(row.itemId))||selectedProducts.has(text(row.itemId)));
+    previousDemand=demand;
     const groups=groupedClients();
     host.querySelector('[data-packing-client-count]').textContent=groups.length?' · '+groups.length:'';
     clients.innerHTML=groups.length?inventoryTable(groups,[
@@ -98,27 +111,37 @@ function openPackingEditor(current,onSaved){
     clients.querySelectorAll('tbody tr').forEach(tr=>{tr.dataset.packingClientRow=''});
     renderTotals();
   }
-  const resultRows=()=>packingTotals(draft,stock,{selectedItemIds:[...selectedProducts]});
+  const resultRows=()=>packingTotals(draft,stock,{selectedItemIds:[...selectedProducts],positionOrder});
+  const updateProductCount=rows=>{const c=packingCounts(rows);host.querySelector('[data-packing-product-count]').textContent=c.positions+' поз.';host.querySelector('[data-packing-piece-count]').textContent=qty(c.pieces)+' шт.'+(c.packages?' / '+qty(c.packages)+' уп.':'');};
   const amount=(n,row)=>n===null?'—':qty(n)+' '+row.unit;
   const coverageLabel=r=>amount(r.coverage.value,r);
   const coverageTitle=r=>({short:'Не хватает',exact:'Расход покрыт',surplus:'Больше необходимого'})[r.coverage.state];
   function renderTotals(){
     if(invalidPacked.size){invalidPacked.clear();clearError();}
     readFields();
+    disposeReorder();
     const result=resultRows();
+    updateProductCount(result.rows);
     const input=(r,kind,value,unit,integer=false)=>unit?'<div class="stock-inline-cell packing-quantity-field">'+field({name:kind+'_'+r.itemId,type:'number',min:'0',step:integer?'1':'0.001',inputmode:integer?'numeric':'decimal',value:value||'',data:'data-packing-'+kind+'="'+escapeHtml(r.itemId)+'" aria-label="'+escapeHtml((kind==='packed-loose'&&unit==='г'?'Общий вес с тарой, ':'Взял с собой, ')+unit+': '+r.name)+'"'}).replace('<span></span>','')+'<small aria-hidden="true">'+escapeHtml(unit)+'</small></div>':'';
-    const remover=r=>r.forecast===0?removeButton('data-packing-remove-reserve',escapeHtml(r.itemId),'Убрать '+r.name):'';
     const columns=[
-      {key:'name',render:r=>'<button type="button" class="stock-mobile-identity" data-packing-replace-product="'+escapeHtml(r.itemId)+'" aria-label="'+escapeHtml('Выбрать продукт вместо '+r.name)+'"><span class="packing-product-name"><strong>'+escapeHtml(r.name)+'</strong></span><span class="packing-product-coverage"><span data-packing-collect="'+escapeHtml(r.itemId)+'">'+escapeHtml(amount(r.collect,r))+'</span><strong data-packing-coverage="'+escapeHtml(r.itemId)+'" data-coverage-state="'+r.coverage.state+'" title="'+coverageTitle(r)+'">'+escapeHtml(coverageLabel(r))+'</strong></span></button>'+remover(r)},
-      {key:'count',width:64,render:r=>input(r,'packed-count',r.packedFields.count,r.packedFields.countUnit,true)},
-      {key:'loose',width:76,render:r=>input(r,'packed-loose',r.packedFields.loose,r.packedFields.looseUnit)},
+      {key:'drag',width:36,render:r=>'<span class="list-entry__reorder-handle" data-reorder-handle role="button" tabindex="0" aria-label="Переместить '+escapeHtml(r.name)+'"><span aria-hidden="true">⋮⋮</span></span>'},
+      {key:'name',render:r=>'<button type="button" class="stock-mobile-identity" data-packing-replace-product="'+escapeHtml(r.itemId)+'" aria-label="'+escapeHtml('Выбрать продукт вместо '+r.name)+'"><span class="packing-product-name"><strong>'+escapeHtml(r.name)+'</strong></span><span class="packing-product-coverage"><span data-packing-collect="'+escapeHtml(r.itemId)+'">'+escapeHtml(amount(r.collect,r))+'</span><strong data-packing-coverage="'+escapeHtml(r.itemId)+'" data-coverage-state="'+r.coverage.state+'" title="'+coverageTitle(r)+'">'+escapeHtml(coverageLabel(r))+'</strong></span></button>'},
+      {key:'count',width:54,render:r=>input(r,'packed-count',r.packedFields.count,r.packedFields.countUnit,true)},
+      {key:'loose',width:68,render:r=>input(r,'packed-loose',r.packedFields.loose,r.packedFields.looseUnit)},
+      {key:'actions',width:36,render:r=>removeButton('data-packing-remove-reserve',escapeHtml(r.itemId),'Убрать '+r.name)},
     ];
     totals.innerHTML=result.warnings.map(w=>'<p class="form-error">'+escapeHtml(w)+'</p>').join('')+
       (result.rows.length?inventoryTable(result.rows,columns,'Комплектация',{columnLayout:true,headerless:true}):'');
-    totals.querySelectorAll('tbody tr').forEach(tr=>{tr.dataset.packingTotalRow='';});
+    const tbody=totals.querySelector('tbody');
+    if(tbody){
+      tbody.classList.add('list-entries');tbody.setAttribute('data-ui-table-reorder','');
+      tbody.querySelectorAll('tr').forEach((tr,i)=>{tr.dataset.packingTotalRow='';tr.dataset.reorderId=result.rows[i].itemId;});
+      disposeReorder=initV2ListReorder(tbody,{selector:'tr[data-reorder-id]',onReorder:ids=>{positionOrder=ids;},onError:fail});
+    }
   }
   function updateRow(id){
-    const row=resultRows().rows.find(r=>r.itemId===id);
+    const rows=resultRows().rows;updateProductCount(rows);
+    const row=rows.find(r=>r.itemId===id);
     if(!row)return;
     const find=attr=>[...totals.querySelectorAll('['+attr+']')].find(node=>node.getAttribute(attr)===id);
     const collect=find('data-packing-collect'),coverage=find('data-packing-coverage');
@@ -144,7 +167,9 @@ function openPackingEditor(current,onSaved){
   const replaceProduct=(sourceId,targetId)=>{
     if(sourceId===targetId)return;
     try{
+      const visible=resultRows().rows.map(row=>row.itemId);
       const changed=replacePackingProduct(draft,sourceId,targetId,stock);
+      if(positionOrder.length)positionOrder=visible.includes(targetId)?visible.filter(id=>id!==sourceId):visible.map(id=>id===sourceId?targetId:id);
       draft.clients=changed.clients;draft.extras=changed.extras;draft.packed=changed.packed;
       selectedProducts.delete(sourceId);selectedProducts.add(targetId);invalidPacked.delete(sourceId);
       renderDetails();
@@ -266,7 +291,7 @@ function openPackingEditor(current,onSaved){
     else if(target.hasAttribute('data-packing-remove-client')){
       const group=groupedClients().find(g=>g.key===target.dataset.packingRemoveClient);
       if(group){draft.clients=draft.clients.filter(row=>!group.rows.includes(row));renderDetails();}
-    }else if(target.hasAttribute('data-packing-remove-reserve')){const id=target.dataset.packingRemoveReserve;draft.extras=draft.extras.filter(r=>r.itemId!==id);draft.packed=draft.packed.filter(r=>r.itemId!==id);selectedProducts.delete(id);invalidPacked.delete(id);renderTotals();}
+    }else if(target.hasAttribute('data-packing-remove-reserve')){const id=target.dataset.packingRemoveReserve;const changed=removePackingProduct(draft,id);draft.clients=changed.clients;draft.extras=changed.extras;draft.packed=changed.packed;positionOrder=positionOrder.filter(value=>value!==id);selectedProducts.delete(id);invalidPacked.delete(id);renderDetails();}
   });
   save.addEventListener('click',async()=>{
     readFields();clearError();
@@ -276,7 +301,7 @@ function openPackingEditor(current,onSaved){
     if(draft.from&&draft.to&&draft.from>draft.to){fail('Проверьте период');return}
     save.disabled=true;
     try{
-      const payload=planPayload(draft);
+      const payload=planPayload({...draft,packed:packingOrderedFacts(draft.packed,resultRows().rows)});
       const response=current?await request('/'+encodeURIComponent(current.id),'PUT',{...payload,expectedUpdatedAt:current.updatedAt}):await request('','POST',{...payload,id:draft.id});
       if(!response.plan?.id)throw Error('Сохранение не подтверждено');
       if(!validSession())return;
