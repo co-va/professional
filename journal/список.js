@@ -383,12 +383,22 @@ function prepareItem(kind, value, workplaces, paymentsByRecord = null) {
 const preliminaryLoads=new WeakMap();
 export function renderJournalList(root, { mode = 'flow', combined = false, workplaceId = ALL_WORKPLACES_ID, workplaceIds = null, query = '', filters = {}, workplacePager = null, selectedRecordIds = null, onRecords = () => {}, preliminaryRows = null } = {}) {
   if(preliminaryRows===null){
-    const stamp={};preliminaryLoads.set(root,stamp);
-    void apiRequest('/online-booking/owner/preliminary').then(async response=>{
-      if(!response.ok)throw Error('Предварительные записи недоступны');return response.json();
-    }).then(data=>{
-      if(root.isConnected&&preliminaryLoads.get(root)===stamp)renderJournalList(root,{mode,combined,workplaceId,workplaceIds,query,filters,workplacePager,selectedRecordIds,onRecords,preliminaryRows:Array.isArray(data.items)?data.items:[]});
-    }).catch(()=>{});
+    let cache=preliminaryLoads.get(root);
+    if(!cache){cache={rows:[],fetchedAt:0,pending:false,render:null};preliminaryLoads.set(root,cache);}
+    preliminaryRows=cache.rows;
+    cache.render=rows=>renderJournalList(root,{mode,combined,workplaceId,workplaceIds,query,filters,workplacePager,selectedRecordIds,onRecords,preliminaryRows:rows});
+    if(!cache.pending&&Date.now()-cache.fetchedAt>5000){
+      cache.pending=true;
+      void apiRequest('/online-booking/owner/preliminary').then(async response=>{
+        if(!response.ok)throw Error('Предварительные записи недоступны');return response.json();
+      }).then(data=>{
+        const rows=Array.isArray(data.items)?data.items:[];
+        const changed=JSON.stringify(rows)!==JSON.stringify(cache.rows);
+        cache.rows=rows;cache.fetchedAt=Date.now();
+        // Empty/unchanged results must never rebuild the existing Journal DOM.
+        if(changed&&root.isConnected&&preliminaryLoads.get(root)===cache)cache.render(rows);
+      }).catch(()=>{cache.fetchedAt=Date.now();}).finally(()=>{cache.pending=false;});
+    }
   }
   root.dataset.journalListContext = 'professional';
   const desktop = isV2DesktopWorkspace(root.closest('[data-v2-app]'));
