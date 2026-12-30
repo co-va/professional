@@ -8,7 +8,7 @@ let actual=false,submitted=[];
 const workplace={key:'w',name:'Фея',city:'Анапа',address:'',timeZone:'Europe/Moscow',from:'10:00',to:'18:00'};
 const services=['Стрижка','Окраска'].map((name,i)=>({id:i?'color':'cut',name,duration:60,workplaces:[{workplaceId:'w',bookingPrice:{minimum:1000,display:'1 000 ₽'}}]}));
 const snapshot={workplaceKey:'w',date:'2027-01-06',periodFrom:'2027-01-05',periodTo:'2027-01-16',mode:'self',booker:{name:'Тест',phone:'+79990000001',email:'fixture@example.invalid'},participants:[{id:'booker',name:'Тест',phone:'+79990000001',email:'fixture@example.invalid',procedureIds:['cut']}]};
-await ctx.addInitScript(()=>{globalThis.__PROFESSIONAL_API_BASE__=location.origin+'/api'});
+await ctx.addInitScript(()=>{globalThis.__PROFESSIONAL_API_BASE__=location.origin+'/api'; const RealDate=Date;const fixed=RealDate.parse('2026-12-30T12:00:00Z');globalThis.Date=class extends RealDate{constructor(...args){super(...(args.length?args:[fixed]));}static now(){return fixed;}};});
 await ctx.route('**/api/**',async route=>{const path=new URL(route.request().url()).pathname;let body;
  if(path.endsWith('/booking-state'))body={legalState:{pdnActive:true}};
  else if(path.endsWith('/context'))body={workplaces:[workplace],procedures:services,days:actual?[{workplaceId:'w',date:'2027-01-05',from:'10:00',to:'18:00'}]:[],occupancy:[],documents:[],settings:{},preliminaryDates:actual?{w:['2027-01-06']}:{w:['2027-01-06','2027-01-07']}};
