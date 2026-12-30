@@ -55,6 +55,19 @@ export function addPlannedClient(rows,next,identityKeys=key=>[key]){
   }else if(rows.some(same))return rows;
   return [...rows,next];
 }
+// Packing is per client and date, not per workplace. Retain the identity and
+// name of historical services even if no longer offered in the active catalogue.
+export function packingClientProcedures(procedures,records,personIds,date){
+  const ids=new Set(personIds.map(text)),byId=new Map(list(procedures).filter(p=>text(p.id)).map(p=>[text(p.id),p]));
+  const visits=list(records).filter(r=>isPastRecipeRecord(r,date)&&personKeys(r).some(key=>ids.has(key))).sort((a,b)=>moment(b).localeCompare(moment(a)));
+  for(const visit of visits)for(const template of list(visit.consumableTemplates)){
+    const id=text(template.procedureId);
+    if(!id||byId.has(id)||!flattenRecipeGroups(template.groups).length)continue;
+    const historical=list(visit.procedures).find(p=>text(p.id)===id);
+    byId.set(id,{id,name:text(historical?.name||historical?.title||template.procedureName)||id});
+  }
+  return [...byId.values()];
+}
 export function packingClientVisits(records,procedures,personIds,date){
   const ids=new Set(personIds.map(text)),allowed=new Set(procedures.map(p=>text(p.id)));
   return list(records).filter(r=>isPastRecipeRecord(r,date)&&personKeys(r).some(key=>ids.has(key))&&list(r.consumableTemplates).some(t=>allowed.has(text(t.procedureId))&&flattenRecipeGroups(t.groups).length)).sort((a,b)=>moment(b).localeCompare(moment(a)));

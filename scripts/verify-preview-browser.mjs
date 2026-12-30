@@ -1173,14 +1173,13 @@ try {
     journalTestRecords=[
       {id:'smoke-linked-old',workplaceId:'packing-space-a',date:'2025-12-01',from:'10:00',to:'11:00',person:{key:'packing-linked-person',name:'Связанный клиент'},procedures:[{id:'smoke-movement-procedure',name:'Тестовая процедура'}],consumableTemplates:[{procedureId:'smoke-movement-procedure',groups:[{name:'Предыдущая',items:[{itemId:'smoke-stock-a',quantity:25,unit:'г'}]}]}]},
       {id:'smoke-packing-visit',workplaceId:'packing-space-a',date:'2027-12-29',from:'10:00',to:'11:00',person:{key:'smoke-movement-person',name:'Тестовый клиент'},procedures:[{id:'smoke-movement-procedure',name:'Тестовая процедура'}],consumableTemplates:[{procedureId:'smoke-movement-procedure',groups:[{name:'Будущая',items:[{itemId:'smoke-stock-a',quantity:99,unit:'г'}]}]}]},
-      {id:'smoke-past-other-space',workplaceId:'packing-space-b',date:'2026-12-01',from:'10:00',to:'11:00',person:{key:'smoke-movement-person',name:'Тестовый клиент'},procedures:[{id:'packing-b-service',name:'Московская услуга'}],consumableTemplates:[{procedureId:'packing-b-service',groups:[{name:'Другая услуга',items:[{itemId:'smoke-stock-a',quantity:80,unit:'г'}]}]}]},
+      {id:'smoke-past-other-space',workplaceId:'packing-space-b',date:'2026-12-01',from:'10:00',to:'11:00',person:{key:'smoke-movement-person',name:'Тестовый клиент'},procedures:[{id:'packing-b-service',name:'Московская услуга'},{id:'packing-historical-only',name:'Старая процедура'}],consumableTemplates:[{procedureId:'packing-b-service',groups:[{name:'Другая услуга',items:[{itemId:'smoke-stock-a',quantity:80,unit:'г'}]}]},{procedureId:'packing-historical-only',groups:[{name:'Архив',items:[{itemId:'smoke-stock-a',quantity:10,unit:'г'}]}]}]},
     ];
     const packingDye=smokeStock.items.find(i=>i.itemId==='smoke-stock-a'),originalPackingDye=JSON.parse(JSON.stringify(packingDye));
     const liquid={itemId:'smoke-packing-liquid',shortName:'Жид-6V',name:'Полное название жидкого красителя',catalogName:'Название из каталога',code:'PACK-LIQUID',manufacturer:'Тест',position:3,balance:0,unit:'г',consumeUnit:'г',receiptUnit:'шт.',grossWeight:107,tareWeight:20,locationBalances:[]};smokeStock.items.push(liquid);
-    const choose=async (pg,name,value)=>{
-      const trigger=pg.locator('[name="'+name+'"]').locator('..').locator('[data-ui-select-trigger]');
-      await trigger.click();
-      await pg.locator('[data-ui-selector] [data-ui-select-option][data-value="'+value+'"]').click();
+    const chooseStorage=async(pg,value)=>{
+      await pg.locator('[data-packing-storage]').click();
+      await pg.locator('[data-packing-storage-choice="'+value+'"]').click();
     };
     const screenshot=async(pg,label,width,selector='[data-packing-editor]')=>{
       await pg.waitForFunction(selector=>{const el=document.querySelector(selector);const r=el?.closest('.v2-layer--standard')?.getBoundingClientRect();return r&&Math.abs(r.right-innerWidth)<=1},selector);
@@ -1224,12 +1223,13 @@ try {
       const editor=pg.locator('[data-packing-editor]');
       await editor.waitFor();
       assert.equal(await pg.locator('[data-packing-save]').evaluate(node=>Boolean(node.closest('[data-v2-q-header]'))),true);
-      assert.equal(await editor.locator('[name="packingFrom"],[name="packingTo"],[name="packingProcedure"]').count(),0);
-      assert.equal(await editor.locator('[data-packing-add-client]').isDisabled(),true);
+      assert.equal(await editor.locator('[name="packingFrom"],[name="packingTo"],[name="packingProcedure"],[name="packingWorkplace"],[name="packingStorage"]').count(),0);
+      assert.equal(await editor.locator('[data-packing-add-client]').isDisabled(),false);
+      const saveBox=await pg.locator('[data-packing-save]').boundingBox(),storageBox=await pg.locator('[data-packing-storage]').boundingBox();
+      assert.ok(storageBox&&saveBox&&storageBox.x+storageBox.width<=saveBox.x+1&&Math.abs(storageBox.y+storageBox.height/2-saveBox.y-saveBox.height/2)<=2,'Warehouse left of Apply on the same second header row '+width+': '+JSON.stringify({saveBox,storageBox}));
+      assert.equal(await pg.locator('[data-packing-storage]').evaluate(node=>Boolean(node.closest('[data-v2-q-header]'))),true);
       await screenshot(pg,'empty',width);
       await editor.locator('[name="packingName"]').fill('Анапа - тест');
-      await choose(pg,'packingStorage','primary');
-      await choose(pg,'packingWorkplace','packing-space-a');
       await editor.locator('[data-packing-add-client]').click();
       const picker=pg.locator('[data-packing-client-picker]');
       await picker.waitFor();
@@ -1245,24 +1245,32 @@ try {
       await pg.locator('[data-packing-confirm-people]:visible').click();
       await editor.locator('[data-packing-client-row]').first().waitFor();
       assert.equal(await editor.locator('[data-packing-client-row]').count(),2);
-      assert.match(await editor.locator('[data-packing-totals]').innerText(),/30 г/);
+      assert.match(await editor.locator('[data-packing-totals]').innerText(),/90 г/);
+      assert.match(await editor.locator('[data-packing-client-row]').filter({hasText:'Тестовый клиент'}).innerText(),/Московская услуга.*Старая процедура/);
+      await chooseStorage(pg,'smoke-storage');
+      assert.equal(await editor.locator('[data-packing-collect="smoke-stock-a"]').textContent(),'0 г','Existing destination stock reduces required packing');
+      await chooseStorage(pg,'');
+      assert.equal(await editor.locator('[data-packing-collect="smoke-stock-a"]').textContent(),'90 г');
+      await chooseStorage(pg,'primary');
+      assert.equal(await editor.locator('[data-packing-collect="smoke-stock-a"]').textContent(),'90 г');
       assert.equal(await editor.locator('[data-packing-client-row]').filter({hasText:'Новый клиент'}).getByText('Рецепта пока нет',{exact:true}).count(),1);
       assert.equal(await editor.locator('[data-packing-totals]').getByText(/рецепт не рассчитан/i).count(),0);
       await pg.locator('[data-packing-save]:visible').click();
       await pg.locator('[data-packing-open]').waitFor();
-      assert.equal(packingPlans.length,1);assert.equal(packingPlans[0].from,null);assert.equal(packingPlans[0].to,null);
+      assert.equal(packingPlans.length,1);assert.equal(packingPlans[0].from,null);assert.equal(packingPlans[0].to,null);assert.equal(packingPlans[0].workplaceId,null);assert.equal(packingPlans[0].storageLocationId,'primary');
       const old=packingPlans[0].clients.find(c=>c.personKey==='smoke-movement-person');
-      assert.equal(old.recipeRecordId,'smoke-recipe-record');
-      assert.deepEqual(old.recipeItems.map(i=>i.groupName),['Корни','Своя формула']);
-      assert.deepEqual(old.recipeItems.map(i=>i.groupIndex),[0,1]);
+      assert.equal(old.recipeRecordId,'smoke-past-other-space');
+      assert.deepEqual(old.recipeItems.map(i=>i.groupName),['Другая услуга']);
+      assert.equal(packingPlans[0].clients.find(c=>c.procedureId==='packing-historical-only').recipeItems[0].quantity,10);
       const placeholder=packingPlans[0].clients.find(c=>c.personKey==='packing-new-person');
       assert.equal(placeholder.procedureId,'');assert.equal(placeholder.recipeItems.length,0);
       assert.ok(packingPlans[0].clients.every(c=>!c.recordId));
       await pg.locator('[data-packing-open]').click();await editor.waitFor();
+      assert.equal(await pg.locator('[data-packing-storage]').getAttribute('aria-label'),'Склад назначения: Не распределено');
       const openClient=async name=>editor.locator('[data-packing-client-row]').filter({hasText:name}).locator('[data-packing-client-expenses]').click();
       const recipeEditor=pg.locator('[data-record-consumption-services]');
       await openClient('Тестовый клиент');
-      assert.equal(await pg.locator('[data-packing-recipe-date]').count(),2,'Linked-contact historical dates, no future or unrelated service');
+      assert.equal(await pg.locator('[data-packing-recipe-date]').count(),3,'All past dates, including another space and linked contact, no future');
       await pg.locator('[data-packing-recipe-date="smoke-linked-old"]').click();
       await recipeEditor.waitFor();
       assert.equal(await recipeEditor.locator('[data-record-consumption-name="0:0"]').inputValue(),'Предыдущая');
@@ -1274,7 +1282,7 @@ try {
       assert.equal(await recipeEditor.locator('[data-record-consumption-name="0:1"]').inputValue(),'Своя формула');
       assert.equal(await pg.locator('[data-record-expense-visibility]:visible').count(),0);
       assert.equal(await pg.locator('[data-record-expense-note]').count(),0,'Plan-only editor has no unpersisted note field');
-      assert.equal(await recipeEditor.getByText('Московская услуга',{exact:true}).count(),0);
+      assert.equal(await recipeEditor.getByText('Московская услуга',{exact:true}).count(),1);
       assert.equal(await pg.locator('[data-record-consumption-history]:visible').count(),0);
       await screenshot(pg,'history-editor',width,'[data-record-consumption-services]');
       await recipeEditor.locator('[data-record-consumption-quantity="0:0:0"]').fill('15');
@@ -1289,7 +1297,7 @@ try {
       };
       await openClient('Новый клиент');await recipeEditor.waitFor();
       assert.equal(await recipeEditor.locator('[data-record-consumption-quantity]').count(),0);
-      assert.equal(await recipeEditor.getByText('Московская услуга',{exact:true}).count(),0);
+      assert.equal(await recipeEditor.getByText('Московская услуга',{exact:true}).count(),1);
       await screenshot(pg,'empty-history-editor',width,'[data-record-consumption-services]');
       await recipeEditor.locator('[data-record-consumption-add="0"]').click();
       await recipeEditor.locator('[data-record-consumption-name="0:0"]').fill('Корни');
@@ -1370,7 +1378,7 @@ try {
       assert.deepEqual(packingErrors,[]);
       await pg.close();
       Object.assign(packingDye,originalPackingDye);
-      console.log('PASS: Packing client list, date selection, no-history/manual shared editor, compact two-field packing, coverage, product replacement, short labels and no actual mutation '+width+'px');
+      console.log('PASS: Packing client list, all-workplace date selection, destination header picker, no-history/manual shared editor, compact two-field packing, coverage, product replacement, short labels and no actual mutation '+width+'px');
     }
     smokeStock.items.splice(smokeStock.items.indexOf(liquid),1);
     journalTestPeople=previousPackingPeople;journalTestRecords=previousPackingRecords;journalWorkplaces=previousPackingPlaces;journalTestProcedures=previousPackingProcedures;registrySource=previousPackingRegistrySource;registryOverride=previousPackingRegistryOverride;packingFixture=false;packingPlans=[];

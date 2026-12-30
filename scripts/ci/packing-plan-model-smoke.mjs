@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { recipeChoices, normalizeRecipe, upcomingRows, addPlannedClient, packingTotals, latestExpectedClient, groupPackingClients, addExpectedClients, mergeBookedClients, recipeGroups, packingPackage, packingReserve, packingBreakdown, packingPackedRows, packingPackedFields, packingCoverage, packingClientVisits, packingMeasure, packingProductName, replacePackingProduct } from '../../core/inventory/packing-plan-model.js';
+import { recipeChoices, normalizeRecipe, upcomingRows, addPlannedClient, packingTotals, latestExpectedClient, groupPackingClients, addExpectedClients, mergeBookedClients, recipeGroups, packingPackage, packingReserve, packingBreakdown, packingPackedRows, packingPackedFields, packingCoverage, packingClientVisits, packingMeasure, packingProductName, replacePackingProduct, packingClientProcedures } from '../../core/inventory/packing-plan-model.js';
 const stock=[{itemId:'dye',name:'8RB',unit:'г',thresholdUnit:'шт.',thresholdStockFactor:60,receiptUnit:'шт.',netPackageWeight:60,locationBalances:[{locationId:'anapa',balance:20}]}];
 const recipe={itemId:'dye',quantity:45,unit:'г'};
 const history=[{id:'old',date:'2026-10-12',person:{key:'p1'},consumableTemplates:[{procedureId:'colour',groups:[{items:[recipe]}]}]},{id:'other',date:'2026-11-12',person:{key:'p2'},consumableTemplates:[{procedureId:'colour',groups:[{items:[recipe]}]}]}];
@@ -91,3 +91,12 @@ assert.equal(packingTotals(changed,[pieceDye,liquid]).rows[0].forecast,30);
 assert.equal(packingTotals(changed,[pieceDye,liquid]).rows[0].gathered,7);
 assert.throws(()=>replacePackingProduct(previousPlan,'6v','piece',[pieceDye,liquid,{itemId:'piece',unit:'шт.'}]));
 assert.deepEqual(replacePackingProduct(previousPlan,'6v','6v',[pieceDye,liquid]),previousPlan);
+
+const allSpaceHistory=[{id:'moscow-latest',date:'2026-12-24',workplaceId:'moscow',person:{key:'p1'},procedures:[{id:'other',name:'Другая процедура'},{id:'archived-service',name:'Старая процедура'}],consumableTemplates:[{procedureId:'other',groups:[{items:[recipe]}]},{procedureId:'archived-service',groups:[{items:[{...recipe,quantity:10}]}]}]},...groupedHistory];
+const clientServices=packingClientProcedures([{id:'colour',name:'Окраска',workplaces:[{workplaceId:'anapa'}]}],allSpaceHistory,['p1'],'2026-12-27');
+assert.equal(clientServices.find(p=>p.id==='archived-service').name,'Старая процедура');
+const everyDate=packingClientVisits(allSpaceHistory,clientServices,['p1'],'2026-12-27');
+assert.equal(everyDate[0].id,'recent-outside');assert.ok(everyDate.some(r=>r.id==='moscow-latest'));
+const selectedOther=latestExpectedClient({key:'p1',name:'Клиент'},[allSpaceHistory[0]],clientServices,['p1'],'2026-12-27',stock);
+assert.equal(selectedOther.length,2);assert.equal(packingTotals({clients:selectedOther},stock).rows[0].forecast,55);
+assert.ok(!packingClientProcedures([],allSpaceHistory,['unknown'],'2026-12-27').length);

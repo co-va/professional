@@ -12,13 +12,11 @@ import { inventoryLocations, storageName } from './stock-targets.js';
 import { stockIdentitySearchValues } from './stock-identity.js';
 import { canonicalInventoryUnit } from './stock-movement-quantity.js';
 import { getPeople, getIdentityMemberKeys, getIdentityPeople } from '../people/data.js';
-import { getWorkplaces } from '../profile/workplaces/data.js';
 import { getRecords } from '../record/read.js';
 import { getProcedures } from '../service/procedures/data.js';
-import { proceduresForWorkplace } from '../service/procedures/selection.js';
 import { loadRecordCreationOperationalState } from '../runtime/operational-state.js';
 import { loadBusinessState } from '../runtime/business-state.js';
-import { flattenRecipeGroups, recipeGroups, isPastRecipeRecord, normalizeRecipe, latestExpectedClient, groupPackingClients, addExpectedClients, packingTotals, packingClientVisits, packingPackedRows, packingProductName, replacePackingProduct } from './packing-plan-model.js';
+import { flattenRecipeGroups, recipeGroups, isPastRecipeRecord, normalizeRecipe, latestExpectedClient, groupPackingClients, addExpectedClients, packingTotals, packingClientVisits, packingPackedRows, packingProductName, replacePackingProduct, packingClientProcedures } from './packing-plan-model.js';
 
 const PATH='/inventory/packing-plans';
 const text=v=>String(v??'').trim();
@@ -34,30 +32,27 @@ const pick=(name,label,opts,value='',searchable=true)=>select({name,label,value,
 const removeButton=(attr,index,aria='Удалить')=>compactButton({kind:'remove',data:attr+'="'+index+'"',aria});
 const formValue=(host,name)=>text(host.querySelector('[name="'+name+'"]')?.value);
 const rowItems=items=>Array.isArray(items)?items:[];
-const planPayload=draft=>({name:text(draft.name),workplaceId:draft.workplaceId||null,storageLocationId:draft.storageLocationId||null,from:draft.from||null,to:draft.to||null,clients:draft.clients,extras:draft.extras,packed:draft.packed});
+const planPayload=draft=>({name:text(draft.name),workplaceId:null,storageLocationId:draft.storageLocationId||null,from:draft.from||null,to:draft.to||null,clients:draft.clients,extras:draft.extras,packed:draft.packed});
 
 function openPackingEditor(current,onSaved){
   const token=getAuthToken(),epoch=getInventorySessionEpoch();
   const validSession=()=>token===getAuthToken()&&epoch===getInventorySessionEpoch();
   const desktop=inventoryDesktop(document.querySelector('[data-v2-app]'));
-  const stock=catalog(),people=getPeople(),procedures=getProcedures(),places=getWorkplaces(),locations=inventoryLocations();
+  const stock=catalog(),people=getPeople(),procedures=getProcedures(),locations=inventoryLocations();
   const records=getRecords();
-  const draft=clone(current||{id:crypto.randomUUID(),name:'',workplaceId:'',storageLocationId:'',from:null,to:null,clients:[],extras:[],packed:[]});
+  const draft=clone(current||{id:crypto.randomUUID(),name:'',storageLocationId:'',from:null,to:null,clients:[],extras:[],packed:[]});
   const selectedProducts=new Set(),invalidPacked=new Set();
   let replacementId='';
   const heading=(label,action='')=>'<div class="ui-table-totals" data-table-totals-align="'+(action?'edges':'start')+'"><output>'+label+'</output>'+action+'</div>';
   const body=['<div class="compact-form inventory-stocktake-form" data-packing-editor>',
     '<div class="inventory-order-catalog-controls">',
     field({name:'packingName',label:'Название',value:draft.name,required:true,maxlength:'160'}),
-    '<div class="form-grid form-grid--two">',
-    pick('packingWorkplace','Пространство',places.map(p=>option(p.key,[p.name,p.city].filter(Boolean).join(' · '))),draft.workplaceId),
-    pick('packingStorage','Склад назначения',locations.map(p=>option(p.locationId,storageName(p))),draft.storageLocationId),
-    '</div></div>',
+    '</div>',
     '<div>'+heading('Клиенты <span data-packing-client-count></span>',compactButton({kind:'add',data:'data-packing-add-client',aria:'Добавить клиентов'}))+
     '<div data-packing-clients data-v2-layer-gesture-ignore></div></div>',
     '<div>'+heading('Комплектация',select({name:'packingProduct',value:'',options:stock.map(i=>({value:text(i.itemId),label:packingProductName(i),searchText:stockIdentitySearchValues(i).filter(Boolean).join(' ')})),searchable:true,triggerKind:'add',pickerTitle:'Продукция',placeholder:'Название, артикул',data:'data-packing-add-extra',aria:'Добавить продукцию'}))+
     '<div data-packing-totals data-v2-layer-gesture-ignore></div></div><p class="form-error" role="alert" data-packing-error hidden></p>',
-    '</div>',button('Применить',{data:'data-packing-save'}),
+    '</div>',compactButton({kind:'storage',data:'data-packing-storage',aria:'Склад назначения'}),button('Применить',{data:'data-packing-save'}),
     current?'<div class="people-overview-footer ui-header-actions">'+button('Удалить',{variant:'danger',data:'data-packing-delete'})+'</div>':'',
   ].join('');
   const layer=mountModal(document.body,modal(body,{title:'Комплектация',variant:'q',surface:'app',className:'inventory-stocktake-q'}));
@@ -65,14 +60,30 @@ function openPackingEditor(current,onSaved){
   const host=layer.querySelector('[data-packing-editor]'),clients=host.querySelector('[data-packing-clients]'),totals=host.querySelector('[data-packing-totals]'),error=host.querySelector('[data-packing-error]');
   const save=layer.querySelector('[data-packing-save]');
   bindDesktopQStickyCatalog(host,host.querySelector('.ui-table-totals'),{wide:true});
-  moveDesktopQTool(save,{compactHeader:true});
+  const storageButton=layer.querySelector('[data-packing-storage]');
+  moveDesktopQTool(storageButton,{actionBelowTitle:true});
+  moveDesktopQTool(save,{actionBelowTitle:true});
+  const storageChoices=[option('','Без склада'),...locations.map(p=>option(p.locationId,storageName(p)))];
+  const syncStorage=()=>{
+    const choice=storageChoices.find(p=>p.value===text(draft.storageLocationId));
+    storageButton.setAttribute('aria-label','Склад назначения: '+(choice?.label||'Не выбран'));
+    storageButton.title=storageButton.getAttribute('aria-label');
+    storageButton.setAttribute('aria-pressed',String(Boolean(draft.storageLocationId)));
+  };
+  storageButton.addEventListener('click',()=>{
+    const content='<div class="people-action-menu">'+storageChoices.map(choice=>button(escapeHtml(choice.label)+(choice.value===text(draft.storageLocationId)?' <span aria-hidden="true">✓</span>':''),{variant:'secondary',data:'data-packing-storage-choice="'+escapeHtml(choice.value)+'" aria-pressed="'+(choice.value===text(draft.storageLocationId))+'"',aria:choice.label})).join('')+'</div>';
+    const popup=mountModal(storageButton,modal(content,{title:'Склад назначения',variant:'x',xRole:'action',surface:'app',className:'people-action-popup'}));
+    popup?.querySelectorAll('[data-packing-storage-choice]').forEach(control=>control.addEventListener('click',()=>{
+      draft.storageLocationId=control.dataset.packingStorageChoice||null;popup.v2Close?.();syncStorage();renderTotals();
+    }));
+  });
+  syncStorage();
   const fail=err=>{error.textContent=err?.message||String(err);error.hidden=!error.textContent};
   const clearError=()=>{error.textContent='';error.hidden=true};
   const readFields=()=>{
-    draft.name=formValue(host,'packingName');draft.workplaceId=formValue(host,'packingWorkplace');draft.storageLocationId=formValue(host,'packingStorage');
+    draft.name=formValue(host,'packingName');
   };
-  const scopedProcedures=()=>proceduresForWorkplace(procedures,draft.workplaceId);
-  const syncAddClient=()=>{host.querySelector('[data-packing-add-client]').disabled=!draft.workplaceId;};
+  const clientProcedures=key=>packingClientProcedures(procedures,records,identities(key),today());
   const groupedClients=()=>groupPackingClients(draft.clients,identities);
   const materialCount=rows=>rows.reduce((n,row)=>n+rowItems(row.recipeItems).length,0);
   function renderDetails(){
@@ -84,7 +95,7 @@ function openPackingEditor(current,onSaved){
         removeButton('data-packing-remove-client',escapeHtml(group.key),'Убрать '+group.personName)+'</div>'},
     ],'Клиенты',{columnLayout:true,headerless:!desktop}):'';
     clients.querySelectorAll('tbody tr').forEach(tr=>{tr.dataset.packingClientRow=''});
-    renderTotals();syncAddClient();
+    renderTotals();
   }
   const resultRows=()=>packingTotals(draft,stock,{selectedItemIds:[...selectedProducts]});
   const amount=(n,row)=>n===null?'—':qty(n)+' '+row.unit;
@@ -151,7 +162,7 @@ function openPackingEditor(current,onSaved){
     readFields();clearError();
     const group=groupedClients().find(g=>g.key===key);
     if(!group)return;
-    const choices=packingClientVisits(records,scopedProcedures(),identities(group.personKey),today());
+    const choices=packingClientVisits(records,clientProcedures(group.personKey),identities(group.personKey),today());
     if(choices.length<2){editClientExpenses(group,choices[0]||null);return;}
     const currentSource=group.rows.find(row=>row.recipeRecordId)?.recipeRecordId;
     const currentChoice=choices.some(r=>text(r.id)===currentSource);
@@ -163,13 +174,13 @@ function openPackingEditor(current,onSaved){
     }));
   };
   const editClientExpenses=(group,visit)=>{
-    const available=new Map(scopedProcedures().map(p=>[text(p.id),{id:text(p.id),name:text(p.name||p.title),rows:[]}]));
+    const available=new Map(clientProcedures(group.personKey).map(p=>[text(p.id),{id:text(p.id),name:text(p.name||p.title),rows:[]}]));
     for(const row of group.rows)if(row.procedureId&&!available.has(row.procedureId))available.set(row.procedureId,{id:row.procedureId,name:row.procedureName||row.procedureId,rows:[]});
-    if(!available.size){fail('В этом пространстве нет услуг');return}
+    if(!available.size){fail('Нет услуг для формирования рецепта');return}
     const person=people.find(p=>identities(group.personKey).includes(p.key));
     const sourceId=text(visit?.id),currentSource=group.rows.find(row=>row.recipeRecordId)?.recipeRecordId;
     // Keep edits to the source already selected; selecting another date replaces only this plan snapshot.
-    const chosenRows=visit&&sourceId!==currentSource?latestExpectedClient({...person,key:group.personKey,name:group.personName,surname:''},[visit],scopedProcedures(),identities(group.personKey),today(),stock):group.rows;
+    const chosenRows=visit&&sourceId!==currentSource?latestExpectedClient({...person,key:group.personKey,name:group.personName,surname:''},[visit],clientProcedures(group.personKey),identities(group.personKey),today(),stock):group.rows;
     const local={person:{key:group.personKey,id:person?.id||'',name:group.personName},consumableTemplates:savedTemplates(chosenRows)};
     openRecordConsumptionEditor(local,[...available.values()],{planDraft:{noHistory:true,onApply:templates=>{
       const replacement=[];
@@ -191,7 +202,6 @@ function openPackingEditor(current,onSaved){
   host.addEventListener('change',event=>{
     const name=event.target.name||'';
     if(name==='packingProduct'&&event.target.value){const id=event.target.value,source=replacementId;event.target.value='';replacementId='';if(source)replaceProduct(source,id);else selectProduct(id);}
-    if(['packingWorkplace','packingStorage'].includes(name)){renderTotals();syncAddClient();}
   });
   host.addEventListener('input',event=>{
     const id=event.target.dataset.packingPackedCount??event.target.dataset.packingPackedLoose;
@@ -206,11 +216,10 @@ function openPackingEditor(current,onSaved){
   });
   const addPeople=()=>{
     readFields();clearError();
-    if(!draft.workplaceId){fail('Выберите рабочее пространство');return}
     const occupied=new Set(draft.clients.flatMap(row=>identities(row.personKey))),seen=new Set();
     const candidates=people.filter(p=>{const keys=identities(p.key);if(keys.some(key=>occupied.has(key)||seen.has(key)))return false;keys.forEach(key=>seen.add(key));return true;});
-    const chosen=new Set(),available=scopedProcedures(),historical=records.filter(r=>isPastRecipeRecord(r,today())),services=new Set(available.map(p=>text(p.id)));
-    const withHistory=new Set(historical.filter(r=>rowItems(r.consumableTemplates).some(t=>services.has(text(t.procedureId))&&flattenRecipeGroups(t.groups).length)).flatMap(r=>[text(r.person?.key),text(r.person?.id)]).filter(Boolean));
+    const chosen=new Set(),historical=records.filter(r=>isPastRecipeRecord(r,today()));
+    const withHistory=new Set(historical.filter(r=>rowItems(r.consumableTemplates).some(t=>text(t.procedureId)&&flattenRecipeGroups(t.groups).length)).flatMap(r=>[text(r.person?.key),text(r.person?.id)]).filter(Boolean));
     const hasHistory=p=>identities(p.key).some(key=>withHistory.has(key));
     let filters={history:''},sort='name-asc';
     const body='<div data-packing-client-picker><div class="ui-header-query"><div class="ui-search-field">'+field({name:'packingClientSearch',type:'search',placeholder:'Поиск',autocomplete:'off',data:'data-packing-client-search'})+'</div>'+
@@ -236,7 +245,7 @@ function openPackingEditor(current,onSaved){
     picker.querySelector('[data-packing-client-filter]').addEventListener('click',e=>inventoryDesktopFilter(e.currentTarget,filters,state=>select({name:'history',label:'Рецепты',value:state.history,options:[option('','Все'),option('yes','С историей'),option('no','Без истории')]}),value=>{filters=value;draw()}));
     picker.querySelector('[data-packing-client-sort]').addEventListener('click',e=>inventoryDesktopSort(e.currentTarget,[option('name-asc','Имя А—Я'),option('name-desc','Имя Я—А')],sort,value=>{sort=value;draw()}));
     confirmation.addEventListener('click',()=>{
-      for(const person of candidates.filter(p=>chosen.has(p.key)))draft.clients=addExpectedClients(draft.clients,latestExpectedClient(person,historical,available,identities(person.key),today(),stock),identities);
+      for(const person of candidates.filter(p=>chosen.has(p.key)))draft.clients=addExpectedClients(draft.clients,latestExpectedClient(person,historical,clientProcedures(person.key),identities(person.key),today(),stock),identities);
       picker.v2Close?.();renderDetails();
     });
     draw();
@@ -283,7 +292,7 @@ function openPackingEditor(current,onSaved){
 
 export function renderPackingPlans(root){
   const desktop=inventoryDesktop(root);
-  let disposed=false,ready=false,plans=[],filters={workplace:'',storage:''},sort='date-desc';
+  let disposed=false,ready=false,plans=[],filters={storage:''},sort='date-desc';
   root.innerHTML=page([workspaceHeaderContext({title:'Комплектация'}),'<div class="ui-table-totals" data-table-totals-align="start"><output data-packing-count></output></div><div data-packing-list'+(desktop?' data-inventory-desktop-table':' data-stock-mobile-table-scroll data-v2-layer-gesture-ignore')+'></div>']);
   const host=root.querySelector('[data-packing-list]'),count=root.querySelector('[data-packing-count]');
   const search=field({name:'packingSearch',type:'search',placeholder:'Поиск',autocomplete:'off',data:'data-packing-search'});
@@ -291,7 +300,7 @@ export function renderPackingPlans(root){
   const render=()=>{
     if(disposed||!host.isConnected)return;
     const keywords=text(header?.querySelector('[data-packing-search]')?.value).toLocaleLowerCase('ru').split(/\s+/).filter(Boolean);
-    const rows=plans.filter(p=>(!filters.workplace||p.workplaceId===filters.workplace)&&(!filters.storage||p.storageLocationId===filters.storage)&&keywords.every(k=>[p.name,...rowItems(p.clients).map(c=>c.personName)].join(' ').toLocaleLowerCase('ru').includes(k))).sort((a,b)=>sort==='name'?a.name.localeCompare(b.name,'ru'):text(b.updatedAt).localeCompare(text(a.updatedAt)));
+    const rows=plans.filter(p=>(!filters.storage||p.storageLocationId===filters.storage)&&keywords.every(k=>[p.name,...rowItems(p.clients).map(c=>c.personName)].join(' ').toLocaleLowerCase('ru').includes(k))).sort((a,b)=>sort==='name'?a.name.localeCompare(b.name,'ru'):text(b.updatedAt).localeCompare(text(a.updatedAt)));
     count.textContent='Планов: '+rows.length;
     const clientsCount=p=>groupPackingClients(p.clients,identities).length;
     const cols=desktop?[{key:'name',label:'Комплектация',render:p=>inventoryRowButton(p.name,'data-packing-open',p.id)},{key:'clients',label:'Клиентов',render:p=>String(clientsCount(p))}]:[{key:'name',render:p=>'<button class="stock-mobile-identity" type="button" data-packing-open="'+escapeHtml(p.id)+'"><strong>'+escapeHtml(p.name)+'</strong></button>'},{key:'clients',width:80,render:p=>String(clientsCount(p))}];
@@ -306,7 +315,7 @@ export function renderPackingPlans(root){
   header?.querySelector('[data-packing-search]')?.addEventListener('input',render);
   header?.querySelector('[data-packing-new]')?.addEventListener('click',()=>{if(ready)openPackingEditor(null,refresh)});
   header?.querySelector('[data-packing-sort]')?.addEventListener('click',e=>inventoryDesktopSort(e.currentTarget,[option('date-desc','Недавно изменённые'),option('name','Название А—Я')],sort,value=>{sort=value;render()}));
-  header?.querySelector('[data-packing-filter]')?.addEventListener('click',e=>inventoryDesktopFilter(e.currentTarget,filters,state=>pick('workplace','Рабочее пространство',getWorkplaces().map(p=>option(p.key,p.name)),state.workplace)+pick('storage','Место назначения',inventoryLocations().map(p=>option(p.locationId,storageName(p))),state.storage),value=>{filters=value;render()}));
+  header?.querySelector('[data-packing-filter]')?.addEventListener('click',e=>inventoryDesktopFilter(e.currentTarget,filters,state=>pick('storage','Место назначения',inventoryLocations().map(p=>option(p.locationId,storageName(p))),state.storage),value=>{filters=value;render()}));
   void refresh();
   return()=>{disposed=true};
 }
