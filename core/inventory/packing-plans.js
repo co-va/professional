@@ -17,7 +17,7 @@ import { getProcedures } from '../service/procedures/data.js';
 import { proceduresForWorkplace } from '../service/procedures/selection.js';
 import { loadRecordCreationOperationalState } from '../runtime/operational-state.js';
 import { loadBusinessState } from '../runtime/business-state.js';
-import { flattenRecipeGroups, recipeGroups, isPastRecipeRecord, normalizeRecipe, latestExpectedClient, groupPackingClients, addExpectedClients, packingTotals, packingReserve } from './packing-plan-model.js';
+import { flattenRecipeGroups, recipeGroups, isPastRecipeRecord, normalizeRecipe, latestExpectedClient, groupPackingClients, addExpectedClients, packingTotals, packingClientVisits, packingPackedRows } from './packing-plan-model.js';
 
 const PATH='/inventory/packing-plans';
 const text=v=>String(v??'').trim();
@@ -42,7 +42,7 @@ function openPackingEditor(current,onSaved){
   const stock=catalog(),people=getPeople(),procedures=getProcedures(),places=getWorkplaces(),locations=inventoryLocations();
   const records=getRecords();
   const draft=clone(current||{id:crypto.randomUUID(),name:'',workplaceId:'',storageLocationId:'',from:null,to:null,clients:[],extras:[],packed:[]});
-  const selectedReserve=new Set(),invalidReserve=new Set();
+  const selectedProducts=new Set(),invalidPacked=new Set();
   const heading=(label,action='')=>'<div class="ui-table-totals" data-table-totals-align="'+(action?'edges':'start')+'"><output>'+label+'</output>'+action+'</div>';
   const body=['<div class="compact-form inventory-stocktake-form" data-packing-editor>',
     '<div class="inventory-order-catalog-controls">',
@@ -53,7 +53,7 @@ function openPackingEditor(current,onSaved){
     '</div></div>',
     '<div>'+heading('Клиенты <span data-packing-client-count></span>',compactButton({kind:'add',data:'data-packing-add-client',aria:'Добавить клиентов'}))+
     '<div data-packing-clients data-v2-layer-gesture-ignore></div></div>',
-    '<div>'+heading('Комплектация',select({name:'packingReserveProduct',value:'',options:stock.map(i=>({value:text(i.itemId),label:text(i.name),meta:stockIdentitySearchValues(i).filter(Boolean).join(' · ')})),searchable:true,triggerKind:'add',pickerTitle:'Продукция',placeholder:'Название, артикул',data:'data-packing-add-extra',aria:'Добавить продукцию'}))+
+    '<div>'+heading('Комплектация',select({name:'packingProduct',value:'',options:stock.map(i=>({value:text(i.itemId),label:text(i.name),meta:stockIdentitySearchValues(i).filter(Boolean).join(' · ')})),searchable:true,triggerKind:'add',pickerTitle:'Продукция',placeholder:'Название, артикул',data:'data-packing-add-extra',aria:'Добавить продукцию'}))+
     '<div data-packing-totals data-v2-layer-gesture-ignore></div></div><p class="form-error" role="alert" data-packing-error hidden></p>',
     '</div>',button('Применить',{data:'data-packing-save'}),
     current?'<div class="people-overview-footer ui-header-actions">'+button('Удалить',{variant:'danger',data:'data-packing-delete'})+'</div>':'',
@@ -77,60 +77,47 @@ function openPackingEditor(current,onSaved){
     const groups=groupedClients();
     host.querySelector('[data-packing-client-count]').textContent=groups.length?' · '+groups.length:'';
     clients.innerHTML=groups.length?inventoryTable(groups,[
-      {key:'name',label:'Клиент',render:group=>'<strong>'+escapeHtml(group.personName)+'</strong><br><span class="ui-list__secondary">'+escapeHtml(materialCount(group.rows)?[...new Set(group.rows.filter(row=>row.recipeItems.length).map(row=>row.procedureName).filter(Boolean))].join(', ')+' · '+materialCount(group.rows)+' поз.':'Рецепта пока нет')+'</span>'},
-      {key:'actions',label:'',width:92,render:group=>'<div class="ui-header-actions people-overview-tools ui-header-actions--end">'+
-        button(CONSUMABLES_ICON,{variant:'secondary',data:'data-packing-client-expenses="'+escapeHtml(group.key)+'" title="Расходники"',aria:'Расходники '+group.personName})+
+      {key:'name',label:'Клиент',render:group=>'<button type="button" class="stock-mobile-identity" data-packing-client-expenses="'+escapeHtml(group.key)+'" aria-label="'+escapeHtml(group.personName)+'"><strong>'+escapeHtml(group.personName)+'</strong><span class="ui-list__secondary">'+escapeHtml(materialCount(group.rows)?[...new Set(group.rows.filter(row=>row.recipeItems.length).map(row=>row.procedureName).filter(Boolean))].join(', ')+' · '+materialCount(group.rows)+' поз.':'Рецепта пока нет')+'</span></button>'},
+      {key:'actions',label:'',width:64,render:group=>'<div class="ui-header-actions ui-header-actions--end"><span data-packing-client-icon aria-hidden="true">'+CONSUMABLES_ICON+'</span>'+
         removeButton('data-packing-remove-client',escapeHtml(group.key),'Убрать '+group.personName)+'</div>'},
     ],'Клиенты',{columnLayout:true,headerless:!desktop}):'';
     clients.querySelectorAll('tbody tr').forEach(tr=>{tr.dataset.packingClientRow=''});
     renderTotals();syncAddClient();
   }
-  const resultRows=()=>packingTotals(draft,stock,{selectedItemIds:[...selectedReserve]});
+  const resultRows=()=>packingTotals(draft,stock,{selectedItemIds:[...selectedProducts]});
   const amount=(n,row)=>n===null?'—':qty(n)+' '+row.unit;
-  const collectLabel=r=>amount(r.collect,r)+(r.breakdown?.count>0?' · '+qty(r.breakdown.count)+' '+r.breakdown.packageUnit+(r.breakdown.loose?' '+amount(r.breakdown.loose,r):''):'');
-  const remainingLabel=r=>'Осталось: '+amount(r.remaining,r);
-  const requirementLabel=r=>(r.have>0?'Всего: '+amount(r.need,r)+' · ':'')+'Собрать: '+collectLabel(r);
-  const forecastLabel=r=>'Расход: '+amount(r.forecast,r)+(r.have!==null?' · На месте: '+amount(r.have,r):'');
+  const coverageLabel=r=>amount(r.coverage.value,r);
+  const coverageTitle=r=>({short:'Не хватает',exact:'Расход покрыт',surplus:'Больше необходимого'})[r.coverage.state];
   function renderTotals(){
-    // Re-render restores committed valid reserve values, so stale input errors
-    // must not silently prevent the user from saving a visible valid draft.
-    if(invalidReserve.size){invalidReserve.clear();clearError();}
+    if(invalidPacked.size){invalidPacked.clear();clearError();}
     readFields();
     const result=resultRows();
-    const remaining=r=>'<small data-packing-remaining="'+escapeHtml(r.itemId)+'">'+escapeHtml(remainingLabel(r))+'</small>';
-    const metric=(attr,r,value)=>'<span '+attr+'="'+escapeHtml(r.itemId)+'">'+escapeHtml(value)+'</span>';
-    const input=(r,kind,value,unit,integer=false)=>field({name:kind+'_'+r.itemId,type:'number',min:'0',step:integer?'1':'0.001',inputmode:integer?'numeric':'decimal',value:value||'',placeholder:unit,data:'data-packing-'+kind+'="'+escapeHtml(r.itemId)+'" aria-label="'+escapeHtml((kind==='packed'?'Собрано':'Резерв')+', '+unit+': '+r.name)+'"'}).replace('<span></span>','');
-    const reserveFields=r=>'<div class="form-grid'+(r.reserveBreakdown?' form-grid--two':'')+'" data-packing-reserve-fields>'+
-      (r.reserveBreakdown?'<div class="stock-inline-cell"><small>'+escapeHtml(r.reserveBreakdown.packageUnit)+'</small>'+input(r,'reserve-count',r.reserveBreakdown.count,r.reserveBreakdown.packageUnit,true)+'</div>':'')+
-      '<div class="stock-inline-cell"><small>'+escapeHtml(r.unit)+'</small>'+input(r,'reserve-loose',r.reserveBreakdown?r.reserveBreakdown.loose:r.extra,r.unit,['шт.','уп.'].includes(r.unit))+'</div></div>';
-    const packedField=r=>'<div class="stock-inline-cell">'+(!desktop?'<small>Собрано</small>':'')+input(r,'packed',r.gathered,r.unit)+'</div>';
+    const input=(r,kind,value,unit,integer=false)=>unit?'<div class="stock-inline-cell packing-quantity-field">'+field({name:kind+'_'+r.itemId,type:'number',min:'0',step:integer?'1':'0.001',inputmode:integer?'numeric':'decimal',value:value||'',data:'data-packing-'+kind+'="'+escapeHtml(r.itemId)+'" aria-label="'+escapeHtml('Взял с собой, '+unit+': '+r.name)+'"'}).replace('<span></span>','')+'<small aria-hidden="true">'+escapeHtml(unit)+'</small></div>':'';
     const remover=r=>r.forecast===0?removeButton('data-packing-remove-reserve',escapeHtml(r.itemId),'Убрать '+r.name):'';
     const columns=[
-      {key:'name',label:'Наименование',render:r=>'<strong>'+escapeHtml(r.name)+'</strong>'+remover(r)+'<br><span class="ui-list__secondary">'+escapeHtml(forecastLabel(r))+'</span>'},
-      {key:'reserve',label:'Резерв',width:144,render:reserveFields},
-      {key:'collect',label:'Собрать',width:112,render:r=>'<strong>'+metric('data-packing-collect',r,(r.have>0?'Всего: '+amount(r.need,r)+' · ':'')+collectLabel(r))+'</strong>'},
-      {key:'gathered',label:'Собрано',width:100,render:r=>packedField(r)+remaining(r)},
-    ];
-    const mobileColumns=[
-      {key:'name',render:r=>'<strong>'+escapeHtml(r.name)+'</strong>'+remover(r)+'<br><span class="ui-list__secondary">'+escapeHtml(forecastLabel(r))+'</span><br><strong>'+metric('data-packing-collect',r,requirementLabel(r))+'</strong><br>'+remaining(r)},
-      {key:'reserve',width:120,render:r=>'<small>Резерв</small>'+reserveFields(r)+packedField(r)},
+      {key:'name',render:r=>'<div class="packing-product-name"><strong>'+escapeHtml(r.name)+'</strong>'+remover(r)+'</div><div class="packing-product-coverage"><span data-packing-collect="'+escapeHtml(r.itemId)+'">'+escapeHtml(amount(r.collect,r))+'</span><strong data-packing-coverage="'+escapeHtml(r.itemId)+'" data-coverage-state="'+r.coverage.state+'" title="'+coverageTitle(r)+'">'+escapeHtml(coverageLabel(r))+'</strong></div>'},
+      {key:'count',width:64,render:r=>input(r,'packed-count',r.packedFields.count,r.packedFields.countUnit,true)},
+      {key:'loose',width:76,render:r=>input(r,'packed-loose',r.packedFields.loose,r.packedFields.looseUnit)},
     ];
     totals.innerHTML=result.warnings.map(w=>'<p class="form-error">'+escapeHtml(w)+'</p>').join('')+
-      (result.rows.length?inventoryTable(result.rows,desktop?columns:mobileColumns,'Комплектация',{columnLayout:true,headerless:!desktop}):'');
+      (result.rows.length?inventoryTable(result.rows,columns,'Комплектация',{columnLayout:true,headerless:true}):'');
     totals.querySelectorAll('tbody tr').forEach(tr=>{tr.dataset.packingTotalRow='';});
   }
   function updateRow(id){
     const row=resultRows().rows.find(r=>r.itemId===id);
     if(!row)return;
     const find=attr=>[...totals.querySelectorAll('['+attr+']')].find(node=>node.getAttribute(attr)===id);
-    const collect=find('data-packing-collect'),remaining=find('data-packing-remaining');
-    if(collect)collect.textContent=desktop?(row.have>0?'Всего: '+amount(row.need,row)+' · ':'')+collectLabel(row):requirementLabel(row);
-    if(remaining)remaining.textContent=remainingLabel(row);
+    const collect=find('data-packing-collect'),coverage=find('data-packing-coverage');
+    if(collect)collect.textContent=amount(row.collect,row);
+    if(coverage){coverage.textContent=coverageLabel(row);coverage.dataset.coverageState=row.coverage.state;coverage.title=coverageTitle(row);}
   }
-  function selectReserve(id){
-    if(!stock.some(i=>text(i.itemId)===id))return;
-    selectedReserve.add(id);renderTotals();
-    const input=[...totals.querySelectorAll('[data-packing-reserve-count],[data-packing-reserve-loose]')].find(node=>node.dataset.packingReserveCount===id||node.dataset.packingReserveLoose===id);
+  function selectProduct(id){
+    const item=stock.find(i=>text(i.itemId)===id);
+    if(!item)return;
+    selectedProducts.add(id);
+    if(!draft.packed.some(r=>r.itemId===id))draft.packed.push({itemId:id,quantity:0,unit:canonicalInventoryUnit(item.unit)||item.unit});
+    renderTotals();
+    const input=[...totals.querySelectorAll('[data-packing-packed-count],[data-packing-packed-loose]')].find(node=>node.dataset.packingPackedCount===id||node.dataset.packingPackedLoose===id);
     input?.focus({preventScroll:true});input?.scrollIntoView({block:'nearest'});
   }
   const savedTemplates=rows=>{
@@ -142,25 +129,39 @@ function openPackingEditor(current,onSaved){
     }
     return [...byProcedure].map(([procedureId,items])=>({procedureId,groups:recipeGroups(items)}));
   };
-  const openClientExpenses=key=>{
+  const openClientExpenses=(key,anchor)=>{
     readFields();clearError();
     const group=groupedClients().find(g=>g.key===key);
     if(!group)return;
+    const choices=packingClientVisits(records,scopedProcedures(),identities(group.personKey),today());
+    if(choices.length<2){editClientExpenses(group,choices[0]||null);return;}
+    const currentSource=group.rows.find(row=>row.recipeRecordId)?.recipeRecordId;
+    const currentChoice=choices.some(r=>text(r.id)===currentSource);
+    const options=(currentChoice?'':button('Текущий рецепт',{variant:'secondary',data:'data-packing-recipe-date=""'}))+choices.map(visit=>button(escapeHtml(text(visit.date).slice(0,10).split('-').reverse().join('.')+(visit.from?' · '+text(visit.from):'')),{variant:'secondary',data:'data-packing-recipe-date="'+escapeHtml(text(visit.id))+'"'})).join('');
+    const popup=mountModal(anchor,modal('<div class="people-action-menu" data-packing-recipe-dates>'+options+'</div>',{title:'История расхода',variant:'x',surface:'app',xRole:'action',className:'people-action-popup'}));
+    popup?.querySelectorAll('[data-packing-recipe-date]').forEach(control=>control.addEventListener('click',()=>{
+      const visit=choices.find(r=>text(r.id)===control.dataset.packingRecipeDate)||null;
+      popup.v2Close?.();editClientExpenses(group,visit);
+    }));
+  };
+  const editClientExpenses=(group,visit)=>{
     const available=new Map(scopedProcedures().map(p=>[text(p.id),{id:text(p.id),name:text(p.name||p.title),rows:[]}]));
     for(const row of group.rows)if(row.procedureId&&!available.has(row.procedureId))available.set(row.procedureId,{id:row.procedureId,name:row.procedureName||row.procedureId,rows:[]});
     if(!available.size){fail('В этом пространстве нет услуг');return}
     const person=people.find(p=>identities(group.personKey).includes(p.key));
-    const local={person:{key:group.personKey,id:person?.id||'',name:group.personName},consumableTemplates:savedTemplates(group.rows)};
-    const history=records.filter(r=>isPastRecipeRecord(r,today()));
-    openRecordConsumptionEditor(local,[...available.values()],{planDraft:{historyRecords:history,personKeys:identities(group.personKey),onApply:(templates,source)=>{
+    const sourceId=text(visit?.id),currentSource=group.rows.find(row=>row.recipeRecordId)?.recipeRecordId;
+    // Keep edits to the source already selected; selecting another date replaces only this plan snapshot.
+    const chosenRows=visit&&sourceId!==currentSource?latestExpectedClient({...person,key:group.personKey,name:group.personName,surname:''},[visit],scopedProcedures(),identities(group.personKey),today(),stock):group.rows;
+    const local={person:{key:group.personKey,id:person?.id||'',name:group.personName},consumableTemplates:savedTemplates(chosenRows)};
+    openRecordConsumptionEditor(local,[...available.values()],{planDraft:{noHistory:true,onApply:templates=>{
       const replacement=[];
       for(const template of templates){
         const id=text(template.procedureId),previous=group.rows.find(row=>row.procedureId===id);
         const recipeItems=normalizeRecipe(flattenRecipeGroups(template.groups),stock,{allowUnresolved:true});
         if(!recipeItems.length)continue;
         if(recipeItems.some(item=>text(item.groupName).length>160||item.groupIndex>499))throw Error('Сократите название группы или количество групп.');
-        const chosen=source?.recipeRecordId&&history.find(r=>text(r.id)===source.recipeRecordId)?.consumableTemplates?.some(t=>text(t.procedureId)===id);
-        replacement.push({key:previous?.key||crypto.randomUUID(),personKey:group.personKey,personName:group.personName,recordId:group.recordId,procedureId:id,procedureName:available.get(id)?.name||previous?.procedureName||id,recipeRecordId:chosen?source.recipeRecordId:previous?.recipeRecordId||null,recipeItems});
+        const chosen=chosenRows.find(row=>row.procedureId===id)?.recipeRecordId;
+        replacement.push({key:previous?.key||crypto.randomUUID(),personKey:group.personKey,personName:group.personName,recordId:group.recordId,procedureId:id,procedureName:available.get(id)?.name||previous?.procedureName||id,recipeRecordId:chosen||null,recipeItems});
       }
       if(!replacement.length)replacement.push({key:group.key,personKey:group.personKey,personName:group.personName,recordId:group.recordId,procedureId:'',procedureName:'',recipeRecordId:null,recipeItems:[]});
       const index=draft.clients.indexOf(group.rows[0]);
@@ -171,30 +172,19 @@ function openPackingEditor(current,onSaved){
   };
   host.addEventListener('change',event=>{
     const name=event.target.name||'';
-    if(name==='packingReserveProduct'&&event.target.value){const id=event.target.value;event.target.value='';selectReserve(id);}
+    if(name==='packingProduct'&&event.target.value){const id=event.target.value;event.target.value='';selectProduct(id);}
     if(['packingWorkplace','packingStorage'].includes(name)){renderTotals();syncAddClient();}
   });
   host.addEventListener('input',event=>{
-    const reserveId=event.target.dataset.packingReserveCount??event.target.dataset.packingReserveLoose;
-    if(reserveId!==undefined){
-      const item=stock.find(i=>text(i.itemId)===reserveId),row=event.target.closest('tr');
-      try{
-        if(event.target.validity?.badInput)throw Error('Проверьте количество резерва');
-        const value=packingReserve(item,row.querySelector('[data-packing-reserve-count]')?.value,row.querySelector('[data-packing-reserve-loose]')?.value);
-        draft.extras=draft.extras.filter(r=>r.itemId!==reserveId);
-        if(value>0)draft.extras.push({itemId:reserveId,quantity:value,unit:canonicalInventoryUnit(item.unit)||item.unit});
-        selectedReserve.add(reserveId);invalidReserve.delete(reserveId);if(!invalidReserve.size)clearError();updateRow(reserveId);
-      }catch(err){invalidReserve.add(reserveId);fail(err)}
-      return;
-    }
-    const id=event.target.dataset.packingPacked;
-    if(id!==undefined){
-      const item=stock.find(i=>text(i.itemId)===id),value=Number(event.target.value);
-      if(!item||!Number.isFinite(value)||value<0){fail('Укажите неотрицательное количество');return}
-      draft.packed=draft.packed.filter(row=>row.itemId!==id);
-      if(value>0)draft.packed.push({itemId:id,quantity:value,unit:canonicalInventoryUnit(item.unit)||item.unit});
-      updateRow(id);
-    }
+    const id=event.target.dataset.packingPackedCount??event.target.dataset.packingPackedLoose;
+    if(id===undefined)return;
+    const item=stock.find(i=>text(i.itemId)===id),row=event.target.closest('tr');
+    try{
+      if(!item||event.target.validity?.badInput)throw Error('Проверьте количество');
+      const rows=packingPackedRows(item,row.querySelector('[data-packing-packed-count]')?.value,row.querySelector('[data-packing-packed-loose]')?.value);
+      draft.packed=draft.packed.filter(r=>r.itemId!==id).concat(rows);
+      selectedProducts.add(id);invalidPacked.delete(id);if(!invalidPacked.size)clearError();updateRow(id);
+    }catch{invalidPacked.add(id);fail('Проверьте количество взятого продукта');}
   });
   const addPeople=()=>{
     readFields();clearError();
@@ -234,19 +224,23 @@ function openPackingEditor(current,onSaved){
     draw();
   };
   host.addEventListener('click',event=>{
-    const target=event.target.closest('button');
+    const target=event.target.closest('button'),clientRow=event.target.closest('[data-packing-client-row]');
+    if(clientRow&&!target?.hasAttribute('data-packing-remove-client')){
+      const anchor=clientRow.querySelector('[data-packing-client-expenses]');
+      if(anchor)openClientExpenses(anchor.dataset.packingClientExpenses,anchor);
+      return;
+    }
     if(!target)return;
     if(target.hasAttribute('data-packing-add-client'))addPeople();
-    else if(target.hasAttribute('data-packing-client-expenses'))openClientExpenses(target.dataset.packingClientExpenses);
     else if(target.hasAttribute('data-packing-remove-client')){
       const group=groupedClients().find(g=>g.key===target.dataset.packingRemoveClient);
       if(group){draft.clients=draft.clients.filter(row=>!group.rows.includes(row));renderDetails();}
-    }else if(target.hasAttribute('data-packing-remove-reserve')){const id=target.dataset.packingRemoveReserve;draft.extras=draft.extras.filter(r=>r.itemId!==id);draft.packed=draft.packed.filter(r=>r.itemId!==id);selectedReserve.delete(id);invalidReserve.delete(id);renderTotals();}
+    }else if(target.hasAttribute('data-packing-remove-reserve')){const id=target.dataset.packingRemoveReserve;draft.extras=draft.extras.filter(r=>r.itemId!==id);draft.packed=draft.packed.filter(r=>r.itemId!==id);selectedProducts.delete(id);invalidPacked.delete(id);renderTotals();}
   });
   save.addEventListener('click',async()=>{
     readFields();clearError();
     if(!validSession()){fail('Сеанс изменился. Откройте раздел заново.');return}
-    if(invalidReserve.size){fail('Проверьте количество резерва');return;}
+    if(invalidPacked.size){fail('Проверьте количество взятого продукта');return;}
     if(!draft.name){fail('Укажите название');return}
     if(draft.from&&draft.to&&draft.from>draft.to){fail('Проверьте период');return}
     save.disabled=true;

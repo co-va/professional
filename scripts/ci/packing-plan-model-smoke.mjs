@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { recipeChoices, normalizeRecipe, upcomingRows, addPlannedClient, packingTotals, latestExpectedClient, groupPackingClients, addExpectedClients, mergeBookedClients, recipeGroups, packingPackage, packingReserve, packingBreakdown } from '../../core/inventory/packing-plan-model.js';
+import { recipeChoices, normalizeRecipe, upcomingRows, addPlannedClient, packingTotals, latestExpectedClient, groupPackingClients, addExpectedClients, mergeBookedClients, recipeGroups, packingPackage, packingReserve, packingBreakdown, packingPackedRows, packingPackedFields, packingCoverage, packingClientVisits } from '../../core/inventory/packing-plan-model.js';
 const stock=[{itemId:'dye',name:'8RB',unit:'г',thresholdUnit:'шт.',thresholdStockFactor:60,receiptUnit:'шт.',netPackageWeight:60,locationBalances:[{locationId:'anapa',balance:20}]}];
 const recipe={itemId:'dye',quantity:45,unit:'г'};
 const history=[{id:'old',date:'2026-10-12',person:{key:'p1'},consumableTemplates:[{procedureId:'colour',groups:[{items:[recipe]}]}]},{id:'other',date:'2026-11-12',person:{key:'p2'},consumableTemplates:[{procedureId:'colour',groups:[{items:[recipe]}]}]}];
@@ -45,3 +45,16 @@ assert.equal(packingReserve({unit:'шт.'},'',3),3);assert.throws(()=>packingRes
 const extraOnly=packingTotals({extras:[{itemId:dye.itemId,quantity:75,unit:'г'}]},stock);
 assert.equal(extraOnly.rows.length,1);assert.equal(extraOnly.rows[0].forecast,0);assert.equal(extraOnly.rows[0].collect,75);
 assert.equal(packingTotals({},stock,{selectedItemIds:[dye.itemId]}).rows[0].need,0);
+
+assert.deepEqual(packingCoverage(20,0),{value:-20,state:'short'});
+assert.deepEqual(packingCoverage(20,20),{value:20,state:'exact'});
+assert.deepEqual(packingCoverage(20,60),{value:60,state:'surplus'});
+const packedFacts=packingPackedRows(dye,1,80);
+assert.deepEqual(packedFacts,[{itemId:'dye',quantity:1,unit:'шт.'},{itemId:'dye',quantity:80,unit:'г'}]);
+assert.deepEqual(packingPackedFields(dye,packedFacts),{count:1,loose:80,countUnit:'шт.',looseUnit:'г'});
+const packedOnly=packingTotals({packed:packedFacts},stock).rows[0];
+assert.equal(packedOnly.gathered,140);assert.equal(packedOnly.collect,0);assert.equal(packedOnly.coverage.state,'surplus');
+assert.equal(packingTotals({packed:packingPackedRows(dye,'','')},stock).rows.length,1);
+assert.deepEqual(packingPackedFields(dye,[{itemId:'dye',quantity:80,unit:'г'}]),{count:0,loose:80,countUnit:'шт.',looseUnit:'г'});
+assert.throws(()=>packingPackedRows(dye,-1,0));
+assert.deepEqual(packingClientVisits(groupedHistory,[{id:'colour'}],['p1'],'2026-12-27').map(r=>r.id),['relevant']);

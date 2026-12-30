@@ -54,10 +54,13 @@ export function addPlannedClient(rows,next,identityKeys=key=>[key]){
   }else if(rows.some(same))return rows;
   return [...rows,next];
 }
+export function packingClientVisits(records,procedures,personIds,date){
+  const ids=new Set(personIds.map(text)),allowed=new Set(procedures.map(p=>text(p.id)));
+  return list(records).filter(r=>isPastRecipeRecord(r,date)&&personKeys(r).some(key=>ids.has(key))&&list(r.consumableTemplates).some(t=>allowed.has(text(t.procedureId))&&flattenRecipeGroups(t.groups).length)).sort((a,b)=>moment(b).localeCompare(moment(a)));
+}
 export function latestExpectedClient(person,records,procedures,personIds,date,catalog){
-  const ids=new Set(personIds.map(text)),byProcedure=new Map(procedures.map(p=>[text(p.id),p]));
-  const visit=list(records).filter(r=>isPastRecipeRecord(r,date)&&personKeys(r).some(key=>ids.has(key)))
-    .sort((a,b)=>moment(b).localeCompare(moment(a))).find(r=>list(r.consumableTemplates).some(t=>byProcedure.has(text(t.procedureId))&&flattenRecipeGroups(t.groups).length));
+  const byProcedure=new Map(procedures.map(p=>[text(p.id),p]));
+  const visit=packingClientVisits(records,procedures,personIds,date)[0];
   const personName=[person.name,person.surname].filter(Boolean).join(' ')||text(person.id)||text(person.key);
   const base={personKey:text(person.key),personName,recordId:null};
   if(!visit)return [{...base,key:crypto.randomUUID(),procedureId:'',procedureName:'',recipeRecordId:null,recipeItems:[]}];
@@ -120,6 +123,36 @@ export function packingReserve(item,count,loose){
   if(!Number.isFinite(total)||total>999999999)throw Error('Проверьте количество резерва');
   return total;
 }
+// Store the two actual packing facts separately using the existing plan row units.
+export function packingPackedRows(item,count,loose){
+  const unit=canonicalInventoryUnit(item.unit)||item.unit,pack=packingPackage(item);
+  const pieceOnly=['шт.','уп.'].includes(unit);
+  const total=packingReserve(item,pieceOnly?'':count,pieceOnly?count:loose);
+  const pieces=Number(count||0),rest=Number(loose||0);
+  const rows=[];
+  if(pieceOnly)return [{itemId:text(item.itemId),quantity:total,unit}];
+  if(pack&&pieces>0)rows.push({itemId:text(item.itemId),quantity:pieces,unit:pack.packageUnit});
+  if(rest>0||!rows.length)rows.push({itemId:text(item.itemId),quantity:rest,unit});
+  return rows;
+}
+export function packingPackedFields(item,rows){
+  const unit=canonicalInventoryUnit(item.unit)||item.unit,pack=packingPackage(item),pieceOnly=['шт.','уп.'].includes(unit);
+  let count=0,loose=0;
+  for(const row of list(rows)){
+    if(text(row.itemId)!==text(item.itemId)||!(Number(row.quantity)>0))continue;
+    const source=canonicalInventoryUnit(row.unit);
+    if(pack&&source===pack.packageUnit){count+=Number(row.quantity);continue;}
+    try{
+      const amount=stockQuantityForUnit(item,Number(row.quantity),row.unit,false);
+      if(pieceOnly)count+=amount;else loose+=amount;
+    }catch{/* packingTotals reports unresolved quantities */}
+  }
+  return {count:round(count),loose:round(loose),countUnit:pieceOnly?unit:pack?.packageUnit||null,looseUnit:pieceOnly?null:unit};
+}
+export function packingCoverage(required,gathered){
+  const gap=round(gathered-required);
+  return {value:gap<0?gap:gathered,state:gap<0?'short':gap===0?'exact':'surplus'};
+}
 export function packingTotals(plan,catalog,{selectedItemIds=[]}={}){
   const items=new Map(catalog.map(item=>[text(item.itemId),item]));
   const required=new Map(),reserve=new Map(),packed=new Map(),warnings=[];
@@ -127,7 +160,7 @@ export function packingTotals(plan,catalog,{selectedItemIds=[]}={}){
     for(const row of list(rows)){
       const item=items.get(text(row.itemId)),quantity=number(row.quantity);
       if(!item){warnings.push(label+': '+(row.itemName||row.itemId||'Расходник')+' — отсутствует складская позиция');continue}
-      if(quantity===0&&map===packed)continue;
+      if(quantity===0&&map===packed){if(!map.has(text(item.itemId)))map.set(text(item.itemId),0);continue;}
       if(!(quantity>0)){warnings.push(label+': '+(item.name||row.itemName)+' — количество не рассчитано');continue;}
       try{
         const amount=stockQuantityForUnit(item,quantity,row.unit,false);
@@ -142,14 +175,15 @@ export function packingTotals(plan,catalog,{selectedItemIds=[]}={}){
   });
   accumulate(reserve,plan.extras,'Дополнительно');
   accumulate(packed,plan.packed,'Собрано');
-  const ids=new Set([...required.keys(),...reserve.keys(),...selectedItemIds.filter(id=>items.has(id))]);
+  const ids=new Set([...required.keys(),...reserve.keys(),...packed.keys(),...selectedItemIds.filter(id=>items.has(id))]);
   const rows=[...ids].map(itemId=>{
     const item=items.get(itemId),unit=canonicalInventoryUnit(item.unit)||item.unit;
     const forecast=round(required.get(itemId)||0),extra=round(reserve.get(itemId)||0),need=round(forecast+extra),have=plan.storageLocationId?round(Number(list(item.locationBalances).find(l=>text(l.locationId)===text(plan.storageLocationId))?.balance||0)):null;
     const collect=round(Math.max(0,need-Math.max(0,have??0))),gathered=round(packed.get(itemId)||0);
     const breakdown=packingBreakdown(item,collect),reserveBreakdown=packingBreakdown(item,extra);
     const packageUnit=breakdown?.packageUnit??null,packages=breakdown?Math.ceil(collect/breakdown.factor):null;
-    return {itemId,name:item.name||itemId,unit,forecast,extra,need,have,collect,gathered,breakdown,reserveBreakdown,remaining:round(Math.max(0,collect-gathered)),packages,packageUnit};
+    const packedFields=packingPackedFields(item,plan.packed),coverage=packingCoverage(collect,gathered);
+    return {itemId,name:item.name||itemId,unit,forecast,extra,need,have,collect,gathered,breakdown,reserveBreakdown,packedFields,coverage,remaining:round(Math.max(0,collect-gathered)),packages,packageUnit};
   }).sort((a,b)=>a.name.localeCompare(b.name,'ru',{numeric:true}));
   return {rows,warnings};
 }
