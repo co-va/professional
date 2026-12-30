@@ -1356,6 +1356,22 @@ try {
       const from=await drag.boundingBox(),to=await drop.boundingBox();
       await pg.mouse.move(from.x+from.width/2,from.y+from.height/2);await pg.mouse.down();await pg.mouse.move(to.x+to.width/2,to.y+3,{steps:10});await pg.mouse.up();
       assert.deepEqual(await editor.locator('[data-packing-total-row]').evaluateAll(nodes=>nodes.map(n=>n.dataset.reorderId)),['smoke-stock-b','smoke-stock-a']);
+      if(width===390){
+        const sticky=await editor.evaluate(root=>{
+          const body=root.closest('[data-v2-q-body]'),sections=[...root.querySelectorAll('[data-q-sticky-section]')];
+          const headers=sections.map(s=>s.querySelector('[data-q-sticky-section-heading]'));
+          const clones=[];for(const section of sections){const tbody=section.querySelector('tbody'),row=tbody.firstElementChild;for(let i=0;i<20;i++){const copy=row.cloneNode(true);tbody.append(copy);clones.push(copy);}}
+          const top=()=>body.getBoundingClientRect().top;
+          body.scrollTop=0;const gap=sections[1].getBoundingClientRect().top-sections[0].getBoundingClientRect().bottom;
+          body.scrollTop+=sections[0].getBoundingClientRect().top-top()+60;
+          const clientsTop=headers[0].getBoundingClientRect().top-top();
+          body.scrollTop+=sections[1].getBoundingClientRect().top-top()+60;
+          const productsTop=headers[1].getBoundingClientRect().top-top(),previousBottom=headers[0].getBoundingClientRect().bottom-top();
+          clones.forEach(n=>n.remove());body.scrollTop=0;
+          return {gap,clientsTop,productsTop,previousBottom};
+        });
+        assert.ok(sticky.gap>=8&&Math.abs(sticky.clientsTop)<=2&&Math.abs(sticky.productsTop)<=2&&sticky.previousBottom<=2,'Section heading sticks and yields to next section '+JSON.stringify(sticky));
+      }
       await screenshot(pg,'two-products',width);
       await loose.blur();
       await pg.locator('[data-packing-save]:visible').click();await pg.locator('[data-packing-open]').waitFor();

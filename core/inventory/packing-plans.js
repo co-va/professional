@@ -50,10 +50,10 @@ function openPackingEditor(current,onSaved){
     '<div class="inventory-order-catalog-controls">',
     field({name:'packingName',label:'Название',value:draft.name,required:true,maxlength:'160'}),
     '</div>',
-    '<div>'+heading('Клиенты <span data-packing-client-count></span>',compactButton({kind:'add',data:'data-packing-add-client',aria:'Добавить клиентов'}))+
-    '<div data-packing-clients data-v2-layer-gesture-ignore></div></div>',
-    '<div>'+heading('Комплектация',select({name:'packingProduct',value:'',options:stock.map(i=>({value:text(i.itemId),label:packingProductName(i),searchText:stockIdentitySearchValues(i).filter(Boolean).join(' ')})),searchable:true,triggerKind:'add',pickerTitle:'Продукция',placeholder:'Название, артикул',data:'data-packing-add-extra',aria:'Добавить продукцию'}))+
-    '<div class="ui-table-totals" data-table-totals-align="edges"><output data-packing-product-count></output><output data-packing-piece-count></output></div><div data-packing-totals data-v2-layer-gesture-ignore></div></div><p class="form-error" role="alert" data-packing-error hidden></p>',
+    '<div data-q-sticky-section><div data-q-sticky-section-heading>'+heading('Клиенты <span data-packing-client-count></span>',compactButton({kind:'add',data:'data-packing-add-client',aria:'Добавить клиентов'}))+
+    '</div><div data-packing-clients data-v2-layer-gesture-ignore></div></div>',
+    '<div data-q-sticky-section><div data-q-sticky-section-heading>'+heading('Комплектация',select({name:'packingProduct',value:'',options:stock.map(i=>({value:text(i.itemId),label:packingProductName(i),searchText:stockIdentitySearchValues(i).filter(Boolean).join(' ')})),searchable:true,triggerKind:'add',pickerTitle:'Продукция',placeholder:'Название, артикул',data:'data-packing-add-extra',aria:'Добавить продукцию'}))+
+    '<div class="ui-table-totals" data-table-totals-align="edges"><output data-packing-product-count></output><output data-packing-piece-count></output></div></div><div data-packing-totals data-v2-layer-gesture-ignore></div></div><p class="form-error" role="alert" data-packing-error hidden></p>',
     '</div>',compactButton({kind:'storage',data:'data-packing-storage',aria:'Склад назначения'}),button('Применить',{className:'ui-button--content-width',data:'data-packing-save'}),
     current?compactButton({kind:'trash',data:'data-packing-delete',aria:'Удалить комплектацию'}):'',
   ].join('');
@@ -61,7 +61,7 @@ function openPackingEditor(current,onSaved){
   if(!layer)return;
   const host=layer.querySelector('[data-packing-editor]'),clients=host.querySelector('[data-packing-clients]'),totals=host.querySelector('[data-packing-totals]'),error=host.querySelector('[data-packing-error]');
   const save=layer.querySelector('[data-packing-save]');
-  bindDesktopQStickyCatalog(host,host.querySelector('.ui-table-totals'),{wide:true});
+  bindDesktopQStickyCatalog(host,host.querySelector('[data-q-sticky-section-heading]'),{wide:true});
   const storageButton=layer.querySelector('[data-packing-storage]');
   moveDesktopQTool(storageButton,{actionBelowTitle:true});
   moveDesktopQTool(save,{actionBelowTitle:true});
