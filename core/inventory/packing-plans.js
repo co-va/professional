@@ -53,7 +53,7 @@ function openPackingEditor(current,onSaved){
     '<div data-packing-clients data-v2-layer-gesture-ignore></div></div>',
     '<div>'+heading('Комплектация',select({name:'packingProduct',value:'',options:stock.map(i=>({value:text(i.itemId),label:packingProductName(i),searchText:stockIdentitySearchValues(i).filter(Boolean).join(' ')})),searchable:true,triggerKind:'add',pickerTitle:'Продукция',placeholder:'Название, артикул',data:'data-packing-add-extra',aria:'Добавить продукцию'}))+
     '<div data-packing-totals data-v2-layer-gesture-ignore></div></div><p class="form-error" role="alert" data-packing-error hidden></p>',
-    '</div>',compactButton({kind:'storage',data:'data-packing-storage',aria:'Склад назначения'}),button('Применить',{data:'data-packing-save'}),
+    '</div>',compactButton({kind:'storage',data:'data-packing-storage',aria:'Склад назначения'}),button('Применить',{className:'ui-button--content-width',data:'data-packing-save'}),
     current?'<div class="people-overview-footer ui-header-actions">'+button('Удалить',{variant:'danger',data:'data-packing-delete'})+'</div>':'',
   ].join('');
   const layer=mountModal(document.body,modal(body,{title:'Комплектация',variant:'q',surface:'app',className:'inventory-stocktake-q'}));
@@ -106,7 +106,7 @@ function openPackingEditor(current,onSaved){
     if(invalidPacked.size){invalidPacked.clear();clearError();}
     readFields();
     const result=resultRows();
-    const input=(r,kind,value,unit,integer=false)=>unit?'<div class="stock-inline-cell packing-quantity-field">'+field({name:kind+'_'+r.itemId,type:'number',min:'0',step:integer?'1':'0.001',inputmode:integer?'numeric':'decimal',value:value||'',data:'data-packing-'+kind+'="'+escapeHtml(r.itemId)+'" aria-label="'+escapeHtml('Взял с собой, '+unit+': '+r.name)+'"'}).replace('<span></span>','')+'<small aria-hidden="true">'+escapeHtml(unit)+'</small></div>':'';
+    const input=(r,kind,value,unit,integer=false)=>unit?'<div class="stock-inline-cell packing-quantity-field">'+field({name:kind+'_'+r.itemId,type:'number',min:'0',step:integer?'1':'0.001',inputmode:integer?'numeric':'decimal',value:value||'',data:'data-packing-'+kind+'="'+escapeHtml(r.itemId)+'" aria-label="'+escapeHtml((kind==='packed-loose'&&unit==='г'?'Общий вес с тарой, ':'Взял с собой, ')+unit+': '+r.name)+'"'}).replace('<span></span>','')+'<small aria-hidden="true">'+escapeHtml(unit)+'</small></div>':'';
     const remover=r=>r.forecast===0?removeButton('data-packing-remove-reserve',escapeHtml(r.itemId),'Убрать '+r.name):'';
     const columns=[
       {key:'name',render:r=>'<button type="button" class="stock-mobile-identity" data-packing-replace-product="'+escapeHtml(r.itemId)+'" aria-label="'+escapeHtml('Выбрать продукт вместо '+r.name)+'"><span class="packing-product-name"><strong>'+escapeHtml(r.name)+'</strong></span><span class="packing-product-coverage"><span data-packing-collect="'+escapeHtml(r.itemId)+'">'+escapeHtml(amount(r.collect,r))+'</span><strong data-packing-coverage="'+escapeHtml(r.itemId)+'" data-coverage-state="'+r.coverage.state+'" title="'+coverageTitle(r)+'">'+escapeHtml(coverageLabel(r))+'</strong></span></button>'+remover(r)},

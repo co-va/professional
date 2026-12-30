@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { recipeChoices, normalizeRecipe, upcomingRows, addPlannedClient, packingTotals, latestExpectedClient, groupPackingClients, addExpectedClients, mergeBookedClients, recipeGroups, packingPackage, packingReserve, packingBreakdown, packingPackedRows, packingPackedFields, packingCoverage, packingClientVisits, packingMeasure, packingProductName, replacePackingProduct, packingClientProcedures } from '../../core/inventory/packing-plan-model.js';
-const stock=[{itemId:'dye',name:'8RB',unit:'г',thresholdUnit:'шт.',thresholdStockFactor:60,receiptUnit:'шт.',netPackageWeight:60,locationBalances:[{locationId:'anapa',balance:20}]}];
+const stock=[{itemId:'dye',name:'8RB',unit:'г',thresholdUnit:'шт.',thresholdStockFactor:60,receiptUnit:'шт.',netPackageWeight:60,grossWeight:70,tareWeight:10,locationBalances:[{locationId:'anapa',balance:20}]}];
 const recipe={itemId:'dye',quantity:45,unit:'г'};
 const history=[{id:'old',date:'2026-10-12',person:{key:'p1'},consumableTemplates:[{procedureId:'colour',groups:[{items:[recipe]}]}]},{id:'other',date:'2026-11-12',person:{key:'p2'},consumableTemplates:[{procedureId:'colour',groups:[{items:[recipe]}]}]}];
 assert.deepEqual(recipeChoices(history,['p1'],'colour').map(r=>r.id),['old']);
@@ -53,7 +53,7 @@ const packedFacts=packingPackedRows(dye,1,80);
 assert.deepEqual(packedFacts,[{itemId:'dye',quantity:1,unit:'шт.'},{itemId:'dye',quantity:80,unit:'г'}]);
 assert.deepEqual(packingPackedFields(dye,packedFacts),{count:1,loose:80,countUnit:'шт.',looseUnit:'г'});
 const packedOnly=packingTotals({packed:packedFacts},stock).rows[0];
-assert.equal(packedOnly.gathered,140);assert.equal(packedOnly.collect,0);assert.equal(packedOnly.coverage.state,'surplus');
+assert.equal(packedOnly.gathered,70);assert.equal(packedOnly.collect,0);assert.equal(packedOnly.coverage.state,'surplus');
 assert.equal(packingTotals({packed:packingPackedRows(dye,'','')},stock).rows.length,1);
 assert.deepEqual(packingPackedFields(dye,[{itemId:'dye',quantity:80,unit:'г'}]),{count:0,loose:80,countUnit:'шт.',looseUnit:'г'});
 assert.throws(()=>packingPackedRows(dye,-1,0));
@@ -69,7 +69,7 @@ assert.deepEqual(dyeRow.packedFields,{count:0,loose:0,countUnit:'шт.',looseUni
 const pieceDyePacked=packingPackedRows(pieceDye,1,20);
 assert.deepEqual(pieceDyePacked,[{itemId:'6v',quantity:1,unit:'шт.'},{itemId:'6v',quantity:20,unit:'г'}]);
 dyeRow=packingTotals({...pieceRecipe,packed:pieceDyePacked},[pieceDye]).rows[0];
-assert.equal(dyeRow.gathered,105);assert.deepEqual(dyeRow.coverage,{value:105,state:'surplus'});
+assert.equal(dyeRow.gathered,5);assert.deepEqual(dyeRow.coverage,{value:-10,state:'short'});
 assert.deepEqual(dyeRow.packedFields,{count:1,loose:20,countUnit:'шт.',looseUnit:'г'});
 assert.equal(packingTotals({...pieceRecipe,storageLocationId:'anapa'},[pieceDye]).rows[0].collect,6.5);
 assert.deepEqual(packingPackedFields(pieceDye,[{itemId:'6v',quantity:0.176,unit:'шт.'}]),{count:0,loose:14.96,countUnit:'шт.',looseUnit:'г'});
@@ -104,3 +104,12 @@ assert.ok(!packingClientProcedures([],allSpaceHistory,['unknown'],'2026-12-27').
 const orderedCatalog=[{itemId:'first',manufacturer:'CHI',position:1,name:'Z',unit:'г'},{itemId:'second',manufacturer:'CHI',position:2,name:'A',unit:'г'},{itemId:'third',manufacturer:'HS',position:1,name:'B',unit:'г'}];
 const reverseDemand={clients:[{recipeItems:[...orderedCatalog].reverse().map(i=>({itemId:i.itemId,quantity:10,unit:'г'}))}]};
 assert.deepEqual(packingTotals(reverseDemand,orderedCatalog).rows.map(r=>r.itemId),['first','second','third']);
+
+// Two open tubes are one measured gross weight; subtract their known tare.
+for(const [count,gross,net,coverage] of [[1,45,30,{value:30,state:'surplus'}],[2,45,15,{value:15,state:'exact'}],[2,40,10,{value:-5,state:'short'}],[2,100,70,{value:70,state:'surplus'}],[2,30,0,{value:-15,state:'short'}],[2,0,0,{value:-15,state:'short'}]]){
+  const rows=packingPackedRows(pieceDye,count,gross),row=packingTotals({...pieceRecipe,packed:rows},[pieceDye]).rows[0];
+  assert.equal(row.gathered,net);assert.deepEqual(row.coverage,coverage);
+  assert.equal(row.packedFields.count,count);assert.equal(row.packedFields.loose,gross);
+}
+assert.throws(()=>packingPackedRows(pieceDye,2,29));
+assert.throws(()=>packingPackedRows({...pieceDye,tareWeight:null},1,45));

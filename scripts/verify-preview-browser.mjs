@@ -1230,7 +1230,7 @@ try {
       assert.equal(await pg.locator('[data-packing-storage]').evaluate(node=>Boolean(node.closest('[data-v2-q-header]'))),true);
       if(width<768){
         const toolbarBox=await pg.locator('[data-packing-save]').locator('..').boundingBox();
-        assert.ok(saveBox.width>=111&&saveBox.width<=140&&Math.abs(toolbarBox.x+toolbarBox.width-saveBox.x-saveBox.width)<=2&&saveBox.x-storageBox.x-storageBox.width<=16,'Compact right-aligned Apply and adjacent warehouse '+width+': '+JSON.stringify({saveBox,storageBox,toolbarBox}));
+        assert.ok(saveBox.width>=85&&saveBox.width<=140&&Math.abs(toolbarBox.x+toolbarBox.width-saveBox.x-saveBox.width)<=2&&saveBox.x-storageBox.x-storageBox.width<=16,'Compact right-aligned Apply and adjacent warehouse '+width+': '+JSON.stringify({saveBox,storageBox,toolbarBox}));
       }
       await screenshot(pg,'empty',width);
       await editor.locator('[name="packingName"]').fill('Анапа - тест');
@@ -1319,20 +1319,22 @@ try {
       assert.equal(await coverage.textContent(),'-40 г');assert.equal(await coverage.getAttribute('data-coverage-state'),'short');
       await loose.fill('20');assert.equal(await coverage.textContent(),'-20 г');assert.equal(await coverage.getAttribute('data-coverage-state'),'short');
       await loose.fill('40');assert.equal(await coverage.textContent(),'40 г');assert.equal(await coverage.getAttribute('data-coverage-state'),'exact');
-      await count.fill('1');await loose.fill('80');
+      await count.fill('1');await loose.fill('45');
+      assert.equal(await coverage.textContent(),'-5 г');assert.equal(await coverage.getAttribute('data-coverage-state'),'short');
+      await count.fill('2');await loose.fill('80');
       assert.equal(await loose.evaluate(node=>document.activeElement===node),true);
-      assert.equal(await coverage.textContent(),'140 г');assert.equal(await coverage.getAttribute('data-coverage-state'),'surplus');
+      assert.equal(await coverage.textContent(),'60 г');assert.equal(await coverage.getAttribute('data-coverage-state'),'surplus');
       assert.equal(await editor.locator('[data-packing-collect="smoke-stock-a"]').textContent(),'40 г');
       assert.equal(await editor.locator('[data-packing-totals] thead').count(),0);
       assert.equal(await editor.locator('[data-packing-client-icon]').count(),2);
       await chooseProduct('smoke-stock-a','краситель');
       assert.equal(await editor.locator('[data-packing-total-row]').count(),1);
-      assert.equal(await count.inputValue(),'1');assert.equal(await loose.inputValue(),'80');
+      assert.equal(await count.inputValue(),'2');assert.equal(await loose.inputValue(),'80');
       await count.fill('-1');
       assert.match(await editor.locator('[data-packing-error]').innerText(),/Проверьте количество взятого продукта/);
       await chooseProduct('smoke-stock-b','оксидант');
       assert.equal(await editor.locator('[data-packing-error]').isVisible(),false);
-      assert.equal(await count.inputValue(),'1');
+      assert.equal(await count.inputValue(),'2');
       assert.equal(await editor.locator('[data-packing-packed-count="smoke-stock-b"]').count(),0);
       await editor.locator('[data-packing-packed-loose="smoke-stock-b"]').fill('7');
       assert.equal(await editor.locator('[data-packing-coverage="smoke-stock-b"]').textContent(),'7 мл');
@@ -1351,12 +1353,12 @@ try {
       assert.equal(packingPlans[0].clients.find(c=>c.personKey==='smoke-movement-person').recipeItems[0].quantity,15);
       assert.equal(packingPlans[0].clients.find(c=>c.personKey==='packing-new-person').recipeItems[0].groupName,'Корни');
       assert.equal(packingPlans[0].extras.length,0);
-      assert.deepEqual(packingPlans[0].packed,[{itemId:'smoke-stock-a',quantity:1,unit:'шт.'},{itemId:'smoke-stock-a',quantity:80,unit:'г'}]);
+      assert.deepEqual(packingPlans[0].packed,[{itemId:'smoke-stock-a',quantity:2,unit:'шт.'},{itemId:'smoke-stock-a',quantity:80,unit:'г'}]);
       assert.equal(previewRecords()[0].consumableTemplates[0].groups[0].items[0].quantity,10,'Historical recipe remains unchanged');
       await pg.locator('[data-packing-open]').click();await editor.waitFor();
-      assert.equal(await editor.locator('[data-packing-packed-count="smoke-stock-a"]').inputValue(),'1');
+      assert.equal(await editor.locator('[data-packing-packed-count="smoke-stock-a"]').inputValue(),'2');
       assert.equal(await editor.locator('[data-packing-packed-loose="smoke-stock-a"]').inputValue(),'80');
-      assert.equal(await editor.locator('[data-packing-coverage="smoke-stock-a"]').textContent(),'140 г');
+      assert.equal(await editor.locator('[data-packing-coverage="smoke-stock-a"]').textContent(),'60 г');
       await screenshot(pg,'aggregate',width);
       assert.equal(await editor.locator('[data-packing-client-row]').count(),2);
       await editor.locator('[data-packing-replace-product="smoke-stock-a"]').click();
