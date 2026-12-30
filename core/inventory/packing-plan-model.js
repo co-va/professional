@@ -4,6 +4,7 @@ const text=value=>String(value??'').trim();
 const list=value=>Array.isArray(value)?value:[];
 const number=value=>value==null||text(value)===''?NaN:Number(value);
 const round=value=>Math.round(value*1000)/1000;
+export const packingProductName=item=>text(item?.shortName)||text(item?.name)||text(item?.catalogName)||text(item?.itemId);
 const personKeys=record=>[record?.person?.key,record?.person?.id].map(text).filter(Boolean);
 const moment=record=>text(record?.date).slice(0,10)+'T'+(text(record?.from)||'00:00');
 const groupMeta=row=>({...((typeof row.groupName==='string')?{groupName:row.groupName}:{}),...(Number.isInteger(row.groupIndex)&&row.groupIndex>=0?{groupIndex:row.groupIndex}:{})});
@@ -166,6 +167,30 @@ export function packingCoverage(required,gathered){
   const gap=round(gathered-required);
   return {value:gap<0?gap:gathered,state:gap<0?'short':gap===0?'exact':'surplus'};
 }
+// Replace demand in the plan's snapshots; never change a historical Record.
+export function replacePackingProduct(plan,sourceId,targetId,catalog){
+  if(sourceId===targetId)return plan;
+  const source=catalog.find(i=>text(i.itemId)===sourceId),target=catalog.find(i=>text(i.itemId)===targetId);
+  if(!source||!target)throw Error('Выберите продукт из склада');
+  const from=packingMeasure(source),to=packingMeasure(target);
+  const replace=row=>{
+    if(text(row.itemId)!==sourceId)return row;
+    if(from.unit!==to.unit)throw Error('Выберите продукт с той же единицей расхода');
+    let quantity=row.quantity;
+    if(quantity!=null){
+      quantity=round(stockQuantityForUnit(source,Number(quantity),row.unit,false)*from.perStock);
+      stockQuantityForUnit(target,quantity,to.unit,false);
+    }
+    return {...row,itemId:targetId,quantity,unit:to.unit,...('itemName' in row?{itemName:packingProductName(target)}:{})};
+  };
+  const clients=list(plan.clients).map(row=>({...row,recipeItems:list(row.recipeItems).map(replace)}));
+  const extras=list(plan.extras).map(replace);
+  // A different product has different packages. Keep target facts, remove the
+  // replaced product's packing entries; do not claim the same tubes were taken.
+  const packed=list(plan.packed).filter(row=>text(row.itemId)!==sourceId);
+  if(!packed.some(row=>text(row.itemId)===targetId))packed.push({itemId:targetId,quantity:0,unit:to.unit});
+  return {...plan,clients,extras,packed};
+}
 export function packingTotals(plan,catalog,{selectedItemIds=[]}={}){
   const items=new Map(catalog.map(item=>[text(item.itemId),item]));
   const required=new Map(),reserve=new Map(),packed=new Map(),warnings=[];
@@ -196,7 +221,7 @@ export function packingTotals(plan,catalog,{selectedItemIds=[]}={}){
     const breakdown=packingBreakdown(item,collect),reserveBreakdown=packingBreakdown(item,extra);
     const packageUnit=breakdown?.packageUnit??null,packages=breakdown?Math.ceil(collect/breakdown.factor):null;
     const packedFields=packingPackedFields(item,plan.packed),coverage=packingCoverage(collect,gathered);
-    return {itemId,name:item.name||itemId,unit,forecast,extra,need,have,collect,gathered,breakdown,reserveBreakdown,packedFields,coverage,remaining:round(Math.max(0,collect-gathered)),packages,packageUnit};
+    return {itemId,name:packingProductName(item),unit,forecast,extra,need,have,collect,gathered,breakdown,reserveBreakdown,packedFields,coverage,remaining:round(Math.max(0,collect-gathered)),packages,packageUnit};
   }).sort((a,b)=>a.name.localeCompare(b.name,'ru',{numeric:true}));
   return {rows,warnings};
 }

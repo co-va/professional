@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { recipeChoices, normalizeRecipe, upcomingRows, addPlannedClient, packingTotals, latestExpectedClient, groupPackingClients, addExpectedClients, mergeBookedClients, recipeGroups, packingPackage, packingReserve, packingBreakdown, packingPackedRows, packingPackedFields, packingCoverage, packingClientVisits, packingMeasure } from '../../core/inventory/packing-plan-model.js';
+import { recipeChoices, normalizeRecipe, upcomingRows, addPlannedClient, packingTotals, latestExpectedClient, groupPackingClients, addExpectedClients, mergeBookedClients, recipeGroups, packingPackage, packingReserve, packingBreakdown, packingPackedRows, packingPackedFields, packingCoverage, packingClientVisits, packingMeasure, packingProductName, replacePackingProduct } from '../../core/inventory/packing-plan-model.js';
 const stock=[{itemId:'dye',name:'8RB',unit:'г',thresholdUnit:'шт.',thresholdStockFactor:60,receiptUnit:'шт.',netPackageWeight:60,locationBalances:[{locationId:'anapa',balance:20}]}];
 const recipe={itemId:'dye',quantity:45,unit:'г'};
 const history=[{id:'old',date:'2026-10-12',person:{key:'p1'},consumableTemplates:[{procedureId:'colour',groups:[{items:[recipe]}]}]},{id:'other',date:'2026-11-12',person:{key:'p2'},consumableTemplates:[{procedureId:'colour',groups:[{items:[recipe]}]}]}];
@@ -75,3 +75,19 @@ assert.equal(packingTotals({...pieceRecipe,storageLocationId:'anapa'},[pieceDye]
 assert.deepEqual(packingPackedFields(pieceDye,[{itemId:'6v',quantity:0.176,unit:'шт.'}]),{count:0,loose:14.96,countUnit:'шт.',looseUnit:'г'});
 assert.equal(packingMeasure({unit:'шт.',consumeUnit:'г',receiptUnit:'шт.'}).unit,'шт.','No invented conversion');
 assert.deepEqual(packingPackedRows({itemId:'piece',unit:'шт.'},2,''),[{itemId:'piece',quantity:2,unit:'шт.'}]);
+
+const liquid={itemId:'liquid',shortName:'Жид-6V',name:'Обычное название',unit:'г',consumeUnit:'г',receiptUnit:'шт.',grossWeight:107,tareWeight:20};
+assert.equal(packingProductName(liquid),'Жид-6V');
+assert.equal(packingProductName({name:'Обычное название',catalogName:'Другое'}),'Обычное название');
+assert.equal(packingProductName({catalogName:'Обычное название'}),'Обычное название');
+const previousPlan={clients:[{key:'one',recipeRecordId:'old',recipeItems:[{itemId:'6v',quantity:15,unit:'г',groupName:'Корни',groupIndex:0},{itemId:'liquid',quantity:5,unit:'г',groupName:'Длина',groupIndex:1}]},{key:'two',recipeItems:[{itemId:'6v',quantity:10,unit:'г',groupName:'Корни',groupIndex:0}]}],extras:[],packed:[{itemId:'6v',quantity:1,unit:'шт.'},{itemId:'liquid',quantity:7,unit:'г'}]};
+const originalPlanJson=JSON.stringify(previousPlan),changed=replacePackingProduct(previousPlan,'6v','liquid',[pieceDye,liquid]);
+assert.equal(JSON.stringify(previousPlan),originalPlanJson);
+assert.equal(changed.clients[0].recipeRecordId,'old');
+assert.equal(changed.clients[0].recipeItems[0].groupName,'Корни');
+assert.deepEqual(changed.packed,[{itemId:'liquid',quantity:7,unit:'г'}]);
+assert.equal(packingTotals(changed,[pieceDye,liquid]).rows.length,1);
+assert.equal(packingTotals(changed,[pieceDye,liquid]).rows[0].forecast,30);
+assert.equal(packingTotals(changed,[pieceDye,liquid]).rows[0].gathered,7);
+assert.throws(()=>replacePackingProduct(previousPlan,'6v','piece',[pieceDye,liquid,{itemId:'piece',unit:'шт.'}]));
+assert.deepEqual(replacePackingProduct(previousPlan,'6v','6v',[pieceDye,liquid]),previousPlan);

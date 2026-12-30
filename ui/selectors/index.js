@@ -13,6 +13,7 @@ function normalizeOptions(options = []) {
       label: String(item.label ?? item.value ?? ''),
       displayLabel: item.displayLabel == null ? null : String(item.displayLabel),
       meta: String(item.meta ?? ''),
+      ...(item.searchText ? {searchText:String(item.searchText)} : {}),
       indicatorColor: String(item.indicatorColor ?? '').trim(),
       fieldState: ['unused', 'placed', 'active'].includes(item.fieldState) ? item.fieldState : '',
     };
@@ -54,7 +55,7 @@ function commitSelectorValue(surface, value, label, meta = '', indicatorColor = 
 function filterSelector(surface, query) {
   const words = String(query || '').trim().toLocaleLowerCase('ru').replaceAll('ё','е').split(/\s+/).filter(Boolean);
   surface.querySelectorAll('[data-ui-select-option]').forEach((option) => {
-    const text = `${option.dataset.value || ''} ${option.textContent || ''}`.toLocaleLowerCase('ru').replaceAll('ё','е');
+    const text = `${option.dataset.value || ''} ${option.textContent || ''} ${option.dataset.searchText || ''}`.toLocaleLowerCase('ru').replaceAll('ё','е');
     option.hidden = !words.every(word=>text.includes(word));
   });
 }
@@ -110,7 +111,7 @@ function ensureSelectorEvents() {
   });
 }
 
-function openSelector(trigger) {
+export function openSelector(trigger,anchor=trigger) {
   document.querySelectorAll('[data-ui-selector]').forEach(closeSelector);
 
   const inputId = trigger.dataset.inputId;
@@ -121,7 +122,7 @@ function openSelector(trigger) {
   const currentValue = String(input.value ?? '');
   const selectedIndex = options.findIndex((option) => String(option.value ?? '') === currentValue);
   const optionMarkup = options.map((option, index) => `
-    <button type="button" class="ui-selector__option${index === selectedIndex ? ' is-current' : ''}" data-ui-select-option data-value="${escapeHtml(option.value)}" data-meta="${escapeHtml(option.meta || '')}" data-indicator-color="${escapeHtml(option.indicatorColor || '')}"${option.fieldState ? ` data-field-state="${escapeHtml(option.fieldState)}"` : ''}>
+    <button type="button" class="ui-selector__option${index === selectedIndex ? ' is-current' : ''}" data-ui-select-option data-value="${escapeHtml(option.value)}" data-meta="${escapeHtml(option.meta || '')}"${option.searchText ? ` data-search-text="${escapeHtml(option.searchText)}"` : ''} data-indicator-color="${escapeHtml(option.indicatorColor || '')}"${option.fieldState ? ` data-field-state="${escapeHtml(option.fieldState)}"` : ''}>
       <span class="ui-selector__option-indicator"${option.indicatorColor ? ` style="--ui-select-indicator:${escapeHtml(option.indicatorColor)}"` : ' hidden'} aria-hidden="true"></span>
       <span class="ui-selector__option-main"><span class="ui-selector__option-label">${escapeHtml(option.label)}</span>${option.meta ? `<small>${escapeHtml(option.meta)}</small>` : ''}</span>
     </button>`).join('');
@@ -140,7 +141,7 @@ function openSelector(trigger) {
   const desktopContactSelector = Boolean(trigger.closest('.people-filter-popup, .people-card-appearance-q, .people-overview-toolbar, .stock-desktop-select'));
   const desktopCardField = Boolean(trigger.matches('[data-card-line-field]') && trigger.closest('.desktop-appearance-q, .people-card-appearance-q'));
   const popupClass = (desktopContactSelector || desktopCardField) ? 'people-action-popup people-filter-selector' + (desktopCardField ? ' people-card-field-selector' : '') : '';
-  const modalRoot = mountModal(trigger, modal(content, { variant: 'x', title: trigger.dataset.pickerTitle || 'Выбор', xRole: 'picker', className:popupClass }));
+  const modalRoot = mountModal(anchor, modal(content, { variant: 'x', title: trigger.dataset.pickerTitle || 'Выбор', xRole: 'picker', className:popupClass }));
   const surface = modalRoot?.querySelector('[data-ui-selector]');
   if (!surface) return;
   surface.uiSourceInput = input;

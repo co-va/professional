@@ -1176,6 +1176,7 @@ try {
       {id:'smoke-past-other-space',workplaceId:'packing-space-b',date:'2026-12-01',from:'10:00',to:'11:00',person:{key:'smoke-movement-person',name:'Тестовый клиент'},procedures:[{id:'packing-b-service',name:'Московская услуга'}],consumableTemplates:[{procedureId:'packing-b-service',groups:[{name:'Другая услуга',items:[{itemId:'smoke-stock-a',quantity:80,unit:'г'}]}]}]},
     ];
     const packingDye=smokeStock.items.find(i=>i.itemId==='smoke-stock-a'),originalPackingDye=JSON.parse(JSON.stringify(packingDye));
+    const liquid={itemId:'smoke-packing-liquid',shortName:'Жид-6V',name:'Полное название жидкого красителя',catalogName:'Название из каталога',code:'PACK-LIQUID',unit:'г',consumeUnit:'г',receiptUnit:'шт.',grossWeight:107,tareWeight:20,locationBalances:[]};smokeStock.items.push(liquid);
     const choose=async (pg,name,value)=>{
       const trigger=pg.locator('[name="'+name+'"]').locator('..').locator('[data-ui-select-trigger]');
       await trigger.click();
@@ -1296,7 +1297,7 @@ try {
       await screenshot(pg,'manual-editor',width,'[data-record-consumption-services]');
       await pg.locator('[data-record-consumption-action]:visible').click();await recipeEditor.waitFor({state:'detached'});
       assert.match(await editor.locator('[data-packing-totals]').innerText(),/40 г/);
-      const chooseProduct=async(id,query)=>{await editor.locator('button[data-packing-add-extra]').click();await pg.locator('[data-ui-selector-search]').fill(query);await pg.locator('[data-ui-selector] [data-ui-select-option][data-value="'+id+'"]').click();};
+      const chooseProduct=async(id,query)=>{await editor.locator('button[data-packing-add-extra]').click();assert.equal(await pg.locator('[data-ui-selector] [data-ui-select-option] small').count(),0,'Short names only, identifier search hidden');await pg.locator('[data-ui-selector-search]').fill(query);await pg.locator('[data-ui-selector] [data-ui-select-option][data-value="'+id+'"]').click();};
       await chooseProduct('smoke-stock-a','CHI-BL');
       const count=editor.locator('[data-packing-packed-count="smoke-stock-a"]'),loose=editor.locator('[data-packing-packed-loose="smoke-stock-a"]');
       const coverage=editor.locator('[data-packing-coverage="smoke-stock-a"]');
@@ -1343,6 +1344,25 @@ try {
       assert.equal(await editor.locator('[data-packing-coverage="smoke-stock-a"]').textContent(),'140 г');
       await screenshot(pg,'aggregate',width);
       assert.equal(await editor.locator('[data-packing-client-row]').count(),2);
+      await editor.locator('[data-packing-replace-product="smoke-stock-a"]').click();
+      assert.equal(await pg.locator('[data-ui-selector] [data-ui-select-option] small').count(),0);
+      await pg.locator('[data-ui-selector-search]').fill('PACK-LIQUID');
+      const replacement=pg.locator('[data-ui-selector] [data-ui-select-option][data-value="smoke-packing-liquid"]');
+      assert.equal(await replacement.innerText(),'Жид-6V');
+      await replacement.click();
+      assert.equal(await editor.locator('[data-packing-replace-product="smoke-stock-a"]').count(),0);
+      assert.equal(await editor.locator('[data-packing-collect="smoke-packing-liquid"]').textContent(),'40 г');
+      assert.equal(await editor.locator('[data-packing-coverage="smoke-packing-liquid"]').textContent(),'-40 г');
+      assert.equal(await editor.locator('[data-packing-packed-count="smoke-packing-liquid"]').inputValue(),'');
+      await editor.locator('[data-packing-packed-loose="smoke-packing-liquid"]').fill('40');
+      assert.equal(await editor.locator('[data-packing-coverage="smoke-packing-liquid"]').getAttribute('data-coverage-state'),'exact');
+      await pg.locator('[data-packing-save]:visible').click();await pg.locator('[data-packing-open]').waitFor();
+      assert.ok(packingPlans[0].clients.every(c=>c.recipeItems.every(i=>i.itemId==='smoke-packing-liquid')));
+      assert.equal(packingPlans[0].clients.find(c=>c.personKey==='smoke-movement-person').recipeItems[0].groupName,'Корни');
+      assert.deepEqual(packingPlans[0].packed,[{itemId:'smoke-packing-liquid',quantity:40,unit:'г'}]);
+      assert.equal(previewRecords()[0].consumableTemplates[0].groups[0].items[0].itemId,'smoke-stock-a');
+      await pg.locator('[data-packing-open]').click();await editor.waitFor();
+      assert.equal(await editor.locator('[data-packing-packed-loose="smoke-packing-liquid"]').inputValue(),'40');
       pg.once('dialog',d=>d.dismiss());await pg.locator('[data-packing-delete]').click();assert.equal(packingPlans.length,1);
       pg.once('dialog',d=>d.accept());await pg.locator('[data-packing-delete]').click();await pg.getByText('Планы не найдены',{exact:true}).waitFor();
       assert.equal(packingPlans.length,0);assert.equal(JSON.stringify(smokeStock),stockBefore);
@@ -1350,8 +1370,9 @@ try {
       assert.deepEqual(packingErrors,[]);
       await pg.close();
       Object.assign(packingDye,originalPackingDye);
-      console.log('PASS: Packing client list, date selection, no-history/manual shared editor, compact two-field packing, coverage and no mutation '+width+'px');
+      console.log('PASS: Packing client list, date selection, no-history/manual shared editor, compact two-field packing, coverage, product replacement, short labels and no actual mutation '+width+'px');
     }
+    smokeStock.items.splice(smokeStock.items.indexOf(liquid),1);
     journalTestPeople=previousPackingPeople;journalTestRecords=previousPackingRecords;journalWorkplaces=previousPackingPlaces;journalTestProcedures=previousPackingProcedures;registrySource=previousPackingRegistrySource;registryOverride=previousPackingRegistryOverride;packingFixture=false;packingPlans=[];
     if(process.argv.includes('--packing-only')){await browser.close();process.exit(0)}
   }

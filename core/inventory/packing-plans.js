@@ -1,5 +1,6 @@
 import { inventoryDesktop, inventoryDesktopHeader, inventoryDesktopFilter, inventoryDesktopSort, inventoryTable, inventoryRowButton, bindInventoryTableRows } from './desktop.js';
 import { actionBlock, button, compactButton, emptyState, escapeHtml, field, modal, mountModal, page, select, setV2ZHeaderRows, workspaceHeaderContext } from '../../ui/ui.js';
+import { openSelector } from '../../ui/selectors/index.js';
 import { compactCheck } from '../../ui/selection/check-list.js';
 import { CONSUMABLES_ICON } from '../../ui/buttons/index.js';
 import { openRecordConsumptionEditor } from '../records/consumables.js';
@@ -17,7 +18,7 @@ import { getProcedures } from '../service/procedures/data.js';
 import { proceduresForWorkplace } from '../service/procedures/selection.js';
 import { loadRecordCreationOperationalState } from '../runtime/operational-state.js';
 import { loadBusinessState } from '../runtime/business-state.js';
-import { flattenRecipeGroups, recipeGroups, isPastRecipeRecord, normalizeRecipe, latestExpectedClient, groupPackingClients, addExpectedClients, packingTotals, packingClientVisits, packingPackedRows } from './packing-plan-model.js';
+import { flattenRecipeGroups, recipeGroups, isPastRecipeRecord, normalizeRecipe, latestExpectedClient, groupPackingClients, addExpectedClients, packingTotals, packingClientVisits, packingPackedRows, packingProductName, replacePackingProduct } from './packing-plan-model.js';
 
 const PATH='/inventory/packing-plans';
 const text=v=>String(v??'').trim();
@@ -43,6 +44,7 @@ function openPackingEditor(current,onSaved){
   const records=getRecords();
   const draft=clone(current||{id:crypto.randomUUID(),name:'',workplaceId:'',storageLocationId:'',from:null,to:null,clients:[],extras:[],packed:[]});
   const selectedProducts=new Set(),invalidPacked=new Set();
+  let replacementId='';
   const heading=(label,action='')=>'<div class="ui-table-totals" data-table-totals-align="'+(action?'edges':'start')+'"><output>'+label+'</output>'+action+'</div>';
   const body=['<div class="compact-form inventory-stocktake-form" data-packing-editor>',
     '<div class="inventory-order-catalog-controls">',
@@ -53,7 +55,7 @@ function openPackingEditor(current,onSaved){
     '</div></div>',
     '<div>'+heading('Клиенты <span data-packing-client-count></span>',compactButton({kind:'add',data:'data-packing-add-client',aria:'Добавить клиентов'}))+
     '<div data-packing-clients data-v2-layer-gesture-ignore></div></div>',
-    '<div>'+heading('Комплектация',select({name:'packingProduct',value:'',options:stock.map(i=>({value:text(i.itemId),label:text(i.name),meta:stockIdentitySearchValues(i).filter(Boolean).join(' · ')})),searchable:true,triggerKind:'add',pickerTitle:'Продукция',placeholder:'Название, артикул',data:'data-packing-add-extra',aria:'Добавить продукцию'}))+
+    '<div>'+heading('Комплектация',select({name:'packingProduct',value:'',options:stock.map(i=>({value:text(i.itemId),label:packingProductName(i),searchText:stockIdentitySearchValues(i).filter(Boolean).join(' ')})),searchable:true,triggerKind:'add',pickerTitle:'Продукция',placeholder:'Название, артикул',data:'data-packing-add-extra',aria:'Добавить продукцию'}))+
     '<div data-packing-totals data-v2-layer-gesture-ignore></div></div><p class="form-error" role="alert" data-packing-error hidden></p>',
     '</div>',button('Применить',{data:'data-packing-save'}),
     current?'<div class="people-overview-footer ui-header-actions">'+button('Удалить',{variant:'danger',data:'data-packing-delete'})+'</div>':'',
@@ -95,7 +97,7 @@ function openPackingEditor(current,onSaved){
     const input=(r,kind,value,unit,integer=false)=>unit?'<div class="stock-inline-cell packing-quantity-field">'+field({name:kind+'_'+r.itemId,type:'number',min:'0',step:integer?'1':'0.001',inputmode:integer?'numeric':'decimal',value:value||'',data:'data-packing-'+kind+'="'+escapeHtml(r.itemId)+'" aria-label="'+escapeHtml('Взял с собой, '+unit+': '+r.name)+'"'}).replace('<span></span>','')+'<small aria-hidden="true">'+escapeHtml(unit)+'</small></div>':'';
     const remover=r=>r.forecast===0?removeButton('data-packing-remove-reserve',escapeHtml(r.itemId),'Убрать '+r.name):'';
     const columns=[
-      {key:'name',render:r=>'<div class="packing-product-name"><strong>'+escapeHtml(r.name)+'</strong>'+remover(r)+'</div><div class="packing-product-coverage"><span data-packing-collect="'+escapeHtml(r.itemId)+'">'+escapeHtml(amount(r.collect,r))+'</span><strong data-packing-coverage="'+escapeHtml(r.itemId)+'" data-coverage-state="'+r.coverage.state+'" title="'+coverageTitle(r)+'">'+escapeHtml(coverageLabel(r))+'</strong></div>'},
+      {key:'name',render:r=>'<button type="button" class="stock-mobile-identity" data-packing-replace-product="'+escapeHtml(r.itemId)+'" aria-label="'+escapeHtml('Выбрать продукт вместо '+r.name)+'"><span class="packing-product-name"><strong>'+escapeHtml(r.name)+'</strong></span><span class="packing-product-coverage"><span data-packing-collect="'+escapeHtml(r.itemId)+'">'+escapeHtml(amount(r.collect,r))+'</span><strong data-packing-coverage="'+escapeHtml(r.itemId)+'" data-coverage-state="'+r.coverage.state+'" title="'+coverageTitle(r)+'">'+escapeHtml(coverageLabel(r))+'</strong></span></button>'+remover(r)},
       {key:'count',width:64,render:r=>input(r,'packed-count',r.packedFields.count,r.packedFields.countUnit,true)},
       {key:'loose',width:76,render:r=>input(r,'packed-loose',r.packedFields.loose,r.packedFields.looseUnit)},
     ];
@@ -120,6 +122,22 @@ function openPackingEditor(current,onSaved){
     const input=[...totals.querySelectorAll('[data-packing-packed-count],[data-packing-packed-loose]')].find(node=>node.dataset.packingPackedCount===id||node.dataset.packingPackedLoose===id);
     input?.focus({preventScroll:true});input?.scrollIntoView({block:'nearest'});
   }
+  const openReplacement=(id,anchor)=>{
+    replacementId=id;
+    const input=host.querySelector('[name="packingProduct"]'),trigger=host.querySelector('button[data-packing-add-extra]');
+    if(!input||!trigger)return;
+    input.value=id;
+    openSelector(trigger,anchor);
+  };
+  const replaceProduct=(sourceId,targetId)=>{
+    if(sourceId===targetId)return;
+    try{
+      const changed=replacePackingProduct(draft,sourceId,targetId,stock);
+      draft.clients=changed.clients;draft.extras=changed.extras;draft.packed=changed.packed;
+      selectedProducts.delete(sourceId);selectedProducts.add(targetId);invalidPacked.delete(sourceId);
+      renderDetails();
+    }catch(err){fail(err)}
+  };
   const savedTemplates=rows=>{
     const byProcedure=new Map();
     for(const row of rows){
@@ -172,7 +190,7 @@ function openPackingEditor(current,onSaved){
   };
   host.addEventListener('change',event=>{
     const name=event.target.name||'';
-    if(name==='packingProduct'&&event.target.value){const id=event.target.value;event.target.value='';selectProduct(id);}
+    if(name==='packingProduct'&&event.target.value){const id=event.target.value,source=replacementId;event.target.value='';replacementId='';if(source)replaceProduct(source,id);else selectProduct(id);}
     if(['packingWorkplace','packingStorage'].includes(name)){renderTotals();syncAddClient();}
   });
   host.addEventListener('input',event=>{
@@ -225,6 +243,9 @@ function openPackingEditor(current,onSaved){
   };
   host.addEventListener('click',event=>{
     const target=event.target.closest('button'),clientRow=event.target.closest('[data-packing-client-row]');
+    const productRow=event.target.closest('[data-packing-total-row]');
+    if(productRow&&event.target.closest('[data-table-column="name"]')&&!event.target.closest('[data-packing-remove-reserve]')){const anchor=productRow.querySelector('[data-packing-replace-product]');if(anchor)openReplacement(anchor.dataset.packingReplaceProduct,anchor);return;}
+    if(target?.hasAttribute('data-packing-add-extra')){replacementId='';host.querySelector('[name="packingProduct"]').value='';}
     if(clientRow&&!target?.hasAttribute('data-packing-remove-client')){
       const anchor=clientRow.querySelector('[data-packing-client-expenses]');
       if(anchor)openClientExpenses(anchor.dataset.packingClientExpenses,anchor);
