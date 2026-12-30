@@ -1228,6 +1228,10 @@ try {
       const saveBox=await pg.locator('[data-packing-save]').boundingBox(),storageBox=await pg.locator('[data-packing-storage]').boundingBox();
       assert.ok(storageBox&&saveBox&&storageBox.x+storageBox.width<=saveBox.x+1&&Math.abs(storageBox.y+storageBox.height/2-saveBox.y-saveBox.height/2)<=2,'Warehouse left of Apply on the same second header row '+width+': '+JSON.stringify({saveBox,storageBox}));
       assert.equal(await pg.locator('[data-packing-storage]').evaluate(node=>Boolean(node.closest('[data-v2-q-header]'))),true);
+      if(width<768){
+        const toolbarBox=await pg.locator('[data-packing-save]').locator('..').boundingBox();
+        assert.ok(saveBox.width>=111&&saveBox.width<=140&&Math.abs(toolbarBox.x+toolbarBox.width-saveBox.x-saveBox.width)<=2&&saveBox.x-storageBox.x-storageBox.width<=16,'Compact right-aligned Apply and adjacent warehouse '+width+': '+JSON.stringify({saveBox,storageBox,toolbarBox}));
+      }
       await screenshot(pg,'empty',width);
       await editor.locator('[name="packingName"]').fill('Анапа - тест');
       await editor.locator('[data-packing-add-client]').click();

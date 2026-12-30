@@ -2993,3 +2993,9 @@ html.keyboard-open{--ui-order-end-clearance:var(--v2-z-body-section-gap,20px)}
 .v2-app--workspace .inventory-stocktake-q [data-packing-totals] .packing-quantity-field input[type="number"]{box-sizing:border-box;height:36px;min-height:36px;max-height:36px;width:100%;min-width:0;padding:2px 21px 2px 3px;text-align:right;font-size:16px;line-height:20px;appearance:textfield;-webkit-appearance:none}
 .v2-app--workspace .inventory-stocktake-q [data-packing-totals] .packing-quantity-field input::-webkit-inner-spin-button,.v2-app--workspace .inventory-stocktake-q [data-packing-totals] .packing-quantity-field input::-webkit-outer-spin-button{appearance:none;margin:0}
 .v2-app--workspace .inventory-stocktake-q [data-packing-totals] .packing-quantity-field>small{position:absolute;right:3px;top:50%;transform:translateY(-50%);pointer-events:none;color:var(--text-secondary);font-size:11px;white-space:nowrap}
+
+/* Packing Q: the warehouse pictogram and the standard compact action stay together at the right. */
+@media (max-width:767px), (max-height:599px){
+ .v2-app--workspace .inventory-stocktake-q [data-v2-q-header] .desktop-q-toolbar:has(>[data-packing-storage]){justify-content:flex-end;gap:var(--v2-surface-header-spacing);flex-wrap:nowrap}
+ .v2-app--workspace .inventory-stocktake-q [data-v2-q-header] .desktop-q-toolbar>[data-packing-save].ui-button{box-sizing:border-box;flex:0 0 auto;width:max-content;min-width:112px;max-width:100%;margin:0;padding:0 12px;white-space:nowrap}
+}
