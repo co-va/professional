@@ -1176,7 +1176,7 @@ try {
       {id:'smoke-past-other-space',workplaceId:'packing-space-b',date:'2026-12-01',from:'10:00',to:'11:00',person:{key:'smoke-movement-person',name:'Тестовый клиент'},procedures:[{id:'packing-b-service',name:'Московская услуга'}],consumableTemplates:[{procedureId:'packing-b-service',groups:[{name:'Другая услуга',items:[{itemId:'smoke-stock-a',quantity:80,unit:'г'}]}]}]},
     ];
     const packingDye=smokeStock.items.find(i=>i.itemId==='smoke-stock-a'),originalPackingDye=JSON.parse(JSON.stringify(packingDye));
-    const liquid={itemId:'smoke-packing-liquid',shortName:'Жид-6V',name:'Полное название жидкого красителя',catalogName:'Название из каталога',code:'PACK-LIQUID',unit:'г',consumeUnit:'г',receiptUnit:'шт.',grossWeight:107,tareWeight:20,locationBalances:[]};smokeStock.items.push(liquid);
+    const liquid={itemId:'smoke-packing-liquid',shortName:'Жид-6V',name:'Полное название жидкого красителя',catalogName:'Название из каталога',code:'PACK-LIQUID',position:3,balance:0,unit:'г',consumeUnit:'г',receiptUnit:'шт.',grossWeight:107,tareWeight:20,locationBalances:[]};smokeStock.items.push(liquid);
     const choose=async (pg,name,value)=>{
       const trigger=pg.locator('[name="'+name+'"]').locator('..').locator('[data-ui-select-trigger]');
       await trigger.click();
@@ -1218,16 +1218,7 @@ try {
       }
       const sentinel=shell.locator('[data-v2-secondary-item="packing"]');
       if(!await sentinel.isVisible())await shell.locator('[data-v2-root-item="inventory"]').click();
-      // The synthetic welcome overlay can arrive after opening the mobile deck.
-      // Dismiss only the same top fixture overlay already dismissed above; an
-      // unrelated failure without that overlay remains a failure.
-      for(let attempt=0;;attempt++){
-        for(const node of (await welcome.all()).reverse()){
-          console.log('Packing startup top notice: '+(await node.innerText()).slice(0,200));
-          await node.evaluate(n=>n.v2Close?.());
-        }
-        try{await sentinel.click({timeout:3000});break}catch(error){if(attempt>=2||!await welcome.count())throw error;}
-      }
+      await sentinel.click();
       await pg.getByText('Планы не найдены',{exact:true}).waitFor();
       await pg.locator('[data-packing-new]:visible').click();
       const editor=pg.locator('[data-packing-editor]');
