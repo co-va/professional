@@ -1225,11 +1225,13 @@ try {
       assert.equal(await pg.locator('[data-packing-save]').evaluate(node=>Boolean(node.closest('[data-v2-q-header]'))),true);
       assert.equal(await editor.locator('[name="packingFrom"],[name="packingTo"],[name="packingProcedure"],[name="packingWorkplace"],[name="packingStorage"]').count(),0);
       assert.equal(await editor.locator('[data-packing-add-client]').isDisabled(),false);
-      const saveBox=await pg.locator('[data-packing-save]').boundingBox(),storageBox=await pg.locator('[data-packing-storage]').boundingBox();
+      // Wait until the Q slide-in is actually within the viewport, then take all
+      // coordinates together in one layout read (not during three animation frames).
+      await pg.waitForFunction(()=>{const n=document.querySelector('[data-packing-save]');if(!n)return false;const r=n.getBoundingClientRect();return r.left>=0&&r.right<=window.innerWidth+1;});
+      const {saveBox,storageBox,toolbarBox}=await pg.locator('[data-packing-save]').evaluate(node=>{const box=n=>{const r=n.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height}};return {saveBox:box(node),storageBox:box(node.parentElement.querySelector('[data-packing-storage]')),toolbarBox:box(node.parentElement)}});
       assert.ok(storageBox&&saveBox&&storageBox.x+storageBox.width<=saveBox.x+1&&Math.abs(storageBox.y+storageBox.height/2-saveBox.y-saveBox.height/2)<=2,'Warehouse left of Apply on the same second header row '+width+': '+JSON.stringify({saveBox,storageBox}));
       assert.equal(await pg.locator('[data-packing-storage]').evaluate(node=>Boolean(node.closest('[data-v2-q-header]'))),true);
       if(width<768){
-        const toolbarBox=await pg.locator('[data-packing-save]').locator('..').boundingBox();
         assert.ok(saveBox.width>=85&&saveBox.width<=140&&Math.abs(toolbarBox.x+toolbarBox.width-saveBox.x-saveBox.width)<=2&&saveBox.x-storageBox.x-storageBox.width<=16,'Compact right-aligned Apply and adjacent warehouse '+width+': '+JSON.stringify({saveBox,storageBox,toolbarBox}));
       }
       await screenshot(pg,'empty',width);
