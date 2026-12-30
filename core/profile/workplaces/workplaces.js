@@ -1,4 +1,4 @@
-import { actionBlock, button, compactButton, openNotice, collectLinks, colorPicker, escapeHtml, field, initColorPickers, initLinks, initTimePickers, links, mountModal, modal, phoneField, select, textareaField, timePicker } from '../../../ui/ui.js';
+import { actionBlock, button, compactButton, openNotice, collectLinks, colorPicker, datePicker, initDatePickers, escapeHtml, field, initColorPickers, initLinks, initTimePickers, links, mountModal, modal, phoneField, select, textareaField, timePicker } from '../../../ui/ui.js';
 import { compactCheck } from '../../../ui/selection/check-list.js';
 import { moveQFormSave } from '../../../ui/v2/z-layout.js';
 import { isV2DesktopWorkspace } from '../../../ui/v2/geometry.js';
@@ -84,6 +84,14 @@ export function workplaceForm(existing=null){
         ${compactCheck({label:'Перенос записи',checked:bookingRules.allowClientRescheduling,data:'data-workplace-booking-reschedule'})}` : ''}
       </div>
     </div>
+    ${bookingRules ? `<section class="form-grid" data-workplace-preliminary>
+      <input type="hidden" name="workplacePreliminaryEnabled" value="${bookingRules.preliminaryEnabled?'true':'false'}">
+      ${compactCheck({label:'Предварительная запись',checked:bookingRules.preliminaryEnabled,data:'data-workplace-preliminary-toggle'})}
+      <div class="form-grid form-grid--two" data-workplace-preliminary-period ${bookingRules.preliminaryEnabled?'':'hidden'}>
+        ${datePicker({label:'С',name:'workplacePreliminaryFrom',value:bookingRules.preliminaryFrom,allowClear:true})}
+        ${datePicker({label:'По',name:'workplacePreliminaryTo',value:bookingRules.preliminaryTo,allowClear:true})}
+      </div>
+    </section>` : ''}
     ${links({links:w.links||[],name:'workplace-links',label:'Ссылки',compact:true,addInHeader:true})}
     ${textareaField({label:'О рабочем пространстве',name:'workplaceAbout',value:w.about||'',placeholder:'Коротко о рабочем пространстве'})}
     <div class="form-error" data-workplace-error></div>
@@ -116,6 +124,9 @@ function collectWorkplaceForm(root,existing){
       preferredSlotStep:Number(data.get('workplaceBookingSlotStep')),
       allowClientCancellation:data.get('workplaceAllowCancellation')==='true',
       allowClientRescheduling:data.get('workplaceAllowRescheduling')==='true',
+      preliminaryEnabled:data.get('workplacePreliminaryEnabled')==='true',
+      preliminaryFrom:data.get('workplacePreliminaryFrom'),
+      preliminaryTo:data.get('workplacePreliminaryTo'),
     }):null,
     item:{
       key:existing?.key||form.dataset.workplaceDraftKey||(form.dataset.workplaceDraftKey=crypto.randomUUID()),
@@ -145,6 +156,10 @@ async function saveWorkplace(root,existing,onDone){
   const {valid,item,bookingRules}=collectWorkplaceForm(root,existing);
   const error=root.querySelector('[data-workplace-error]');
   if(!valid){if(error)error.textContent='Название, город и цвет обязательны.';return false}
+  if(bookingRules?.preliminaryEnabled){
+    const from=bookingRules.preliminaryFrom,to=bookingRules.preliminaryTo;
+    if(!from||!to||from>to||(Date.parse(to)-Date.parse(from))/86400000>366){if(error)error.textContent='Укажите период предварительной записи (до 367 дней).';return false;}
+  }
   try{
     const saved=await upsertWorkplace(item);
     if(!saved)throw Error('Сервер не подтвердил рабочее пространство.');
@@ -164,6 +179,11 @@ export function bindWorkplaceForm(root,existing=null,{onSaved=()=>{},onDeleted=(
   if(root.querySelector('[data-color-picker]'))initColorPickers(root);
   if(root.querySelector('[data-time-picker]'))initTimePickers(root);
   initLinks(root);
+  initDatePickers(root);
+  form.querySelector('[data-workplace-preliminary-toggle]')?.addEventListener('change',event=>{
+    setWorkplaceDraft(root,'workplacePreliminaryEnabled',event.currentTarget.checked?'true':'false');
+    const period=form.querySelector('[data-workplace-preliminary-period]');if(period)period.hidden=!event.currentTarget.checked;
+  });
 
   // The visible checkbox is part of the Q draft: one Save commits all workplace fields.
   // Keep the existing hidden API field as the single form-data source.

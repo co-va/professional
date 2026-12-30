@@ -24,7 +24,7 @@ import {
 const MODE_SELF = 'self';
 const MODE_OTHER = 'other';
 const MODE_JOINT = 'joint';
-const DRAFT_VERSION = 2;
+const DRAFT_VERSION = 3;
 const DRAFT_TTL = 24 * 60 * 60 * 1000;
 
 function text(value) {
@@ -96,6 +96,9 @@ function draftSnapshot(state, exited = state.exited) {
     savedAt: Date.now(),
     tenantId: state.tenantId,
     lockedWorkplaceKey: state.lockedWorkplaceKey,
+    preliminaryToken: state.preliminaryToken,
+    preliminary: state.preliminary,
+    requestKey: state.requestKey,
     workplaceKey: state.workplaceKey,
     mode: state.mode,
     booker: { ...state.booker },
@@ -130,7 +133,9 @@ function clearDraft() {
 function restoreDraft(state) {
   const draft = draftState().covaBookingDraft;
   if (!draft || Number(draft.version) !== DRAFT_VERSION) return false;
-  if (text(draft.tenantId) !== state.tenantId || text(draft.lockedWorkplaceKey) !== state.lockedWorkplaceKey) return false;
+  if (text(draft.tenantId) !== state.tenantId || text(draft.lockedWorkplaceKey) !== state.lockedWorkplaceKey || text(draft.preliminaryToken)!==state.preliminaryToken) return false;
+  state.requestKey=text(draft.requestKey)||state.requestKey;
+  state.preliminary=draft.preliminary===true;
   if (Date.now() - Number(draft.savedAt || 0) > DRAFT_TTL) {
     clearDraft();
     return false;
@@ -189,6 +194,7 @@ function newParticipant(state, seed = {}) {
 }
 
 function resetAfterServices(state) {
+  state.preliminary=false;
   state.date = '';
   state.from = '';
   state.to = '';
@@ -380,7 +386,7 @@ function showExit(state) {
 }
 
 function workplaceHasSchedule(state, workplaceKey) {
-  return getBookingWorkingDates(state.context, workplaceKey).length > 0;
+  return getBookingWorkingDates(state.context, workplaceKey).length > 0 || preliminaryDates(state,workplaceKey).length>0;
 }
 
 function renderWorkplace(state) {
@@ -609,10 +615,15 @@ function renderServices(state) {
   render();
 }
 
+function preliminaryDates(state, workplaceKey=state.workplaceKey) {
+  if(state.preliminaryToken)return [];
+  const dates=state.context?.preliminaryDates?.[workplaceKey];
+  return Array.isArray(dates)?dates:[];
+}
 function availableDates(state) {
   const duration = totalDuration(state);
   if (duration <= 0) return [];
-  return getBookingWorkingDates(state.context, state.workplaceKey).filter((date) => getBookingSlots(state.context, {
+  return getBookingWorkingDates(state.context, state.workplaceKey).filter(date=>!state.preliminaryPeriod || (date>=state.preliminaryPeriod.from&&date<=state.preliminaryPeriod.to)).filter((date) => getBookingSlots(state.context, {
     workplaceKey: state.workplaceKey,
     date,
     duration,
@@ -621,35 +632,37 @@ function availableDates(state) {
 }
 
 function renderDate(state) {
-  const dates = availableDates(state);
+  const actual = availableDates(state);
+  const preliminary=preliminaryDates(state);
+  const dates=[...new Set([...actual,...preliminary])].sort();
   const allowed = new Set(dates);
   if (state.date && !allowed.has(state.date)) {
     state.date = '';
     resetAfterDate(state);
   }
   const host = renderFrame(state, {
-    title: 'Дата',
+    title: preliminary.length&&!actual.length ? 'Предварительная запись' : 'Дата',
     body: dates.length ? '<div data-booking-calendar></div>' : emptyState('Нет доступных дат', 'Для выбранных услуг пока нет свободного времени.'),
-    action: actionBlock(button('Далее', { data: 'data-booking-date-next', disabled: !state.date })),
     back: state.history.length > 0,
   });
   const calendarHost = host?.querySelector('[data-booking-calendar]');
   if (calendarHost) {
+    const month=new Date((state.date||dates[0])+'T00:00:00');
     initCalendar(calendarHost, {
+      month:new Date(month.getFullYear(),month.getMonth(),1),
       workingDates: dates,
       selectedValue: state.date,
+      renderDateContent:({dateKey})=>actual.length&&preliminary.includes(dateKey)?'Предв.':'',
       onDateSelect: (date) => {
         if (!allowed.has(date)) return;
         state.date = date;
+        state.preliminary = !actual.includes(date) && preliminary.includes(date);
         resetAfterDate(state);
         persistDraft(state);
-        renderDate(state);
+        go(state, {kind:state.preliminary?(state.personStatus.pdnActive?'preview':'consents'):'time'});
       },
     });
   }
-  host?.querySelector('[data-booking-date-next]')?.addEventListener('click', () => {
-    if (state.date) go(state, { kind: 'time' });
-  });
 }
 
 function renderTime(state) {
@@ -770,8 +783,8 @@ function previewMarkup(state) {
   return `<div class="booking-summary">
     ${participantBlocks}
     <dl>
-      <div><dt>Дата</dt><dd>${escapeHtml(formatDate(state.date))}</dd></div>
-      <div><dt>Начало</dt><dd>${escapeHtml(state.from)}</dd></div>
+      <div><dt>${state.preliminary?'Желаемая дата':'Дата'}</dt><dd>${escapeHtml(formatDate(state.date))}</dd></div>
+      ${state.preliminary?'':`<div><dt>Начало</dt><dd>${escapeHtml(state.from)}</dd></div>`}
       ${total}
     </dl>
     <section class="booking-summary__booker"><strong>${escapeHtml(state.booker.name)}</strong>${bookerPhone ? `<div>${escapeHtml(bookerPhone)}</div>` : ''}</section>
@@ -789,17 +802,25 @@ function consentFacts(state) {
 
 async function confirmBooking(state, action) {
   if (!action || action.dataset.bookingBusy === 'true') return;
+  if(state.preliminary){
+    const input=flowHost(state)?.querySelector('[name=preliminaryEmail]');
+    if(input)state.booker.email=text(input.value);
+    if(!/^\S+@\S+\.\S+$/.test(state.booker.email)){openNotice({title:'Укажите email',message:'На этот email придёт приглашение выбрать дату и время.'});return;}
+    persistDraft(state);
+  }
   action.dataset.bookingBusy = 'true';
   action.disabled = true;
   action.setAttribute('aria-busy', 'true');
   action.textContent = 'Записываем…';
   try {
     const result = await jsonRequest(
-      `/online-booking/${encodeURIComponent(state.tenantId)}/confirm`,
+      `/online-booking/${encodeURIComponent(state.tenantId)}/${state.preliminary?'preliminary':'confirm'}`,
       {
         method: 'POST',
         body: JSON.stringify({
           workplaceKey: state.workplaceKey,
+          requestKey: state.requestKey,
+          ...(state.preliminaryToken?{preliminaryToken:state.preliminaryToken}:{}),
           date: state.date,
           from: state.from,
           booker: state.booker,
@@ -844,10 +865,10 @@ async function confirmBooking(state, action) {
       await refreshContext(state).catch(() => {});
       state.from = '';
       state.to = '';
-      state.current = { kind: 'time', index: 0 };
+      state.current = { kind: state.preliminary?'date':'time', index: 0 };
       state.history = state.history.filter((step) => !['time', 'consents', 'preview'].includes(step.kind));
       persistDraft(state);
-      openNotice({ title: 'Время недоступно', message: message || 'Выбранное время уже занято. Выберите другое.' });
+      openNotice({ title: state.preliminary?'Дата недоступна':'Время недоступно', message: message || 'Выберите другую дату или время.' });
       renderCurrent(state);
       return;
     }
@@ -863,9 +884,9 @@ async function confirmBooking(state, action) {
 
 function renderPreview(state) {
   const host = renderFrame(state, {
-    title: 'Запись',
-    body: previewMarkup(state),
-    action: actionBlock(button('Подтвердить запись', { data: 'data-booking-confirm' })),
+    title: state.preliminary?'Предварительная запись':'Запись',
+    body: previewMarkup(state)+(state.preliminary?`<p>Время пока не резервируется. Когда рабочие даты откроются, мы пришлём приглашение.</p>${field({label:'Email',name:'preliminaryEmail',type:'email',value:state.booker.email,required:true})}`:''),
+    action: actionBlock(button(state.preliminary?'Подтвердить предварительную запись':'Подтвердить запись', { data: 'data-booking-confirm' })),
     back: state.history.length > 0,
   });
   host?.querySelector('[data-booking-confirm]')?.addEventListener('click', (event) => {
@@ -895,8 +916,8 @@ function renderExit(state) {
 
 function renderSuccess(state) {
   const host = renderFrame(state, {
-    title: 'Запись подтверждена',
-    body: `${previewMarkup(state)}<p class="booking-flow__app-note">В приложении можно видеть свои записи и управлять ими.</p>`,
+    title: state.preliminary?'Предварительная запись принята':'Запись подтверждена',
+    body: `${previewMarkup(state)}<p class="booking-flow__app-note">${state.preliminary?'Когда рабочие даты откроются, мы пришлём приглашение выбрать дату и время.':'В приложении можно видеть свои записи и управлять ими.'}</p>`,
     action: actionBlock(button('Открыть приложение', { variant: 'secondary', data: 'data-booking-open-app' })),
     back: false,
   });
@@ -927,10 +948,15 @@ export async function renderAccess(root, {
   procedureIds = [],
   routeProfileSlug = '',
   routeWorkplaceSlug = '',
+  preliminaryToken = '',
 } = {}) {
   const state = {
     tenantId: text(tenantId),
     lockedWorkplaceKey: text(workplaceKey),
+    preliminaryToken:text(preliminaryToken),
+    preliminary:false,
+    preliminaryPeriod:null,
+    requestKey:crypto.randomUUID(),
     directRoute: { profileSlug: text(routeProfileSlug), workplaceSlug: text(routeWorkplaceSlug) },
     repeatProcedureIds: [...new Set((Array.isArray(procedureIds) ? procedureIds : []).map(text).filter(Boolean))],
     context: {},
@@ -964,7 +990,20 @@ export async function renderAccess(root, {
 
   root.innerHTML = '';
   const restored = restoreDraft(state);
-  if (!restored) {
+  if(state.preliminaryToken){
+    try{
+      const saved=await jsonRequest(`/online-booking/${encodeURIComponent(state.tenantId)}/preliminary/resume`,{method:'POST',body:JSON.stringify({token:state.preliminaryToken})});
+      if(saved.workplaceKey!==state.lockedWorkplaceKey)throw Error('Ссылка недействительна');
+      state.preliminaryPeriod={from:saved.periodFrom,to:saved.periodTo};
+      state.preliminary=false;
+      if(!restored){
+        state.workplaceKey=saved.workplaceKey;state.mode=saved.mode;state.booker=saved.booker;
+        state.participants=saved.participants;state.participantSequence=state.participants.length+1;
+        state.current={kind:'services',index:0};state.resumeStep=cloneStep(state.current);state.history=[];
+      }
+      await prepareBooking(state);
+    }catch(error){root.innerHTML=emptyState('Запись недоступна',text(error.message));return()=>{};}
+  } else if (!restored) {
     state.current = initialStep();
     state.resumeStep = cloneStep(state.current);
     setMode(state, MODE_SELF);
