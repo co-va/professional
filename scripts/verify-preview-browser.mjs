@@ -1218,7 +1218,16 @@ try {
       }
       const sentinel=shell.locator('[data-v2-secondary-item="packing"]');
       if(!await sentinel.isVisible())await shell.locator('[data-v2-root-item="inventory"]').click();
-      await sentinel.click();
+      // The synthetic welcome overlay can arrive after opening the mobile deck.
+      // Dismiss only the same top fixture overlay already dismissed above; an
+      // unrelated failure without that overlay remains a failure.
+      for(let attempt=0;;attempt++){
+        for(const node of (await welcome.all()).reverse()){
+          console.log('Packing startup top notice: '+(await node.innerText()).slice(0,200));
+          await node.evaluate(n=>n.v2Close?.());
+        }
+        try{await sentinel.click({timeout:3000});break}catch(error){if(attempt>=2||!await welcome.count())throw error;}
+      }
       await pg.getByText('Планы не найдены',{exact:true}).waitFor();
       await pg.locator('[data-packing-new]:visible').click();
       const editor=pg.locator('[data-packing-editor]');
@@ -1348,7 +1357,7 @@ try {
       assert.equal(await pg.locator('[data-ui-selector] [data-ui-select-option] small').count(),0);
       await pg.locator('[data-ui-selector-search]').fill('PACK-LIQUID');
       const replacement=pg.locator('[data-ui-selector] [data-ui-select-option][data-value="smoke-packing-liquid"]');
-      assert.equal(await replacement.innerText(),'Жид-6V');
+      assert.equal((await replacement.innerText()).trim(),'Жид-6V');
       await replacement.click();
       assert.equal(await editor.locator('[data-packing-replace-product="smoke-stock-a"]').count(),0);
       assert.equal(await editor.locator('[data-packing-collect="smoke-packing-liquid"]').textContent(),'40 г');

@@ -1,6 +1,6 @@
 import { inventoryDesktop, inventoryDesktopHeader, inventoryDesktopFilter, inventoryDesktopSort, inventoryTable, inventoryRowButton, bindInventoryTableRows } from './desktop.js';
 import { actionBlock, button, compactButton, emptyState, escapeHtml, field, modal, mountModal, page, select, setV2ZHeaderRows, workspaceHeaderContext } from '../../ui/ui.js';
-import { openSelector } from '../../ui/selectors/index.js';
+import { openSelectorAt } from '../../ui/selectors/index.js';
 import { compactCheck } from '../../ui/selection/check-list.js';
 import { CONSUMABLES_ICON } from '../../ui/buttons/index.js';
 import { openRecordConsumptionEditor } from '../records/consumables.js';
@@ -127,7 +127,7 @@ function openPackingEditor(current,onSaved){
     const input=host.querySelector('[name="packingProduct"]'),trigger=host.querySelector('button[data-packing-add-extra]');
     if(!input||!trigger)return;
     input.value=id;
-    openSelector(trigger,anchor);
+    openSelectorAt(trigger,anchor);
   };
   const replaceProduct=(sourceId,targetId)=>{
     if(sourceId===targetId)return;

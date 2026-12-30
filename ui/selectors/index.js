@@ -111,7 +111,7 @@ function ensureSelectorEvents() {
   });
 }
 
-export function openSelector(trigger,anchor=trigger) {
+function openSelector(trigger,anchor=trigger) {
   document.querySelectorAll('[data-ui-selector]').forEach(closeSelector);
 
   const inputId = trigger.dataset.inputId;
@@ -164,6 +164,9 @@ export function openSelector(trigger,anchor=trigger) {
   }
 }
 
+
+/** Open the same selector from a row rather than its persistent trigger. */
+export function openSelectorAt(trigger,anchor){return openSelector(trigger,anchor);}
 
 /** Shared presentation for all selectors, independent of selection cardinality. */
 function selectorControl({ value = '', meta = '', indicatorColor = '', attributes = '' } = {}) {
