@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { recipeChoices, normalizeRecipe, upcomingRows, addPlannedClient, packingTotals, latestExpectedClient, groupPackingClients, addExpectedClients, mergeBookedClients, recipeGroups, packingPackage, packingReserve, packingBreakdown, packingPackedRows, packingPackedFields, packingCoverage, packingClientVisits } from '../../core/inventory/packing-plan-model.js';
+import { recipeChoices, normalizeRecipe, upcomingRows, addPlannedClient, packingTotals, latestExpectedClient, groupPackingClients, addExpectedClients, mergeBookedClients, recipeGroups, packingPackage, packingReserve, packingBreakdown, packingPackedRows, packingPackedFields, packingCoverage, packingClientVisits, packingMeasure } from '../../core/inventory/packing-plan-model.js';
 const stock=[{itemId:'dye',name:'8RB',unit:'г',thresholdUnit:'шт.',thresholdStockFactor:60,receiptUnit:'шт.',netPackageWeight:60,locationBalances:[{locationId:'anapa',balance:20}]}];
 const recipe={itemId:'dye',quantity:45,unit:'г'};
 const history=[{id:'old',date:'2026-10-12',person:{key:'p1'},consumableTemplates:[{procedureId:'colour',groups:[{items:[recipe]}]}]},{id:'other',date:'2026-11-12',person:{key:'p2'},consumableTemplates:[{procedureId:'colour',groups:[{items:[recipe]}]}]}];
@@ -58,3 +58,20 @@ assert.equal(packingTotals({packed:packingPackedRows(dye,'','')},stock).rows.len
 assert.deepEqual(packingPackedFields(dye,[{itemId:'dye',quantity:80,unit:'г'}]),{count:0,loose:80,countUnit:'шт.',looseUnit:'г'});
 assert.throws(()=>packingPackedRows(dye,-1,0));
 assert.deepEqual(packingClientVisits(groupedHistory,[{id:'colour'}],['p1'],'2026-12-27').map(r=>r.id),['relevant']);
+
+const pieceDye={itemId:'6v',name:'Кр-6V',unit:'шт.',consumeUnit:'г',receiptUnit:'шт.',nominalUnit:'г',nominalQuantity:85,grossWeight:100,tareWeight:15,conversionRules:[{unit:'г',stockPerUnit:1/85}],locationBalances:[{locationId:'anapa',balance:0.1}]};
+const pieceRecipe={clients:[{recipeItems:[{itemId:'6v',quantity:15,unit:'г'}]}]};
+assert.equal(packingMeasure(pieceDye).unit,'г');
+let dyeRow=packingTotals(pieceRecipe,[pieceDye]).rows[0];
+assert.equal(dyeRow.unit,'г');assert.equal(dyeRow.forecast,15);assert.equal(dyeRow.collect,15);
+assert.deepEqual(dyeRow.coverage,{value:-15,state:'short'});
+assert.deepEqual(dyeRow.packedFields,{count:0,loose:0,countUnit:'шт.',looseUnit:'г'});
+const pieceDyePacked=packingPackedRows(pieceDye,1,20);
+assert.deepEqual(pieceDyePacked,[{itemId:'6v',quantity:1,unit:'шт.'},{itemId:'6v',quantity:20,unit:'г'}]);
+dyeRow=packingTotals({...pieceRecipe,packed:pieceDyePacked},[pieceDye]).rows[0];
+assert.equal(dyeRow.gathered,105);assert.deepEqual(dyeRow.coverage,{value:105,state:'surplus'});
+assert.deepEqual(dyeRow.packedFields,{count:1,loose:20,countUnit:'шт.',looseUnit:'г'});
+assert.equal(packingTotals({...pieceRecipe,storageLocationId:'anapa'},[pieceDye]).rows[0].collect,6.5);
+assert.deepEqual(packingPackedFields(pieceDye,[{itemId:'6v',quantity:0.176,unit:'шт.'}]),{count:0,loose:14.96,countUnit:'шт.',looseUnit:'г'});
+assert.equal(packingMeasure({unit:'шт.',consumeUnit:'г',receiptUnit:'шт.'}).unit,'шт.','No invented conversion');
+assert.deepEqual(packingPackedRows({itemId:'piece',unit:'шт.'},2,''),[{itemId:'piece',quantity:2,unit:'шт.'}]);

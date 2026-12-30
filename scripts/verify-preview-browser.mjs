@@ -1175,7 +1175,7 @@ try {
       {id:'smoke-packing-visit',workplaceId:'packing-space-a',date:'2027-12-29',from:'10:00',to:'11:00',person:{key:'smoke-movement-person',name:'Тестовый клиент'},procedures:[{id:'smoke-movement-procedure',name:'Тестовая процедура'}],consumableTemplates:[{procedureId:'smoke-movement-procedure',groups:[{name:'Будущая',items:[{itemId:'smoke-stock-a',quantity:99,unit:'г'}]}]}]},
       {id:'smoke-past-other-space',workplaceId:'packing-space-b',date:'2026-12-01',from:'10:00',to:'11:00',person:{key:'smoke-movement-person',name:'Тестовый клиент'},procedures:[{id:'packing-b-service',name:'Московская услуга'}],consumableTemplates:[{procedureId:'packing-b-service',groups:[{name:'Другая услуга',items:[{itemId:'smoke-stock-a',quantity:80,unit:'г'}]}]}]},
     ];
-    const stockBefore=JSON.stringify(smokeStock);
+    const packingDye=smokeStock.items.find(i=>i.itemId==='smoke-stock-a'),originalPackingDye=JSON.parse(JSON.stringify(packingDye));
     const choose=async (pg,name,value)=>{
       const trigger=pg.locator('[name="'+name+'"]').locator('..').locator('[data-ui-select-trigger]');
       await trigger.click();
@@ -1189,6 +1189,9 @@ try {
       packingPlans=[];packingWriteViolations=[];
       const pg=await browser.newPage({serviceWorkers:'block',viewport});
       const width=viewport.width;
+      // Same recipe in grams on a stock card accounted in pieces (Кр-6V case).
+      if(width===390)Object.assign(packingDye,{unit:'шт.',consumeUnit:'г',balance:2,conversionRules:[{unit:'г',stockPerUnit:1/60}],locationBalances:[{locationId:'smoke-storage',balance:2,containerCount:2}]});
+      const stockBefore=JSON.stringify(smokeStock);
       const packingErrors=[];
       pg.on('pageerror',e=>packingErrors.push(e.message));
       await installLocalUuid(pg);
@@ -1346,6 +1349,7 @@ try {
       assert.deepEqual(packingWriteViolations,[],'No actual record or warehouse write');
       assert.deepEqual(packingErrors,[]);
       await pg.close();
+      Object.assign(packingDye,originalPackingDye);
       console.log('PASS: Packing client list, date selection, no-history/manual shared editor, compact two-field packing, coverage and no mutation '+width+'px');
     }
     journalTestPeople=previousPackingPeople;journalTestRecords=previousPackingRecords;journalWorkplaces=previousPackingPlaces;journalTestProcedures=previousPackingProcedures;registrySource=previousPackingRegistrySource;registryOverride=previousPackingRegistryOverride;packingFixture=false;packingPlans=[];
