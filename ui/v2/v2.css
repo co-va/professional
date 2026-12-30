@@ -2993,6 +2993,7 @@ html.keyboard-open{--ui-order-end-clearance:var(--v2-z-body-section-gap,20px)}
 .v2-app--workspace .inventory-stocktake-q [data-packing-totals] .packing-quantity-field>small{position:absolute;right:3px;top:50%;transform:translateY(-50%);pointer-events:none;color:var(--text-secondary);font-size:11px;white-space:nowrap}
 
 /* Shared opt-in Q leading icon and standard table reorder interaction. */
+.v2-app--workspace .ui-data-table--compact tbody[data-ui-table-reorder].list-entries{display:table-row-group;gap:0}
 .v2-app--workspace [data-q-compact-header] [data-q-primary-leading]>.desktop-q-leading-icon{order:-1}
 .v2-app--workspace .ui-data-table--compact tbody[data-ui-table-reorder] .list-entry__reorder-handle{width:var(--ui-compact-size);height:var(--ui-compact-size);margin:0 auto}
 .v2-app--workspace .ui-data-table--compact tbody[data-ui-table-reorder] tr.is-reordering{position:relative;z-index:4;transform:translateY(var(--list-entry-drag-y,0px));pointer-events:none;background:var(--white)}
