@@ -78,7 +78,7 @@ function openPackingEditor(current,onSaved){
     host.querySelector('[data-packing-client-count]').textContent=groups.length?' · '+groups.length:'';
     clients.innerHTML=groups.length?inventoryTable(groups,[
       {key:'name',label:'Клиент',render:group=>'<button type="button" class="stock-mobile-identity" data-packing-client-expenses="'+escapeHtml(group.key)+'" aria-label="'+escapeHtml(group.personName)+'"><strong>'+escapeHtml(group.personName)+'</strong><span class="ui-list__secondary">'+escapeHtml(materialCount(group.rows)?[...new Set(group.rows.filter(row=>row.recipeItems.length).map(row=>row.procedureName).filter(Boolean))].join(', ')+' · '+materialCount(group.rows)+' поз.':'Рецепта пока нет')+'</span></button>'},
-      {key:'actions',label:'',width:64,render:group=>'<div class="ui-header-actions ui-header-actions--end"><span data-packing-client-icon aria-hidden="true">'+CONSUMABLES_ICON+'</span>'+
+      {key:'actions',label:'',width:72,render:group=>'<div class="ui-header-actions ui-header-actions--end"><span data-packing-client-icon aria-hidden="true">'+CONSUMABLES_ICON+'</span>'+
         removeButton('data-packing-remove-client',escapeHtml(group.key),'Убрать '+group.personName)+'</div>'},
     ],'Клиенты',{columnLayout:true,headerless:!desktop}):'';
     clients.querySelectorAll('tbody tr').forEach(tr=>{tr.dataset.packingClientRow=''});

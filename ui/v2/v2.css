@@ -2975,11 +2975,10 @@ html.keyboard-open{--ui-order-end-clearance:var(--v2-z-body-section-gap,20px)}
 
 /* Комплектация: standard 44px table rows, two actual quantity fields. */
 .v2-app--workspace .inventory-stocktake-q [data-packing-editor] tbody tr:not([data-table-group-level])>td{box-sizing:border-box;height:44px;min-height:44px;max-height:44px;padding:2px 4px;line-height:16px;vertical-align:middle;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.v2-app--workspace .inventory-stocktake-q [data-packing-clients] col[data-table-column="actions"]{width:64px}
+.v2-app--workspace .inventory-stocktake-q [data-packing-clients] col[data-table-column="actions"]{width:72px}
 .v2-app--workspace .inventory-stocktake-q [data-packing-client-row]{cursor:pointer}
 .v2-app--workspace .inventory-stocktake-q [data-packing-client-row] .stock-mobile-identity{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;min-width:0;width:100%;max-height:36px;padding:0;border:0;border-radius:0;background:transparent;color:inherit;text-align:start;line-height:16px}
 .v2-app--workspace .inventory-stocktake-q [data-packing-client-row] .stock-mobile-identity :is(strong,span){display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.v2-app--workspace .inventory-stocktake-q [data-packing-client-row] .ui-header-actions{display:flex;gap:4px;justify-content:flex-end;align-items:center}
 .v2-app--workspace .inventory-stocktake-q [data-packing-client-icon]{display:grid;place-items:center;width:24px;flex-shrink:0}
 .v2-app--workspace .inventory-stocktake-q [data-packing-totals] td[data-table-column="name"]{position:relative}
 .v2-app--workspace .inventory-stocktake-q [data-packing-totals] .packing-product-name{display:flex;align-items:center;height:16px;min-width:0}
