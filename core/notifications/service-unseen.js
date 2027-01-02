@@ -97,26 +97,39 @@ function syncProfessionalListBadge() {
   const state=getServiceUnseenState();
   const preliminary=state.items.filter(item=>item.entityType==='preliminary-booking');
   const desired=new Map();
+  const countText=value=>value>99?'99+':String(value);
   const button=professionalListButton();
-  if(button&&state.total)desired.set(button,{label:` 🔴 ${state.total}`,kind:'list'});
-  // Existing Journal navigation, not a second notification menu.
-  if(preliminary.length)for(const item of document.querySelectorAll('[data-v2-root-item="journal"],[data-v2-card-item="journal"]')){
-    desired.set(item,{label:` 🔴 ${preliminary.length}`,kind:'journal'});
+  if(button&&state.total)desired.set(button,{label:countText(state.total),kind:'list',count:state.total});
+  // Journal entry and existing house picker use the same unread facts.
+  if(state.total)for(const item of document.querySelectorAll('[data-v2-root-item="journal"],[data-v2-card-item="journal"]')){
+    desired.set(item,{label:countText(state.total),kind:'journal',count:state.total});
+  }
+  for(const item of document.querySelectorAll('[data-journal-workplace-choice]')){
+    const count=state.items.filter(notice=>notice.workplaceKey===item.dataset.journalWorkplaceChoice).length;
+    if(count)desired.set(item,{label:countText(count),kind:'workplace',count});
   }
   for(const node of document.querySelectorAll('[data-preliminary-id]')){
-    if(preliminary.some(item=>item.entityId===node.dataset.preliminaryId))desired.set(node,{label:' 🔴',kind:'row'});
+    const count=preliminary.filter(item=>item.entityId===node.dataset.preliminaryId).length;
+    if(count){
+      const target=node.querySelector(':scope > .list-entry__content')||node;
+      desired.set(target,{label:countText(count),kind:'row',count});
+    }
   }
   for(const marker of document.querySelectorAll('[data-service-unseen-marker]')){
     if(!desired.has(marker.parentElement))marker.remove();
   }
-  for(const [node,{label,kind}] of desired){
+  for(const [node,{label,kind,count}] of desired){
     let marker=node.querySelector(':scope > [data-service-unseen-marker]');
     if(!marker){
-      marker=document.createElement('small');marker.dataset.serviceUnseenMarker='true';
+      marker=document.createElement('span');marker.dataset.serviceUnseenMarker='true';
       marker.dataset.serviceUnseenKind=kind;
       if(kind==='list')marker.dataset.serviceUnseenListBadge='true';
+      if(kind==='row')marker.className='list-entry__status-mark';
+      marker.setAttribute('role','img');
       node.append(marker);
     }
+    const aria=`Непрочитанных записей: ${count}`;
+    if(marker.getAttribute('aria-label')!==aria){marker.setAttribute('aria-label',aria);marker.title=aria;}
     if(marker.textContent!==label)marker.textContent=label;
   }
 }
@@ -128,28 +141,13 @@ async function markPreliminarySeen(entityId) {
   if(completed.size)publish(getServiceUnseenState().items.filter(item=>!completed.has(item.id)));
 }
 
-function removeSeenLocally(ids) {
-  const seen = new Set(recordIds(ids));
-  const current = getServiceUnseenState().items;
-  const remaining = current.filter((item) => !item.recordIds.some((id) => seen.has(id)));
-  publishServiceUnseen(remaining);
-  syncProfessionalListBadge();
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent('va-tools:service-unseen', { detail: { total: remaining.length, items: remaining } }));
-  }
-}
-
 async function markRecordsSeen(ids) {
-  const values = recordIds(ids);
-  if (!values.length) return;
-  const items = getServiceUnseenState().items.filter((item) => item.recordIds.some((id) => values.includes(id)));
-  if (!items.length) return;
-  try {
-    await Promise.allSettled(items.map((item) => markProfessionalNoticeSeen(item.id)));
-    removeSeenLocally(values);
-  } catch {
-    // Keep the indicator visible for the next retry.
-  }
+  const values=recordIds(ids);
+  if(!values.length)return;
+  const items=getServiceUnseenState().items.filter(item=>item.recordIds.some(id=>values.includes(id)));
+  const completed=new Set();
+  await Promise.all(items.map(async item=>{try{await markProfessionalNoticeSeen(item.id);completed.add(item.id);}catch{}}));
+  if(completed.size)publish(getServiceUnseenState().items.filter(item=>!completed.has(item.id)));
 }
 
 async function showDeletedNotice(rows) {
@@ -228,13 +226,20 @@ export function startServiceUnseenRuntime() {
   const onClick = (event) => {
     const row=event.target.closest?.('[data-preliminary-id]');
     if(row){void markPreliminarySeen(row.dataset.preliminaryId);return;}
+    const record=event.target.closest?.('[data-journal-list-record]');
+    if(record){void markRecordsSeen([record.dataset.journalListRecord]);return;}
     const listButton = event.target.closest?.('[data-view-navigation] [data-view="list"]');
     if (!listButton || !isProfessionalJournalMounted()) return;
     const marker=event.target.closest?.('[data-service-unseen-list-badge]');
     const preliminary=getServiceUnseenState().items.find(item=>item.entityType==='preliminary-booking');
     if(marker&&preliminary){event.preventDefault();event.stopPropagation();window.dispatchEvent(new CustomEvent('professional:preliminary-unseen-open',{detail:preliminary}));return;}
-    const ids = [...unseenRecordIds()];
-    if (ids.length) void markRecordsSeen(ids);
+    // Opening List in another workplace is not reading its unseen records.
+    // The existing List click acknowledges only the records actually in view.
+    queueMicrotask(()=>{
+      const visible=new Set([...document.querySelectorAll('[data-journal-context="professional"] [data-journal-list-record]')].map(row=>row.dataset.journalListRecord));
+      const ids=[...unseenRecordIds()].filter(id=>visible.has(id));
+      if(ids.length)void markRecordsSeen(ids);
+    });
   };
 
   window.addEventListener('va-tools:service-unseen-refresh', onRefresh);

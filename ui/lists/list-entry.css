@@ -65,3 +65,26 @@
 .list-entry__main-action{display:grid;grid-template-columns:minmax(0,1fr) auto;align-self:stretch;align-items:center;gap:8px;min-width:0;border:0;padding:0;background:transparent;color:inherit;text-align:inherit;font:inherit;cursor:pointer}
 
 .list-entry.list-entry--chat .list-entry__text>small{display:block;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal}
+
+/* Unread service notice: use the existing red indicator without changing card
+   rows, tab dimensions or labels. Navigation counts float above the List tab. */
+[data-service-unseen-marker][data-service-unseen-kind]{
+  box-sizing:border-box;min-width:16px;height:16px;padding:0 4px;border-radius:999px;
+  background:var(--v2-danger,#ff1717);color:#fff;font-size:10px;font-weight:700;line-height:1;
+  display:inline-grid;place-items:center;flex:none;white-space:nowrap;vertical-align:middle;
+}
+[data-view-navigation]:has([data-service-unseen-list-badge]){overflow:visible}
+[data-view-navigation] > button[data-view="list"]:has([data-service-unseen-list-badge]){position:relative}
+[data-view-navigation] > button[data-view="list"] > [data-service-unseen-list-badge]{
+  position:absolute;z-index:2;inset-block-start:-6px;inset-inline-end:-3px;
+}
+[data-v2-card-item="journal"] > [data-service-unseen-kind="journal"],
+[data-v2-root-item="journal"] > [data-service-unseen-kind="journal"]{
+  position:absolute;inset-block-start:10px;inset-inline-end:10px;
+}
+[data-journal-workplace-choice]:has(>[data-service-unseen-kind="workplace"]){position:relative;overflow:visible}
+[data-journal-workplace-choice] > [data-service-unseen-kind="workplace"]{position:absolute;inset-block-start:-4px;inset-inline-end:0;z-index:2}
+.list-entry[data-preliminary-id] .list-entry__content > [data-service-unseen-kind="row"]{
+  position:absolute;inset-block-start:13px;inset-inline-end:14px;z-index:2;
+}
+.list-entry[data-preliminary-id] .list-entry__content:has(>[data-service-unseen-kind="row"])>.list-entry__overline{padding-inline-end:22px}
