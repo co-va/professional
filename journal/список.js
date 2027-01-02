@@ -1,9 +1,9 @@
 import { apiRequest } from '../core/auth.js';
-import { openNotice } from '../ui/modals/index.js';
+import { modal, mountModal } from '../ui/modals/index.js';
 import { recordConfirmationMark } from '../ui/record/confirmation-mark.js';
 import { statusMarkMarkup } from '../ui/utils/status-mark.js';
 import { compactCheck } from '../ui/selection/check-list.js';
-import { ALL_WORKPLACES_ID, escapeHtml, v2ListEntries, v2ListEntry, shortDate, dataTable } from '../ui/ui.js';
+import { ALL_WORKPLACES_ID, escapeHtml, v2ListEntries, v2ListEntry, shortDate, dataTable, button, actionBlock } from '../ui/ui.js';
 import { bindWorkplacePager, mobileDayPager } from './mobile-day-pager.js';
 import { indexActiveDDSMovementsBySource } from '../core/finance/read.js';
 import { isV2DesktopWorkspace } from '../ui/v2/geometry.js';
@@ -137,11 +137,52 @@ function preliminaryEntry(value,workplaces,focus){
     subtitle:preliminaryServices(value),rightTop:shortDate(value.date),rightBottom:preliminaryDuration(value)+' мин',fillColor:'#ffffff',
     className:'journal-list-preliminary'+(focus?' journal-list-focus':''),interactive:true,data:`data-journal-list-preliminary="${escapeHtml(value.id)}" data-preliminary-id="${escapeHtml(value.preliminaryId)}"`,aria:'Предварительная запись '+preliminaryTitle(value)});
 }
+function openPreliminaryDetails(root,value,rerender) {
+  const title='Предварительная запись';
+  const details=`${preliminaryTitle(value)} · ${shortDate(value.date)}. ${preliminaryServices(value)}. ${preliminaryDuration(value)} мин. Время ещё не выбрано.`;
+  const deleteButton=button('Удалить',{variant:'delete-outline',className:'ui-button--content-width',data:'data-preliminary-delete',disabled:!value.participantId});
+  const layer=mountModal(document.body,modal(
+    `<div class="modal-title"><p>${escapeHtml(details)}</p></div><div class="record-payment-menu-footer">${deleteButton}</div>`,
+    {title,variant:'q',surface:'app'},
+  ));
+  if(!layer)return;
+  layer.querySelector('[data-preliminary-delete]')?.addEventListener('click',()=>{
+    if(!value.participantId)return;
+    const confirm=mountModal(document.body,modal(
+      `<div class="modal-title"><h2>Удалить?</h2><p>Удалить предварительную запись: ${escapeHtml(preliminaryTitle(value))}?</p></div><p data-preliminary-delete-error role="alert" hidden></p>${actionBlock(button('Удалить',{variant:'critical',data:'data-preliminary-delete-confirm'}))}`,
+      {title:'Удалить',variant:'x',surface:'app'},
+    ));
+    if(!confirm)return;
+    const submit=confirm.querySelector('[data-preliminary-delete-confirm]');
+    submit?.addEventListener('click',async()=>{
+      if(submit.disabled)return;
+      submit.disabled=true;
+      const error=confirm.querySelector('[data-preliminary-delete-error]');
+      try{
+        const response=await apiRequest('/online-booking/owner/preliminary/'+encodeURIComponent(value.preliminaryId)+'/participants/'+encodeURIComponent(value.participantId),{method:'DELETE'});
+        const receipt=await response.json().catch(()=>({}));
+        if(!response.ok)throw Error(receipt.message||'Не удалось удалить предварительную запись');
+        if(receipt.id!==value.preliminaryId||receipt.participantId!==value.participantId||!Number.isInteger(receipt.remaining)||receipt.remaining<0||receipt.deleted!==(receipt.remaining===0))throw Error('Сервер не подтвердил удаление');
+        const cache=preliminaryLoads.get(root);
+        if(cache){
+          cache.epoch++;cache.pending=false;cache.fetchedAt=0;
+          cache.rows=cache.rows.flatMap(row=>{
+            if(row.id!==value.preliminaryId)return [row];
+            const participants=(row.participants||[]).filter(person=>String(person.id)!==value.participantId);
+            return receipt.deleted?[]:[{...row,participants}];
+          });
+        }
+        confirm.v2Close?.();layer.v2Close?.();
+        rerender();window.dispatchEvent(new CustomEvent('va-tools:service-unseen-refresh'));
+      }catch(e){if(error){error.hidden=false;error.textContent=String(e?.message||'Не удалось удалить предварительную запись');}submit.disabled=false;}
+    });
+  });
+}
 function bindListClicks(root, items, rerender, desktop) {
   const preliminary=new Map(items.filter(item=>item.kind==='preliminary').map(item=>[item.value.id,item.value]));
   root.querySelectorAll('[data-journal-list-preliminary]').forEach(node=>node.addEventListener('click',()=>{
     const value=preliminary.get(node.dataset.journalListPreliminary);if(!value)return;
-    openNotice({title:'Предварительная запись',message:`${preliminaryTitle(value)} · ${shortDate(value.date)}. ${preliminaryServices(value)}. ${preliminaryDuration(value)} мин. Время ещё не выбрано.`,action:'Закрыть'});
+    openPreliminaryDetails(root,value,rerender);
   }));
   bindRecordClicks(root, items.filter(item => item.kind === 'record').map(item => item.value));
   root.querySelectorAll('[data-journal-list-event]').forEach(node => node.addEventListener('click', async () => {
@@ -384,20 +425,21 @@ const preliminaryLoads=new WeakMap();
 export function renderJournalList(root, { mode = 'flow', combined = false, workplaceId = ALL_WORKPLACES_ID, workplaceIds = null, query = '', filters = {}, workplacePager = null, selectedRecordIds = null, onRecords = () => {}, preliminaryRows = null } = {}) {
   if(preliminaryRows===null){
     let cache=preliminaryLoads.get(root);
-    if(!cache){cache={rows:[],fetchedAt:0,pending:false,render:null};preliminaryLoads.set(root,cache);}
+    if(!cache){cache={rows:[],fetchedAt:0,pending:false,render:null,epoch:0};preliminaryLoads.set(root,cache);}
     preliminaryRows=cache.rows;
     cache.render=rows=>renderJournalList(root,{mode,combined,workplaceId,workplaceIds,query,filters,workplacePager,selectedRecordIds,onRecords,preliminaryRows:rows});
     if(!cache.pending&&Date.now()-cache.fetchedAt>5000){
-      cache.pending=true;
+      cache.pending=true;const epoch=cache.epoch;
       void apiRequest('/online-booking/owner/preliminary').then(async response=>{
         if(!response.ok)throw Error('Предварительные записи недоступны');return response.json();
       }).then(data=>{
+        if(cache.epoch!==epoch||preliminaryLoads.get(root)!==cache)return;
         const rows=Array.isArray(data.items)?data.items:[];
         const changed=JSON.stringify(rows)!==JSON.stringify(cache.rows);
         cache.rows=rows;cache.fetchedAt=Date.now();
         // Empty/unchanged results must never rebuild the existing Journal DOM.
         if(changed&&root.isConnected&&preliminaryLoads.get(root)===cache)cache.render(rows);
-      }).catch(()=>{cache.fetchedAt=Date.now();}).finally(()=>{cache.pending=false;});
+      }).catch(()=>{if(cache.epoch===epoch)cache.fetchedAt=Date.now();}).finally(()=>{if(cache.epoch===epoch)cache.pending=false;});
     }
   }
   root.dataset.journalListContext = 'professional';
@@ -431,7 +473,7 @@ export function renderJournalList(root, { mode = 'flow', combined = false, workp
     event.date && inScope(event.workplaceId) && (!workplace||String(event.workplaceId)===workplace) && (workplaceId === ALL_WORKPLACES_ID || event.workplaceId === workplaceId)
     && (!period.from || event.date >= period.from) && (!period.to || event.date <= period.to)
     && eventMatchesSearch(event, query));
-  const preliminary=(kind==='event'||action||visit||payment||product||amountMin!==''||amountMax!==''||client?[]:(preliminaryRows||[])).flatMap(row=>(row.participants||[]).map((person,index)=>({id:`${row.id}:${index}`,preliminaryId:row.id,date:row.date,workplaceId:row.workplaceId,createdAt:row.createdAt,person:{name:person.name,phone:person.phone},procedures:person.procedures||[]}))).filter(row=>inScope(row.workplaceId)&&(!workplace||String(row.workplaceId)===workplace)&&(workplaceId===ALL_WORKPLACES_ID||row.workplaceId===workplaceId)&&(!period.from||row.date>=period.from)&&(!period.to||row.date<=period.to)&&(!procedure||row.procedures.some(p=>String(p.id)===procedure))&&searchText(query).trim().split(/\s+/).every(word=>searchText([preliminaryTitle(row),row.person.phone,row.date,shortDate(row.date),preliminaryServices(row),'Предварительная запись'].join(' ')).includes(word)));
+  const preliminary=(kind==='event'||action||visit||payment||product||amountMin!==''||amountMax!==''||client?[]:(preliminaryRows||[])).flatMap(row=>(row.participants||[]).map((person,index)=>({id:`${row.id}:${person.id||index}`,preliminaryId:row.id,participantId:String(person.id||''),date:row.date,workplaceId:row.workplaceId,createdAt:row.createdAt,person:{name:person.name,phone:person.phone},procedures:person.procedures||[]}))).filter(row=>inScope(row.workplaceId)&&(!workplace||String(row.workplaceId)===workplace)&&(workplaceId===ALL_WORKPLACES_ID||row.workplaceId===workplaceId)&&(!period.from||row.date>=period.from)&&(!period.to||row.date<=period.to)&&(!procedure||row.procedures.some(p=>String(p.id)===procedure))&&searchText(query).trim().split(/\s+/).every(word=>searchText([preliminaryTitle(row),row.person.phone,row.date,shortDate(row.date),preliminaryServices(row),'Предварительная запись'].join(' ')).includes(word)));
   const narrowed = Boolean(query.trim() || Object.values(filters).some(Boolean));
   if (!desktop && !records.length && !events.length && !preliminary.length) {
     root.innerHTML = `<p role="status">${narrowed ? 'Ничего не найдено.' : 'Записей и событий пока нет.'}</p>`;
