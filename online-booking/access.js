@@ -56,7 +56,7 @@ function formatDate(value) {
 
 function normalizeStep(value = {}) {
   const kind = text(value?.kind || value);
-  const allowed = new Set(['workplace', 'mode', 'data', 'services', 'date', 'time', 'consents', 'preview', 'exit', 'success']);
+  const allowed = new Set(['workplace', 'mode', 'data', 'services', 'preliminary-info', 'date', 'time', 'consents', 'preview', 'exit', 'success']);
   return {
     kind: allowed.has(kind) ? kind : 'workplace',
     index: Math.max(0, Math.floor(Number(value?.index) || 0)),
@@ -98,6 +98,7 @@ function draftSnapshot(state, exited = state.exited) {
     lockedWorkplaceKey: state.lockedWorkplaceKey,
     preliminaryToken: state.preliminaryToken,
     preliminary: state.preliminary,
+    preliminaryInfoAccepted: state.preliminaryInfoAccepted,
     requestKey: state.requestKey,
     workplaceKey: state.workplaceKey,
     mode: state.mode,
@@ -136,6 +137,7 @@ function restoreDraft(state) {
   if (text(draft.tenantId) !== state.tenantId || text(draft.lockedWorkplaceKey) !== state.lockedWorkplaceKey || text(draft.preliminaryToken)!==state.preliminaryToken) return false;
   state.requestKey=text(draft.requestKey)||state.requestKey;
   state.preliminary=draft.preliminary===true;
+  state.preliminaryInfoAccepted=draft.preliminaryInfoAccepted===true;
   if (Date.now() - Number(draft.savedAt || 0) > DRAFT_TTL) {
     clearDraft();
     return false;
@@ -195,6 +197,7 @@ function newParticipant(state, seed = {}) {
 
 function resetAfterServices(state) {
   state.preliminary=false;
+  state.preliminaryInfoAccepted=false;
   state.date = '';
   state.from = '';
   state.to = '';
@@ -311,7 +314,7 @@ async function loadPersonStatus(state, { force = false } = {}) {
 }
 
 function stepNeedsContext(step = {}) {
-  return ['workplace', 'services', 'date', 'time', 'consents', 'preview'].includes(text(step?.kind));
+  return ['workplace', 'services', 'preliminary-info', 'date', 'time', 'consents', 'preview'].includes(text(step?.kind));
 }
 
 function nextStepAfterData(state) {
@@ -632,9 +635,29 @@ function availableDates(state) {
   }).length > 0);
 }
 
+function renderPreliminaryInfo(state) {
+  const preliminary=preliminaryDates(state);
+  if(!preliminary.length){go(state,{kind:'date'},{push:false});return;}
+  const mixed=availableDates(state).length>0;
+  const body=mixed
+    ? '<p>Даты с отметкой «Предв.» — это пожелание, а не подтверждённая запись. Другие доступные даты позволяют сразу выбрать время.</p>'
+    : '<p>Выберите удобную для вас дату. Это пожелание, а не подтверждённая запись.</p>';
+  const host=renderFrame(state,{
+    title:'Предварительная запись',
+    body:body+'<p>Когда профессионал откроет рабочий график, вы получите уведомление со ссылкой, чтобы выбрать окончательные дату и время и подтвердить запись.</p>',
+    action:actionBlock(button('Далее',{data:'data-booking-preliminary-info-next'})),
+    back:state.history.length>0,
+  });
+  host?.querySelector('[data-booking-preliminary-info-next]')?.addEventListener('click',()=>{
+    state.preliminaryInfoAccepted=true;
+    go(state,{kind:'date'});
+  });
+}
+
 function renderDate(state) {
   const actual = availableDates(state);
   const preliminary=preliminaryDates(state);
+  if(preliminary.length&&!state.preliminaryInfoAccepted){go(state,{kind:'preliminary-info'},{push:false});return;}
   const dates=[...new Set([...actual,...preliminary])].sort();
   const allowed = new Set(dates);
   if (state.date && !allowed.has(state.date)) {
@@ -931,6 +954,7 @@ function renderCurrent(state) {
   else if (state.current.kind === 'mode') renderMode(state);
   else if (state.current.kind === 'data') renderData(state);
   else if (state.current.kind === 'services') renderServices(state);
+  else if (state.current.kind === 'preliminary-info') renderPreliminaryInfo(state);
   else if (state.current.kind === 'date') renderDate(state);
   else if (state.current.kind === 'time') renderTime(state);
   else if (state.current.kind === 'consents') renderConsents(state);
@@ -956,6 +980,7 @@ export async function renderAccess(root, {
     lockedWorkplaceKey: text(workplaceKey),
     preliminaryToken:text(preliminaryToken),
     preliminary:false,
+    preliminaryInfoAccepted:false,
     preliminaryPeriod:null,
     requestKey:crypto.randomUUID(),
     directRoute: { profileSlug: text(routeProfileSlug), workplaceSlug: text(routeWorkplaceSlug) },
