@@ -63,11 +63,13 @@ for(const mode of ['self','joint']){
 for(let i=0;i<38;i++)ownerNotices.push({id:'other-'+i,type:'booking.preliminary-received',createdAt:'2026-12-30T12:00Z',metadata:{entityId:'other-prelim-'+i,workplaceKey:'other',date:'2027-01-06'}});
 await p.addStyleTag({url:base+'/ui/lists/list-entry.css'});
 await p.addStyleTag({url:base+'/ui/selection/segment-control.css'});
+await p.addStyleTag({url:base+'/ui/v2/v2.css'});
+await p.addStyleTag({url:base+'/ui/modals/modal.css'});
 await p.evaluate(async()=>{
   const {v2ListEntry}=await import('/ui/lists/list-entry.js');
   const {viewNavigation}=await import('/ui/view-navigation/view-navigation.js');
   const card=name=>v2ListEntry({overline:'Фея · Предварительная запись',fullWidthOverline:true,title:name,subtitle:'Стрижка',rightTop:'06.01.27',rightBottom:'60 мин',fillColor:'#ffffff',data:'data-preliminary-id="prelim-1"'});
-  document.body.innerHTML='<main class="v2-app v2-app--workspace" data-v2-app data-journal-context="professional"><div style="width:330px;margin:20px auto">'+viewNavigation({views:[{id:'day',label:'День'},{id:'month',label:'Месяц'},{id:'list',label:'Список'}],activeView:'list'})+'<button data-v2-card-item="journal">Журнал</button><button id="test-house">Домик</button>'+card('Алекс')+card('Таня')+'</div></main>';
+  document.body.innerHTML='<section class="v2-app v2-app--workspace" data-v2-app><div data-v2-front><main data-v2-z data-journal-context="professional"><div style="width:330px;margin:20px auto">'+viewNavigation({views:[{id:'day',label:'День'},{id:'month',label:'Месяц'},{id:'list',label:'Список'}],activeView:'list'})+'<button data-v2-card-item="journal">Журнал</button><button id="test-house">Домик</button>'+card('Алекс')+card('Таня')+'</div></main></div></section>';
   window.__badgeGeometry=()=>[...document.querySelectorAll('[data-view-navigation] > button,[data-preliminary-id]')].map(node=>{const r=node.getBoundingClientRect();return [r.width,r.height];});
   window.__beforeBadge=window.__badgeGeometry();
   await import('/core/notifications/service-unseen.js');
@@ -85,10 +87,11 @@ const placement=await p.evaluate(()=>{
  return {floating:getComputedStyle(marker).position==='absolute'&&b.top<t.top&&b.right>=t.right,originalText:tab.firstChild.textContent.trim(),cards};
 });
 assert.equal(placement.floating,true);assert.equal(placement.originalText,'Список');assert.deepEqual(placement.cards,[true,true]);
-await p.evaluate(async()=>{
+assert.equal(await p.evaluate(async()=>{
   const {openJournalWorkplaceDropdown}=await import('/journal/workplace-control.js');
   window.__testHouse=openJournalWorkplaceDropdown(document.querySelector('#test-house'),{workplaces:[{key:'w',name:'Фея'},{key:'other',name:'Бьюти-тория'},{key:'none',name:'Дом'}],mode:'columns',includeAggregate:false,selectedIds:new Set(['w'])});
-});
+  return Boolean(window.__testHouse?.isConnected);
+}),true,'Actual house popup is mounted on the existing Z surface');
 await p.locator('[data-journal-workplace-choice="w"] [data-service-unseen-kind="workplace"]').waitFor();
 assert.equal(await p.locator('[data-journal-workplace-choice="w"] [data-service-unseen-kind="workplace"]').innerText(),'1');
 assert.equal(await p.locator('[data-journal-workplace-choice="other"] [data-service-unseen-kind="workplace"]').innerText(),'39');
