@@ -1,0 +1,27 @@
+const {chromium}=require('playwright');const assert=require('node:assert/strict');
+const http=require('node:http'), fs=require('node:fs'),path=require('node:path');
+const root=process.cwd();const server=http.createServer((req,res)=>{const u=new URL(req.url,'http://localhost');const file=path.resolve(root,'.'+u.pathname);if(!file.startsWith(root+path.sep)||!fs.existsSync(file)){res.writeHead(404);res.end();return;}const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css','.svg':'image/svg+xml','.json':'application/json'}[path.extname(file)]||'application/octet-stream';res.writeHead(200,{'Content-Type':mime});fs.createReadStream(file).pipe(res);});
+let base;let browser;
+(async()=>{await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));base='http://127.0.0.1:'+server.address().port;browser=await chromium.launch({headless:true,args:['--no-sandbox']});
+const ctx=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+let actual=false,submitted=[];
+const workplace={key:'w',name:'Фея',city:'Анапа',address:'',timeZone:'Europe/Moscow',from:'10:00',to:'18:00'};
+const services=['Стрижка','Окраска'].map((name,i)=>({id:i?'color':'cut',name,duration:60,workplaces:[{workplaceId:'w',bookingPrice:{minimum:1000,display:'1 000 ₽'}}]}));
+const snapshot={workplaceKey:'w',date:'2027-01-06',periodFrom:'2027-01-05',periodTo:'2027-01-16',mode:'self',booker:{name:'Тест',phone:'+79990000001',email:'fixture@example.invalid'},participants:[{id:'booker',name:'Тест',phone:'+79990000001',email:'fixture@example.invalid',procedureIds:['cut']}]};
+await ctx.addInitScript(()=>{globalThis.__PROFESSIONAL_API_BASE__=location.origin+'/api'; const RealDate=Date;const fixed=RealDate.parse('2026-12-30T12:00:00Z');globalThis.Date=class extends RealDate{constructor(...args){super(...(args.length?args:[fixed]));}static now(){return fixed;}};});
+await ctx.route('**/api/**',async route=>{const path=new URL(route.request().url()).pathname;let body;
+ if(path.endsWith('/booking-state'))body={legalState:{pdnActive:true}};
+ else if(path.endsWith('/context'))body={workplaces:[workplace],procedures:services,days:actual?[{workplaceId:'w',date:'2027-01-05',from:'10:00',to:'18:00'}]:[],occupancy:[],documents:[],settings:{},preliminaryDates:actual?{w:['2027-01-06']}:{w:['2027-01-06','2027-01-07']}};
+ else if(path.endsWith('/preliminary/resume'))body=snapshot;
+ else if(path.endsWith('/preliminary')||path.endsWith('/confirm')){submitted.push([path,route.request().postDataJSON()]);body={id:'fixture',preliminary:path.endsWith('/preliminary')};}
+ else {console.log('unhandled API',path);return route.fulfill({status:404,body:'{}'});}
+ await route.fulfill({status:200,json:body});});
+function log(page){page.on('pageerror',e=>console.log('pageerror',e.message));page.on('requestfailed',r=>console.log('requestfailed',r.url(),r.failure()));page.on('console',m=>{if(m.type()==='error')console.log('console',m.text().slice(0,200))});}
+let p=await ctx.newPage();log(p);await p.goto(base+'/booking.html?booking=t&workplace=w');await p.locator('[data-booking-start]').click();await p.locator('[data-booking-mode="self"]').click();
+await p.locator('[name=bookerName]').fill('Тест');await p.locator('[data-phone-national]').fill('9990000001');await p.locator('[name=bookerEmail]').fill('fixture@example.invalid');await p.locator('[data-booking-data-next]').click();
+await p.locator('[data-booking-procedure="cut"]').click();await p.locator('[data-booking-services-next]').click();
+assert.equal(await p.locator('[data-booking-date-next]').count(),0);await p.locator('[data-calendar-date="2027-01-06"]').click();await p.locator('[data-booking-confirm]').waitFor();assert.equal(await p.locator('[data-booking-time]').count(),0);await p.locator('[data-booking-confirm]').click();await p.getByText('Предварительная запись принята').waitFor();
+assert.equal(submitted[0][1].date,'2027-01-06');assert.equal(submitted[0][1].from,'');
+actual=true;await p.close();p=await ctx.newPage();log(p);await p.goto(base+'/booking.html?booking=t&workplace=w#preliminary=fixture');await p.locator('[data-booking-procedure="cut"]').waitFor();
+assert.ok(await p.locator('[data-booking-procedure="cut"]').evaluate(el=>el.querySelector('input[type=checkbox]')?.checked||el.getAttribute('aria-pressed')==='true'||el.classList.contains('is-selected')||el.querySelector('[aria-checked=true]')!==null||el.querySelector('[aria-pressed=true]')!==null||el.classList.contains('list-entry--selected')),'saved service must already be selected');await p.locator('[data-booking-procedure="color"]').click();await p.locator('[data-booking-services-next]').click();assert.equal(await p.locator('[data-booking-date-next]').count(),0);await p.locator('[data-calendar-date="2027-01-05"]').click();await p.locator('[data-booking-time]').first().waitFor();await p.locator('[data-booking-time]:not(:disabled)').first().click();await p.locator('[data-booking-time-next]').click();await p.locator('[data-booking-confirm]').click();await p.getByText('Запись подтверждена').waitFor();assert.equal(submitted[1][1].date,'2027-01-05');assert.deepEqual(submitted[1][1].participants[0].procedureIds,['cut','color']);assert.equal(submitted[1][1].preliminaryToken,'fixture');
+console.log('PASS: public booking at 390px, January calendar click, preliminary no time, resume preselected service and actual confirmation');await browser.close();server.close();})().catch(async e=>{console.error(e);await browser?.close();server.close();process.exitCode=1;});

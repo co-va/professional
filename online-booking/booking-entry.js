@@ -27,6 +27,7 @@ function syncViewport() {
 
 function routeQuery(params) {
   return {
+    preliminaryToken: new URLSearchParams(location.hash.slice(1)).get('preliminary') || '',
     procedureIds: String(params.get('procedures') || '')
       .split(',')
       .map((value) => value.trim())
@@ -141,3 +142,4 @@ window.visualViewport?.addEventListener('resize', syncViewport, { passive: true 
 window.visualViewport?.addEventListener('scroll', syncViewport, { passive: true });
 syncViewport();
 renderEntry();
+if(new URLSearchParams(location.hash.slice(1)).get('preliminary'))void startBooking(root.querySelector('[data-booking-start]'));

@@ -32,6 +32,9 @@ export function normalizeWorkplaceBookingRules(value = {}, fallback = DEFAULT_BO
     preferredSlotStep: normalizePreferredStep(source.preferredSlotStep,normalizePreferredStep(fallback.preferredSlotStep)),
     allowClientCancellation: typeof source.allowClientCancellation === 'boolean' ? source.allowClientCancellation : fallback.allowClientCancellation === true,
     allowClientRescheduling: typeof source.allowClientRescheduling === 'boolean' ? source.allowClientRescheduling : fallback.allowClientRescheduling === true,
+    preliminaryEnabled: source.preliminaryEnabled === true,
+    preliminaryFrom: /^\d{4}-\d{2}-\d{2}$/.test(String(source.preliminaryFrom||'')) ? String(source.preliminaryFrom) : '',
+    preliminaryTo: /^\d{4}-\d{2}-\d{2}$/.test(String(source.preliminaryTo||'')) ? String(source.preliminaryTo) : '',
   };
 }
 

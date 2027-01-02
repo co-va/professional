@@ -450,7 +450,7 @@ function openEditor(root, routing, event) {
 
 
 const VARIABLE_LABELS = Object.freeze({
-  date:'Дата', time:'Время', workplace:'Рабочее пространство', amount:'Сумма',
+  link:'Ссылка на запись', date:'Дата', time:'Время', workplace:'Рабочее пространство', amount:'Сумма',
   document:'Название документа', program:'Название программы лояльности',
   investment:'Название инвестиции', status:'Статус участия',
   'person.name':'Имя клиента', 'person.surname':'Фамилия клиента',

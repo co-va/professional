@@ -1,3 +1,5 @@
+import { apiRequest } from '../core/auth.js';
+import { openNotice } from '../ui/modals/index.js';
 import { recordConfirmationMark } from '../ui/record/confirmation-mark.js';
 import { statusMarkMarkup } from '../ui/utils/status-mark.js';
 import { compactCheck } from '../ui/selection/check-list.js';
@@ -127,7 +129,20 @@ function eventEntry(event, focus) {
   });
 }
 
+const preliminaryTitle=value=>String(value.person?.name || 'Клиент');
+const preliminaryServices=value=>(value.procedures||[]).map(p=>p.name).filter(Boolean).join(', ');
+const preliminaryDuration=value=>(value.procedures||[]).reduce((sum,p)=>sum+(Number(p.duration)||0),0);
+function preliminaryEntry(value,workplaces,focus){
+  return v2ListEntry({overline:workplaceName(workplaces,value.workplaceId)+' · Предварительная запись',fullWidthOverline:true,title:preliminaryTitle(value),
+    subtitle:preliminaryServices(value),rightTop:shortDate(value.date),rightBottom:preliminaryDuration(value)+' мин',fillColor:'#ffffff',
+    className:'journal-list-preliminary'+(focus?' journal-list-focus':''),interactive:true,data:`data-journal-list-preliminary="${escapeHtml(value.id)}"`,aria:'Предварительная запись '+preliminaryTitle(value)});
+}
 function bindListClicks(root, items, rerender, desktop) {
+  const preliminary=new Map(items.filter(item=>item.kind==='preliminary').map(item=>[item.value.id,item.value]));
+  root.querySelectorAll('[data-journal-list-preliminary]').forEach(node=>node.addEventListener('click',()=>{
+    const value=preliminary.get(node.dataset.journalListPreliminary);if(!value)return;
+    openNotice({title:'Предварительная запись',message:`${preliminaryTitle(value)} · ${shortDate(value.date)}. ${preliminaryServices(value)}. ${preliminaryDuration(value)} мин. Время ещё не выбрано.`,action:'Закрыть'});
+  }));
   bindRecordClicks(root, items.filter(item => item.kind === 'record').map(item => item.value));
   root.querySelectorAll('[data-journal-list-event]').forEach(node => node.addEventListener('click', async () => {
     const { openEventView } = await import('./event-view.js');
@@ -156,6 +171,7 @@ function renderDesktopRows(root, items, workplaces, focused, narrowed, workplace
     if(!previous||Date.parse(event.at)<Date.parse(previous.at))createdByRecord.set(id,event);
   }
   const rows=items.map(({kind,value,payment,zone},index)=>{
+    if(kind==='preliminary')return {kind,id:value.id,workplace:workplaceNames.get(value.workplaceId),focused:items[index]===focused,date:shortDate(value.date),time:'Предварительная',name:preliminaryTitle(value),phone:value.person?.phone||'',services:preliminaryServices(value)+' · '+preliminaryDuration(value)+' мин',amount:'',author:'Онлайн-запись',created:'',fill:'#ffffff',statusClass:'journal-list-table-event'};
     if(kind==='event')return {
       kind,id:value.id,workplace:workplaceNames.get(String(value.workplaceId)),focused:items[index]===focused,date:shortDate(value.date),time:eventTime(value),name:eventTitle(value),phone:'',
       services:value.description || 'Событие',amount:'',author:'',created:'',fill:eventFill(value),statusClass:'journal-list-table-event',
@@ -198,7 +214,7 @@ function renderDesktopRows(root, items, workplaces, focused, narrowed, workplace
       ...(combined?[{key:'workplace',...pairedHeading('Пространство'),sortable:false,render:row=>singleLine(row.workplace)}]:[]),
       {key:'date',...pairedHeading('Дата','Время'),sortable:false,render:row=>stacked(singleLine(row.date),row.time,'journal-list-stack--date')},
       {key:'name',...pairedHeading('Клиент / событие','Телефон'),sortable:false,render:row=>{
-        const action=row.kind==='event'?eventActionData(row):`data-journal-list-record="${escapeHtml(row.id)}"`;
+        const action=row.kind==='event'?eventActionData(row):row.kind==='preliminary'?`data-journal-list-preliminary="${escapeHtml(row.id)}"`:`data-journal-list-record="${escapeHtml(row.id)}"`;
         const mark=statusMarkMarkup(row.confirmationMark);
         return stacked(`<button type="button" class="journal-list-client" ${action} title="${escapeHtml(row.name)}">${mark}${singleLine(row.name)}</button>`,row.phone);
       }},
@@ -216,7 +232,7 @@ function renderDesktopRows(root, items, workplaces, focused, narrowed, workplace
   [...viewport.querySelectorAll('tbody tr:not([data-table-section-empty])')].forEach((tr,i)=>{
     const row=rows[i];
     if(!row)return;
-    const button=tr.querySelector('button[data-journal-list-record],button[data-journal-list-event]');
+    const button=tr.querySelector('button[data-journal-list-record],button[data-journal-list-event],button[data-journal-list-preliminary]');
     if(row.statusClass)tr.classList.add(row.statusClass);
     if(row.fill)tr.style.setProperty('--list-entry-fill',row.fill);
     if(row.focused)tr.dataset.journalDesktopFocus='';
@@ -279,16 +295,16 @@ function renderItems(root, items, workplaces, { desktop, mode, focusCurrent, rer
     if (focusCurrent && !descending) focused = ordered.find(item => item.to > now);
   } else if(mode!=='flow') {
     const [key,dir]=mode.split('-');
-    const value=item=>key==='amount'?item.payment?.total:key==='service'?(item.value.procedures||[]).map(p=>p.name||p.title).join(', '):key==='code'?(item.kind==='record'?recordPersonDisplay(item.value).uei:''):(item.kind==='record'?recordPersonDisplay(item.value).name:eventTitle(item.value));
+    const value=item=>key==='amount'?item.payment?.total:key==='service'?(item.value.procedures||[]).map(p=>p.name||p.title).join(', '):key==='code'?(item.kind==='record'?recordPersonDisplay(item.value).uei:''):(item.kind==='record'?recordPersonDisplay(item.value).name:item.kind==='preliminary'?preliminaryTitle(item.value):eventTitle(item.value));
     ordered=items.slice().sort((a,b)=>{const x=value(a),y=value(b);return (key==='amount'?(Number(x)||0)-(Number(y)||0):String(x||'').localeCompare(String(y||''),'ru',{numeric:true}))*(dir==='desc'?-1:1)||a.from-b.from;});
   } else {
     const completed = [];
     const pending = [];
     for (const item of items) {
       const isEvent = item.kind === 'event';
-      const done = isEvent ? item.to > 0 && item.to <= now
+      const done = item.kind==='preliminary' ? false : isEvent ? item.to > 0 && item.to <= now
         : isRecordCompletedSide(item.value, { paid: item.payment.paid, now, timeZone: item.zone });
-      const activity = isEvent
+      const activity = item.kind==='preliminary' ? Date.parse(item.value.createdAt)||item.from : isEvent
         ? Date.parse(item.value.updatedAt || item.value.createdAt || '') || item.from
         : recordActivityTime(item.value, item.payment.activity, { completed: done, timeZone: item.zone });
       (done ? completed : pending).push({ item, activity });
@@ -303,6 +319,7 @@ function renderItems(root, items, workplaces, { desktop, mode, focusCurrent, rer
   } else {
     root.innerHTML = v2ListEntries(ordered.map(item => item.kind === 'event'
       ? eventEntry(item.value, item === focused)
+      : item.kind==='preliminary' ? preliminaryEntry(item.value,workplaces,item===focused)
       : recordEntry(item.value, workplaces, {
         focus: item === focused,
         confirmationMark:recordConfirmationMark(item.value,{timeZone:item.zone,now}),
@@ -357,13 +374,32 @@ function prepareItem(kind, value, workplaces, paymentsByRecord = null) {
   const zone = recordZone(value, workplaces);
   return {
     kind, value, zone,
-    from: recordAppointmentTime(value, 'from', zone),
-    to: recordAppointmentTime(value, 'to', zone),
+    from: kind==='preliminary'?Date.parse(value.date+'T00:00:00'):recordAppointmentTime(value, 'from', zone),
+    to: kind==='preliminary'?Date.parse(value.date+'T00:00:00'):recordAppointmentTime(value, 'to', zone),
     payment: kind === 'record' ? paymentFor(value, paymentsByRecord ? paymentsByRecord.get(recordId(value)) || [] : null) : null,
   };
 }
 
-export function renderJournalList(root, { mode = 'flow', combined = false, workplaceId = ALL_WORKPLACES_ID, workplaceIds = null, query = '', filters = {}, workplacePager = null, selectedRecordIds = null, onRecords = () => {} } = {}) {
+const preliminaryLoads=new WeakMap();
+export function renderJournalList(root, { mode = 'flow', combined = false, workplaceId = ALL_WORKPLACES_ID, workplaceIds = null, query = '', filters = {}, workplacePager = null, selectedRecordIds = null, onRecords = () => {}, preliminaryRows = null } = {}) {
+  if(preliminaryRows===null){
+    let cache=preliminaryLoads.get(root);
+    if(!cache){cache={rows:[],fetchedAt:0,pending:false,render:null};preliminaryLoads.set(root,cache);}
+    preliminaryRows=cache.rows;
+    cache.render=rows=>renderJournalList(root,{mode,combined,workplaceId,workplaceIds,query,filters,workplacePager,selectedRecordIds,onRecords,preliminaryRows:rows});
+    if(!cache.pending&&Date.now()-cache.fetchedAt>5000){
+      cache.pending=true;
+      void apiRequest('/online-booking/owner/preliminary').then(async response=>{
+        if(!response.ok)throw Error('Предварительные записи недоступны');return response.json();
+      }).then(data=>{
+        const rows=Array.isArray(data.items)?data.items:[];
+        const changed=JSON.stringify(rows)!==JSON.stringify(cache.rows);
+        cache.rows=rows;cache.fetchedAt=Date.now();
+        // Empty/unchanged results must never rebuild the existing Journal DOM.
+        if(changed&&root.isConnected&&preliminaryLoads.get(root)===cache)cache.render(rows);
+      }).catch(()=>{cache.fetchedAt=Date.now();}).finally(()=>{cache.pending=false;});
+    }
+  }
   root.dataset.journalListContext = 'professional';
   const desktop = isV2DesktopWorkspace(root.closest('[data-v2-app]'));
   root.toggleAttribute('data-journal-desktop-list-host', desktop);
@@ -395,8 +431,9 @@ export function renderJournalList(root, { mode = 'flow', combined = false, workp
     event.date && inScope(event.workplaceId) && (!workplace||String(event.workplaceId)===workplace) && (workplaceId === ALL_WORKPLACES_ID || event.workplaceId === workplaceId)
     && (!period.from || event.date >= period.from) && (!period.to || event.date <= period.to)
     && eventMatchesSearch(event, query));
+  const preliminary=(kind==='event'||action||visit||payment||product||amountMin!==''||amountMax!==''||client?[]:(preliminaryRows||[])).flatMap(row=>(row.participants||[]).map((person,index)=>({id:`${row.id}:${index}`,date:row.date,workplaceId:row.workplaceId,createdAt:row.createdAt,person:{name:person.name,phone:person.phone},procedures:person.procedures||[]}))).filter(row=>inScope(row.workplaceId)&&(!workplace||String(row.workplaceId)===workplace)&&(workplaceId===ALL_WORKPLACES_ID||row.workplaceId===workplaceId)&&(!period.from||row.date>=period.from)&&(!period.to||row.date<=period.to)&&(!procedure||row.procedures.some(p=>String(p.id)===procedure))&&searchText(query).trim().split(/\s+/).every(word=>searchText([preliminaryTitle(row),row.person.phone,row.date,shortDate(row.date),preliminaryServices(row),'Предварительная запись'].join(' ')).includes(word)));
   const narrowed = Boolean(query.trim() || Object.values(filters).some(Boolean));
-  if (!desktop && !records.length && !events.length) {
+  if (!desktop && !records.length && !events.length && !preliminary.length) {
     root.innerHTML = `<p role="status">${narrowed ? 'Ничего не найдено.' : 'Записей и событий пока нет.'}</p>`;
     return;
   }
@@ -404,6 +441,7 @@ export function renderJournalList(root, { mode = 'flow', combined = false, workp
   const items = [
     ...records.map(record => prepareItem('record', record, workplaces, paymentsByRecord)),
     ...events.map(event => prepareItem('event', event, workplaces)),
+    ...preliminary.map(value=>prepareItem('preliminary',value,workplaces)),
   ];
   renderItems(root, items, workplaces, {
     desktop, mode, combined, focusCurrent: !narrowed, narrowed, workplacePager, selectedRecordIds,
