@@ -33,24 +33,27 @@ function recordIds(value) {
 function normalizeProfessionalItems(rows) {
   return (Array.isArray(rows) ? rows : [])
     .filter((item) => !item?.readAt)
-    .filter((item) => normalizedServiceType(item?.type) === 'booking.created')
+    .filter((item) => ['booking.created','booking.preliminary-received'].includes(normalizedServiceType(item?.type)))
     .filter((item) => afterRollout(item?.createdAt))
     .map((item) => {
       const metadata = item?.metadata && typeof item.metadata === 'object' && !Array.isArray(item.metadata) ? item.metadata : {};
-      const ids = recordIds(Array.isArray(metadata.recordIds) ? metadata.recordIds : [metadata.recordId, metadata.entityId]);
+      const type=normalizedServiceType(item.type);
+      const preliminary=type==='booking.preliminary-received';
+      const ids = preliminary ? [] : recordIds(Array.isArray(metadata.recordIds) ? metadata.recordIds : [metadata.recordId, metadata.entityId]);
       return {
         id: text(item?.id),
         tenantId: text(metadata.tenantId),
-        type: 'booking.created',
-        entityType: 'record',
-        entityId: ids[0] || '',
+        type,
+        entityType: preliminary?'preliminary-booking':'record',
+        entityId: preliminary?text(metadata.entityId):ids[0] || '',
+        workplaceKey: text(metadata.workplaceKey),
         recordIds: ids,
         date: text(metadata.date).slice(0, 10),
         createdAt: item?.createdAt || '',
         owner: 'professional',
       };
     })
-    .filter((item) => item.id && item.recordIds.length);
+    .filter((item) => item.id && (item.entityType==='preliminary-booking'?item.entityId:item.recordIds.length));
 }
 
 function professionalDeletedItems(rows) {
@@ -90,27 +93,39 @@ function professionalListButton() {
 }
 
 function syncProfessionalListBadge() {
-  if (typeof document === 'undefined') return;
-  const state = getServiceUnseenState();
-  const button = professionalListButton();
-  const label = ` 🔴 ${state.total}`;
-
-  document.querySelectorAll('[data-service-unseen-marker]:not([data-service-unseen-list-badge])').forEach((marker) => marker.remove());
-  document.querySelectorAll('[data-service-unseen-list-badge]').forEach((marker) => {
-    if (!button || state.total <= 0 || marker.parentElement !== button) marker.remove();
-  });
-
-  if (!button || state.total <= 0) return;
-  const existing = button.querySelector('[data-service-unseen-list-badge]');
-  if (existing) {
-    if (existing.textContent !== label) existing.textContent = label;
-    return;
+  if(typeof document==='undefined')return;
+  const state=getServiceUnseenState();
+  const preliminary=state.items.filter(item=>item.entityType==='preliminary-booking');
+  const desired=new Map();
+  const button=professionalListButton();
+  if(button&&state.total)desired.set(button,{label:` 🔴 ${state.total}`,kind:'list'});
+  // Existing Journal navigation, not a second notification menu.
+  if(preliminary.length)for(const item of document.querySelectorAll('[data-v2-root-item="journal"],[data-v2-card-item="journal"]')){
+    desired.set(item,{label:` 🔴 ${preliminary.length}`,kind:'journal'});
   }
-  const marker = document.createElement('small');
-  marker.dataset.serviceUnseenMarker = 'true';
-  marker.dataset.serviceUnseenListBadge = 'true';
-  marker.textContent = label;
-  button.append(marker);
+  for(const node of document.querySelectorAll('[data-preliminary-id]')){
+    if(preliminary.some(item=>item.entityId===node.dataset.preliminaryId))desired.set(node,{label:' 🔴',kind:'row'});
+  }
+  for(const marker of document.querySelectorAll('[data-service-unseen-marker]')){
+    if(!desired.has(marker.parentElement))marker.remove();
+  }
+  for(const [node,{label,kind}] of desired){
+    let marker=node.querySelector(':scope > [data-service-unseen-marker]');
+    if(!marker){
+      marker=document.createElement('small');marker.dataset.serviceUnseenMarker='true';
+      marker.dataset.serviceUnseenKind=kind;
+      if(kind==='list')marker.dataset.serviceUnseenListBadge='true';
+      node.append(marker);
+    }
+    if(marker.textContent!==label)marker.textContent=label;
+  }
+}
+
+async function markPreliminarySeen(entityId) {
+  const items=getServiceUnseenState().items.filter(item=>item.entityType==='preliminary-booking'&&item.entityId===entityId);
+  const completed=new Set();
+  await Promise.all(items.map(async item=>{try{await markProfessionalNoticeSeen(item.id);completed.add(item.id);}catch{}}));
+  if(completed.size)publish(getServiceUnseenState().items.filter(item=>!completed.has(item.id)));
 }
 
 function removeSeenLocally(ids) {
@@ -211,8 +226,13 @@ export function startServiceUnseenRuntime() {
     if (!document.hidden) void refreshServiceUnseen();
   };
   const onClick = (event) => {
+    const row=event.target.closest?.('[data-preliminary-id]');
+    if(row){void markPreliminarySeen(row.dataset.preliminaryId);return;}
     const listButton = event.target.closest?.('[data-view-navigation] [data-view="list"]');
     if (!listButton || !isProfessionalJournalMounted()) return;
+    const marker=event.target.closest?.('[data-service-unseen-list-badge]');
+    const preliminary=getServiceUnseenState().items.find(item=>item.entityType==='preliminary-booking');
+    if(marker&&preliminary){event.preventDefault();event.stopPropagation();window.dispatchEvent(new CustomEvent('professional:preliminary-unseen-open',{detail:preliminary}));return;}
     const ids = [...unseenRecordIds()];
     if (ids.length) void markRecordsSeen(ids);
   };

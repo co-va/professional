@@ -732,6 +732,31 @@ export function renderJournal(root, options = {}) {
     options.onViewChange?.(activeView);
     renderView();
   };
+  const openUnseenPreliminary=event=>{
+    const item=event.detail||{};
+    const id=String(item.workplaceKey||'');
+    if(!availableViews.some(view=>view.id==='list')||!getWorkplaces().some(place=>String(place.key)===id)||root.querySelector('[data-record-creation-flow]'))return;
+    if(/^\d{4}-\d{2}-\d{2}$/.test(item.date))selectedDate=new Date(item.date+'T12:00:00');
+    if(desktop()){
+      desktopListWorkplaceId=id;desktopDaySelection=new Set([...dayWorkplaceScope(true).selectedIds,id]);
+      setWorkplaceContext({scope:DESKTOP_DAY_CONTEXT_SCOPE,workplaceId:id,visibleWorkplaceIds:[...desktopDaySelection]});
+    }else{
+      selectedWorkplaceId=id;mobileDaySelection=new Set([...dayWorkplaceScope(false).selectedIds,id]);
+    }
+    Object.assign(listView,newJournalListView());listView.combined=false;
+    listView.filters={...listView.filters,period:'all',from:'',to:''};
+    activeView='list';persistProfessionalContext();options.onViewChange?.(activeView);renderView();
+    // List data arrives asynchronously. Reveal only the exact pending request.
+    const reveal=()=>{
+      const node=[...root.querySelectorAll('[data-preliminary-id]')].find(el=>el.dataset.preliminaryId===item.entityId);
+      if(!node)return false;node.scrollIntoView({block:'nearest'});return true;
+    };
+    if(!reveal()){
+      const watcher=new MutationObserver(()=>{if(reveal())watcher.disconnect();});
+      watcher.observe(root,{childList:true,subtree:true});window.setTimeout(()=>watcher.disconnect(),10000);
+    }
+  };
+  window.addEventListener('professional:preliminary-unseen-open',openUnseenPreliminary);
   window.addEventListener('professional:desktop-journal-date', selectDesktopDate);
   const wideMedia = window.matchMedia?.(V2_DESKTOP_MEDIA);
   wideMedia?.addEventListener?.('change', renderView);
@@ -769,6 +794,7 @@ export function renderJournal(root, options = {}) {
     refreshEvents.forEach((eventName) => window.removeEventListener(eventName, scheduleRefresh));
     window.removeEventListener('professional:journal-note-focus-request', focusJournalNotes);
     window.removeEventListener('professional:desktop-journal-date', selectDesktopDate);
+    window.removeEventListener('professional:preliminary-unseen-open',openUnseenPreliminary);
     wideMedia?.removeEventListener?.('change', renderView);
     clearV2ZHeaderRows(root);
   };

@@ -303,6 +303,7 @@ async function loadPersonStatus(state, { force = false } = {}) {
     );
     state.personStatus = {
       pdnActive: result?.legalState?.pdnActive === true,
+      savedEmailAvailable: result?.savedEmailAvailable === true,
     };
     state.statusResolved = true;
     return state.personStatus;
@@ -829,7 +830,7 @@ async function confirmBooking(state, action) {
   if(state.preliminary){
     const input=flowHost(state)?.querySelector('[name=preliminaryEmail]');
     if(input)state.booker.email=text(input.value);
-    if(!/^\S+@\S+\.\S+$/.test(state.booker.email)){openNotice({title:'Укажите email',message:'На этот email придёт приглашение выбрать дату и время.'});return;}
+    if(!(state.booker.email?/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(state.booker.email):state.personStatus.savedEmailAvailable)){openNotice({title:'Укажите email',message:'На этот email придёт приглашение выбрать дату и время.'});return;}
     persistDraft(state);
   }
   action.dataset.bookingBusy = 'true';
@@ -871,6 +872,14 @@ async function confirmBooking(state, action) {
     renderCurrent(state);
   } catch (error) {
     const message = text(error?.message);
+    if(state.preliminary&&Number(error?.status)===400&&!state.booker.email&&/email/i.test(message)){
+      await loadPersonStatus(state,{force:true}).catch(()=>{});
+      // A saved address may have been removed since the contact lookup.
+      state.personStatus.savedEmailAvailable=false;
+      renderPreview(state);
+      openNotice({title:'Укажите email',message});
+      return;
+    }
     if (Number(error?.status) === 409 && /соглас/i.test(message)) {
       const status = await loadPersonStatus(state, { force: true }).catch(() => ({ pdnActive: false }));
       if (status?.pdnActive) {
@@ -901,7 +910,7 @@ async function confirmBooking(state, action) {
       delete action.dataset.bookingBusy;
       action.disabled = false;
       action.removeAttribute('aria-busy');
-      action.textContent = 'Подтвердить запись';
+      action.textContent = 'Подтвердить';
     }
   }
 }
@@ -909,8 +918,8 @@ async function confirmBooking(state, action) {
 function renderPreview(state) {
   const host = renderFrame(state, {
     title: state.preliminary?'Предварительная запись':'Запись',
-    body: previewMarkup(state)+(state.preliminary?`<p>Время пока не резервируется. Когда рабочие даты откроются, мы пришлём приглашение.</p>${state.booker.email?'':field({label:'Email',name:'preliminaryEmail',type:'email',value:'',required:true})}`:''),
-    action: actionBlock(button(state.preliminary?'Подтвердить предварительную запись':'Подтвердить запись', { data: 'data-booking-confirm' })),
+    body: previewMarkup(state)+(state.preliminary?`<p>Время пока не резервируется. Когда рабочие даты откроются, мы пришлём приглашение.</p>${state.booker.email?'':state.personStatus.savedEmailAvailable?'<p class="booking-flow__app-note" data-booking-saved-email>Используем сохранённый email.</p>':field({label:'Email',name:'preliminaryEmail',type:'email',value:'',required:true})}`:''),
+    action: actionBlock(button('Подтвердить', { data: 'data-booking-confirm' })),
     back: state.history.length > 0,
   });
   host?.querySelector('[data-booking-confirm]')?.addEventListener('click', (event) => {
