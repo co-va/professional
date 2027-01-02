@@ -135,7 +135,7 @@ const preliminaryDuration=value=>(value.procedures||[]).reduce((sum,p)=>sum+(Num
 function preliminaryEntry(value,workplaces,focus){
   return v2ListEntry({overline:workplaceName(workplaces,value.workplaceId)+' · Предварительная запись',fullWidthOverline:true,title:preliminaryTitle(value),
     subtitle:preliminaryServices(value),rightTop:shortDate(value.date),rightBottom:preliminaryDuration(value)+' мин',fillColor:'#ffffff',
-    className:'journal-list-preliminary'+(focus?' journal-list-focus':''),interactive:true,data:`data-journal-list-preliminary="${escapeHtml(value.id)}"`,aria:'Предварительная запись '+preliminaryTitle(value)});
+    className:'journal-list-preliminary'+(focus?' journal-list-focus':''),interactive:true,data:`data-journal-list-preliminary="${escapeHtml(value.id)}" data-preliminary-id="${escapeHtml(value.preliminaryId)}"`,aria:'Предварительная запись '+preliminaryTitle(value)});
 }
 function bindListClicks(root, items, rerender, desktop) {
   const preliminary=new Map(items.filter(item=>item.kind==='preliminary').map(item=>[item.value.id,item.value]));
@@ -171,7 +171,7 @@ function renderDesktopRows(root, items, workplaces, focused, narrowed, workplace
     if(!previous||Date.parse(event.at)<Date.parse(previous.at))createdByRecord.set(id,event);
   }
   const rows=items.map(({kind,value,payment,zone},index)=>{
-    if(kind==='preliminary')return {kind,id:value.id,workplace:workplaceNames.get(value.workplaceId),focused:items[index]===focused,date:shortDate(value.date),time:'Предварительная',name:preliminaryTitle(value),phone:value.person?.phone||'',services:preliminaryServices(value)+' · '+preliminaryDuration(value)+' мин',amount:'',author:'Онлайн-запись',created:'',fill:'#ffffff',statusClass:'journal-list-table-event'};
+    if(kind==='preliminary')return {kind,id:value.id,preliminaryId:value.preliminaryId,workplace:workplaceNames.get(value.workplaceId),focused:items[index]===focused,date:shortDate(value.date),time:'Предварительная',name:preliminaryTitle(value),phone:value.person?.phone||'',services:preliminaryServices(value)+' · '+preliminaryDuration(value)+' мин',amount:'',author:'Онлайн-запись',created:'',fill:'#ffffff',statusClass:'journal-list-table-event'};
     if(kind==='event')return {
       kind,id:value.id,workplace:workplaceNames.get(String(value.workplaceId)),focused:items[index]===focused,date:shortDate(value.date),time:eventTime(value),name:eventTitle(value),phone:'',
       services:value.description || 'Событие',amount:'',author:'',created:'',fill:eventFill(value),statusClass:'journal-list-table-event',
@@ -214,7 +214,7 @@ function renderDesktopRows(root, items, workplaces, focused, narrowed, workplace
       ...(combined?[{key:'workplace',...pairedHeading('Пространство'),sortable:false,render:row=>singleLine(row.workplace)}]:[]),
       {key:'date',...pairedHeading('Дата','Время'),sortable:false,render:row=>stacked(singleLine(row.date),row.time,'journal-list-stack--date')},
       {key:'name',...pairedHeading('Клиент / событие','Телефон'),sortable:false,render:row=>{
-        const action=row.kind==='event'?eventActionData(row):row.kind==='preliminary'?`data-journal-list-preliminary="${escapeHtml(row.id)}"`:`data-journal-list-record="${escapeHtml(row.id)}"`;
+        const action=row.kind==='event'?eventActionData(row):row.kind==='preliminary'?`data-journal-list-preliminary="${escapeHtml(row.id)}" data-preliminary-id="${escapeHtml(row.preliminaryId)}"`:`data-journal-list-record="${escapeHtml(row.id)}"`;
         const mark=statusMarkMarkup(row.confirmationMark);
         return stacked(`<button type="button" class="journal-list-client" ${action} title="${escapeHtml(row.name)}">${mark}${singleLine(row.name)}</button>`,row.phone);
       }},
@@ -431,7 +431,7 @@ export function renderJournalList(root, { mode = 'flow', combined = false, workp
     event.date && inScope(event.workplaceId) && (!workplace||String(event.workplaceId)===workplace) && (workplaceId === ALL_WORKPLACES_ID || event.workplaceId === workplaceId)
     && (!period.from || event.date >= period.from) && (!period.to || event.date <= period.to)
     && eventMatchesSearch(event, query));
-  const preliminary=(kind==='event'||action||visit||payment||product||amountMin!==''||amountMax!==''||client?[]:(preliminaryRows||[])).flatMap(row=>(row.participants||[]).map((person,index)=>({id:`${row.id}:${index}`,date:row.date,workplaceId:row.workplaceId,createdAt:row.createdAt,person:{name:person.name,phone:person.phone},procedures:person.procedures||[]}))).filter(row=>inScope(row.workplaceId)&&(!workplace||String(row.workplaceId)===workplace)&&(workplaceId===ALL_WORKPLACES_ID||row.workplaceId===workplaceId)&&(!period.from||row.date>=period.from)&&(!period.to||row.date<=period.to)&&(!procedure||row.procedures.some(p=>String(p.id)===procedure))&&searchText(query).trim().split(/\s+/).every(word=>searchText([preliminaryTitle(row),row.person.phone,row.date,shortDate(row.date),preliminaryServices(row),'Предварительная запись'].join(' ')).includes(word)));
+  const preliminary=(kind==='event'||action||visit||payment||product||amountMin!==''||amountMax!==''||client?[]:(preliminaryRows||[])).flatMap(row=>(row.participants||[]).map((person,index)=>({id:`${row.id}:${index}`,preliminaryId:row.id,date:row.date,workplaceId:row.workplaceId,createdAt:row.createdAt,person:{name:person.name,phone:person.phone},procedures:person.procedures||[]}))).filter(row=>inScope(row.workplaceId)&&(!workplace||String(row.workplaceId)===workplace)&&(workplaceId===ALL_WORKPLACES_ID||row.workplaceId===workplaceId)&&(!period.from||row.date>=period.from)&&(!period.to||row.date<=period.to)&&(!procedure||row.procedures.some(p=>String(p.id)===procedure))&&searchText(query).trim().split(/\s+/).every(word=>searchText([preliminaryTitle(row),row.person.phone,row.date,shortDate(row.date),preliminaryServices(row),'Предварительная запись'].join(' ')).includes(word)));
   const narrowed = Boolean(query.trim() || Object.values(filters).some(Boolean));
   if (!desktop && !records.length && !events.length && !preliminary.length) {
     root.innerHTML = `<p role="status">${narrowed ? 'Ничего не найдено.' : 'Записей и событий пока нет.'}</p>`;

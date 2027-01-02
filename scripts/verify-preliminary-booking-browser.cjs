@@ -4,13 +4,15 @@ const root=process.cwd();const server=http.createServer((req,res)=>{const u=new 
 let base;let browser;
 (async()=>{await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));base='http://127.0.0.1:'+server.address().port;browser=await chromium.launch({headless:true,args:['--no-sandbox']});
 const ctx=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
-let actual=false,onlyActual=false,savedEmailAvailable=false,submitted=[];
+let actual=false,onlyActual=false,savedEmailAvailable=false,submitted=[];let ownerRead=[];const ownerNotices=[{id:'owner-1',type:'booking.preliminary-received',createdAt:'2026-12-30T12:00Z',metadata:{entityId:'prelim-1',workplaceKey:'w',date:'2027-01-06'}},{id:'regular-1',type:'booking.created',createdAt:'2026-12-30T12:00Z',metadata:{recordIds:['r1']}}];
 const workplace={key:'w',name:'Фея',city:'Анапа',address:'',timeZone:'Europe/Moscow',from:'10:00',to:'18:00'};
 const services=['Стрижка','Окраска'].map((name,i)=>({id:i?'color':'cut',name,duration:60,workplaces:[{workplaceId:'w',bookingPrice:{minimum:1000,display:'1 000 ₽'}}]}));
 const snapshot={workplaceKey:'w',date:'2027-01-06',periodFrom:'2027-01-05',periodTo:'2027-01-16',mode:'self',booker:{name:'Тест',phone:'+79990000001',email:'fixture@example.invalid'},participants:[{id:'booker',name:'Тест',phone:'+79990000001',email:'fixture@example.invalid',procedureIds:['cut']}]};
 await ctx.addInitScript(()=>{globalThis.__PROFESSIONAL_API_BASE__=location.origin+'/api'; const RealDate=Date;const fixed=RealDate.parse('2026-12-30T12:00:00Z');globalThis.Date=class extends RealDate{constructor(...args){super(...(args.length?args:[fixed]));}static now(){return fixed;}};});
 await ctx.route('**/api/**',async route=>{const path=new URL(route.request().url()).pathname;let body;
- if(path.endsWith('/booking-state'))body={legalState:{pdnActive:true},savedEmailAvailable};
+ if(path.endsWith('/notifications/service-notices'))body=ownerNotices.filter(n=>!ownerRead.includes(n.id));
+ else if(path.includes('/notifications/service-notices/')&&path.endsWith('/read')){ownerRead.push(path.split('/').at(-2));body={ok:true};}
+ else if(path.endsWith('/booking-state'))body={legalState:{pdnActive:true},savedEmailAvailable};
  else if(path.endsWith('/context'))body={workplaces:[workplace],procedures:services,days:actual?[{workplaceId:'w',date:'2027-01-05',from:'10:00',to:'18:00'}]:[],occupancy:[],documents:[],settings:{},preliminaryDates:onlyActual?{}:actual?{w:['2027-01-06']}:{w:['2027-01-06','2027-01-07']}};
  else if(path.endsWith('/preliminary/resume'))body=snapshot;
  else if(path.endsWith('/preliminary')||path.endsWith('/confirm')){submitted.push([path,route.request().postDataJSON()]);body={id:'fixture',preliminary:path.endsWith('/preliminary')};}
@@ -56,4 +58,19 @@ for(const mode of ['self','joint']){
   assert.equal(body.booker.email,known?'':'entered@example.invalid');assert.equal(body.participants.length,mode==='joint'?2:1);
  }
 }
+// The production unseen runtime reads the durable owner event, keeps it
+// unread on a normal list click, and removes only the opened request.
+await p.evaluate(async()=>{
+  document.body.innerHTML='<main data-journal-context="professional"><div data-view-navigation><button data-view="list">Список</button></div><button data-v2-card-item="journal">Журнал</button><button data-preliminary-id="prelim-1">Предварительная запись</button></main>';
+  await import('/core/notifications/service-unseen.js');
+});
+await p.locator('[data-service-unseen-list-badge]').waitFor();
+assert.match(await p.locator('[data-service-unseen-list-badge]').innerText(),/2/);
+await p.locator('[data-view="list"]').click({position:{x:4,y:4}});
+await p.waitForFunction(()=>document.querySelector('[data-service-unseen-list-badge]')?.textContent.includes('1'));
+assert.deepEqual(ownerRead,['regular-1']);
+await p.locator('[data-preliminary-id="prelim-1"]').click();
+await p.waitForFunction(()=>!document.querySelector('[data-service-unseen-list-badge]'));
+assert.deepEqual(ownerRead,['regular-1','owner-1']);
+console.log('PASS: owner notification unread badge and exact preliminary request acknowledgement');
 console.log('PASS: preliminary information before calendar, mixed and ordinary-only booking, January calendar click, preliminary no time, resume preselected service and actual confirmation; short confirmation, saved and missing Email, single and joint');await browser.close();server.close();})().catch(async e=>{console.error(e);await browser?.close();server.close();process.exitCode=1;});
