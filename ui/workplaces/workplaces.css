@@ -37,6 +37,7 @@
 .workplace-booking-step .ui-select__control{padding-inline:6px 21px}
 .workplace-booking-tools>[data-workplace-booking-info]{flex:0 0 var(--ui-compact-size,28px)}
 .workplace-delete-row{display:flex;justify-content:flex-end;align-items:center;min-width:0}
+.workplace-delete-row>.ui-button{margin-inline:0}
 
 /* Desktop workplace Q: footer is outside the scroll body and outside modal-actions.
    The existing Desktop workplace danger-footer appearance is reused. */
