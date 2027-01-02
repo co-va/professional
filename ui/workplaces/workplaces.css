@@ -14,7 +14,7 @@
 /* Independent controls must never visually touch the destructive action. */
 .service-workplace-add-panel{margin-top:16px;margin-bottom:16px}
 
-/* Workplace Q: one tool row and one equal-column checkbox row. */
+/* Workplace Q: booking mode, optional period, permissions, and compact step. */
 .workplace-booking-top{display:grid;gap:12px;min-width:0}
 .workplace-booking-tools{display:flex;align-items:center;gap:12px;min-width:0}
 .workplace-booking-tools:empty{display:none}
@@ -22,22 +22,22 @@
 .workplace-booking-step>span{font-size:14px;font-weight:600;white-space:nowrap}
 .workplace-booking-step .ui-select{width:86px;min-width:86px;max-width:86px;margin:0}
 .workplace-booking-step .ui-select__control{min-width:0}
-.workplace-booking-checks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:center;gap:8px;min-width:0}
+.workplace-booking-checks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;gap:8px;min-width:0}
 .workplace-booking-checks--single{grid-template-columns:1fr}
 .workplace-booking-checks>.ui-compact-check{display:grid;grid-template-columns:var(--ui-compact-size,28px) minmax(0,1fr);align-items:center;gap:6px;justify-self:stretch}
 .workplace-booking-checks .ui-compact-check__label{min-width:0;font-size:14px;line-height:1.2;white-space:normal;overflow-wrap:normal}
-@media(min-width:768px) and (min-height:600px){
-  .v2-app--workspace .desktop-q-toolbar.workplace-booking-toolbar>.workplace-booking-tools{order:-1;flex:0 0 auto}
-  .v2-app--workspace [data-v2-q-header-content] .desktop-q-toolbar.workplace-booking-toolbar .workplace-booking-tools>.ui-compact-button{width:var(--ui-compact-size);height:var(--ui-compact-size);min-height:var(--ui-compact-size);max-height:var(--ui-compact-size);flex:0 0 var(--ui-compact-size)}
-}
-
-/* Mobile keeps the booking tools below color, using the same equal-column checks
-   as Desktop. Only the in-form step row stretches; relocated Desktop tools are unaffected. */
-.workplace-form>.workplace-booking-top>.workplace-booking-tools{order:1;width:100%;gap:12px}
-.workplace-form>.workplace-booking-top>.workplace-booking-tools>.workplace-booking-step{order:0;flex:1 1 0;min-width:0}
-.workplace-form>.workplace-booking-top>.workplace-booking-tools>.workplace-booking-step .ui-select{flex:1 1 auto;width:auto;min-width:0;max-width:none}
-.workplace-form>.workplace-booking-top>.workplace-booking-tools>[data-workplace-booking-info]{order:1;flex:0 0 var(--ui-compact-size,28px)}
-.workplace-form>.workplace-booking-top>.workplace-booking-checks .ui-compact-check__label{overflow-wrap:anywhere}
+.workplace-booking-mode{display:flex;align-items:center;gap:6px;min-width:0}
+.workplace-booking-mode>.ui-compact-check{flex:0 0 var(--ui-compact-size,28px)}
+.workplace-booking-mode__trigger{display:inline-flex;align-items:center;gap:8px;min-width:0;min-height:var(--ui-compact-size,28px);padding:0;border:0;background:transparent;color:var(--text);font:inherit;font-size:14px;font-weight:700;line-height:1.2;text-align:left;cursor:pointer}
+.workplace-booking-mode__chevron{color:var(--text-secondary);font-size:17px;line-height:1}
+.workplace-booking-mode__trigger[aria-expanded="true"]>.workplace-booking-mode__chevron{transform:rotate(180deg)}
+.workplace-booking-picker{display:grid;gap:8px;min-width:0}
+.workplace-booking-picker[hidden],.workplace-booking-picker [hidden]{display:none!important}
+.workplace-booking-picker .ui-selector__option{justify-content:flex-start;padding-inline:12px;text-align:left}
+.workplace-booking-step .ui-select__control{padding-inline:6px 21px}
+.workplace-booking-tools>[data-workplace-booking-info]{flex:0 0 var(--ui-compact-size,28px)}
+.workplace-delete-row{display:flex;justify-content:flex-end;align-items:center;min-width:0}
+.workplace-delete-row>.ui-button{margin-inline:0}
 
 /* Desktop workplace Q: footer is outside the scroll body and outside modal-actions.
    The existing Desktop workplace danger-footer appearance is reused. */

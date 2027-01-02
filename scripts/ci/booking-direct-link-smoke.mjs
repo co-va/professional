@@ -27,7 +27,8 @@ const dateController=new Function('totalDuration','getBookingWorkingDates','getB
   (_root,options)=>{calendar=options},()=>'empty',state=>{state.from='';state.to=''},()=>{},(_state,step)=>{transition=step.kind},
 );
 const state={workplaceKey:'w',context:{preliminaryDates:{w:['2027-01-06','2027-01-07']}},settings:{slotStep:0},history:[],personStatus:{pdnActive:true},date:''};
-dateController(state);
+dateController(state);assert.equal(transition,'preliminary-info');assert.equal(calendar,undefined,'Information must precede the mixed calendar');
+state.preliminaryInfoAccepted=true;dateController(state);
 assert.equal(calendar.month.getFullYear(),2027);assert.equal(calendar.month.getMonth(),0);
 assert.equal(frame.action,undefined,'Date step must not have a Next button');
 calendar.onDateSelect('2027-01-05');assert.equal(state.date,'2027-01-05');assert.equal(transition,'time');assert.equal(state.preliminary,false);

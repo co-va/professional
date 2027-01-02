@@ -351,7 +351,7 @@ try {
   let desktopSalePosting=null;
   let quickSaleUiFixture=false, journalClosedPriceFixture=false, journalPaidSaleFixture=false, journalSaleOutOfStock=false, journalRecordReadsForSale=0;
   let desktopCounterFixture=false;
-  let mobileSettingsFixture=false;
+  let mobileSettingsFixture=false,workplaceModeFixture=false;
   let mobileSettingsTags=[{id:'smoke-tag-delete',name:'Пробный ярлык',color:'#F6D32D'},{id:'smoke-tag-keep',name:'Оставить ярлык',color:'#BBAAFF'}];
   const mobileSettingsTagWrites=[];
   let profileCommercialMode='admin';
@@ -998,7 +998,7 @@ try {
         url.pathname.endsWith('/loyalty/personal-accounts')?[{personKey:'smoke-person',hasActivity:true,balance:0,debtTotal:0,movements:[{id:'smoke-event',kind:'funding',amount:100,occurredAt:'2026-01-01T10:00:00Z'}],debts:[]}]:
         (url.pathname.endsWith('/business-state/journal') || (enableJournalList && (journalTestEvents.length || journalTestEventDeleted) && url.pathname.endsWith('/business-state')))?{records:previewRecords(),recordEvents:priceRecordEvents(),events:journalTestEvents,notes:journalTestNotes,people:journalTestPeople,uei:journalRegistry()}:
         depositEditorFixture&&url.pathname.endsWith('/business-state')?{people:journalTestPeople,uei:journalRegistry()}:
-        url.pathname.endsWith('/business-state/operational')?{procedures:packingFixture?journalTestProcedures:[{id:'smoke-movement-procedure',name:'Тестовая процедура'},...journalTestProcedures],days:journalDays}:
+        url.pathname.endsWith('/business-state/operational')?{procedures:packingFixture?journalTestProcedures:[{id:'smoke-movement-procedure',name:'Тестовая процедура'},...journalTestProcedures],days:journalDays,...(workplaceModeFixture?{bookingSettings:{workplaceRules:{[journalWorkplaces[0]?.key]:{preliminaryEnabled:true,preliminaryFrom:'2027-01-06',preliminaryTo:'2027-01-15',preferredSlotStep:15}}}}:{})}:
         url.pathname.endsWith('/auth/email-verification/status')?{email:'preview@example.invalid',verified:true}:{};
       if (!packingFixture && url.pathname.endsWith('/business-state/operational')) await operationalReady;
       return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(body)});
@@ -9116,7 +9116,61 @@ try {
   assert.equal(smokeStock.items.find(item=>item.itemId==='smoke-stock-a').balance,120,'Stock balances stay unchanged');
   console.log('PASS: Stock saves 100 g for two rows with different units, keeps tare/balances, and recovers a lost save response');
   await stockPhonePage.close();
-  mobileSettingsFixture=true;
+  mobileSettingsFixture=true;workplaceModeFixture=true;
+  const modePage=await browser.newPage({serviceWorkers:'block',viewport:{width:390,height:844}});
+  await installLocalUuid(modePage);
+  await modePage.addInitScript(()=>localStorage.setItem('va-tools.auth.token','preview-smoke-synthetic-token'));
+  await modePage.route('**/*',routeFixture);
+  modePage.on('pageerror',e=>errors.push(e.message));
+  await modePage.goto(target,{waitUntil:'domcontentloaded'});
+  await modePage.locator('[data-journal-view]').first().waitFor({state:'visible',timeout:20000});
+  // Actual Profile -> Workplace editor; no production writes. Verify the
+  // same saved mode, disclosure, dates and compact step on phone and Desktop.
+  for(const viewport of [{width:390,height:844},{width:1280,height:900}]){
+    await modePage.setViewportSize(viewport);
+    await modePage.evaluate(()=>{location.hash='journal';});
+    await modePage.locator('[data-journal-view]').first().waitFor({state:'visible'});
+    await modePage.locator('[data-workspace-profile-photo]').click();
+    const card=modePage.locator('.v2-profile-workplaces [data-workplace]').first();
+    await card.click();
+    const editor=modePage.getByRole('dialog',{name:'Рабочее пространство',exact:true});
+    const mode=editor.locator('[data-workplace-booking-mode-trigger]');
+    const picker=editor.locator('[data-workplace-booking-picker]');
+    const dates=editor.locator('[data-workplace-preliminary-period]');
+    const enabled=editor.locator('[data-workplace-public-booking-visibility]');
+    await mode.waitFor({state:'visible'});
+    assert.equal(await mode.locator('[data-workplace-booking-mode-label]').innerText(),'Предварительная запись');
+    assert.equal(await picker.isVisible(),false);
+    assert.equal(await editor.locator('.workplace-booking-top input[type=checkbox]').count(),3,'one enable flag plus two separate permissions');
+    const boxes=await editor.locator('.workplace-booking-top').evaluate(el=>{
+      const r=s=>el.querySelector(s).getBoundingClientRect();
+      return {order:r('.workplace-booking-mode').bottom<=r('.workplace-booking-checks').top&&r('.workplace-booking-checks').bottom<=r('.workplace-booking-tools').top,
+        step:r('.workplace-booking-step .ui-select').width,width:el.getBoundingClientRect().width};
+    });
+    assert.ok(boxes.order&&boxes.step<=110&&boxes.step<boxes.width/2,'three separate rows and compact slot selector: '+JSON.stringify(boxes));
+    const deleteBox=await editor.locator('[data-delete-workplace-form]').evaluate(el=>({width:el.getBoundingClientRect().width,right:el.parentElement.getBoundingClientRect().right-el.getBoundingClientRect().right,row:el.parentElement.getBoundingClientRect().width}));
+    assert.ok(deleteBox.width<deleteBox.row*.65&&Math.abs(deleteBox.right)<3,'delete is compact and aligned right: '+JSON.stringify(deleteBox));
+    await mode.click();await dates.waitFor({state:'visible'});
+    assert.equal(await editor.locator('[name=workplacePreliminaryFrom]').inputValue(),'2027-01-06');
+    assert.equal(await editor.locator('[name=workplacePreliminaryTo]').inputValue(),'2027-01-15');
+    await dates.locator('[data-date-picker-open]').first().click();
+    await modePage.locator('[data-date-picker-calendar] [data-calendar-date="2027-01-07"]').click();
+    assert.equal(await editor.locator('[name=workplacePreliminaryFrom]').inputValue(),'2027-01-07');
+    await picker.locator('[data-workplace-booking-mode-choice="online"]').click();
+    assert.equal(await mode.locator('[data-workplace-booking-mode-label]').innerText(),'Онлайн-запись');
+    assert.equal(await dates.isVisible(),false);assert.equal(await editor.locator('[name=workplacePreliminaryEnabled]').inputValue(),'false');
+    assert.equal(await enabled.isChecked(),true);
+    await mode.click();await picker.locator('[data-workplace-booking-mode-choice="preliminary"]').click();
+    assert.equal(await editor.locator('[name=workplacePreliminaryEnabled]').inputValue(),'true');
+    assert.equal(await editor.locator('[name=workplacePreliminaryFrom]').inputValue(),'2027-01-07');
+    assert.equal(await dates.isVisible(),true);
+    await enabled.uncheck();assert.equal(await editor.locator('[name=visibleInPublicBooking]').inputValue(),'false');assert.equal(await picker.isVisible(),false);
+    await enabled.check();assert.equal(await editor.locator('[name=visibleInPublicBooking]').inputValue(),'true');assert.equal(await dates.isVisible(),true);
+    await editor.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+    await editor.waitFor({state:'detached'});
+  }
+  console.log('PASS: workplace booking mode, collapsed period, date picker, independent permissions, compact step at 390px and 1280px');
+  await modePage.close();workplaceModeFixture=false;
   const settingsPhone=await browser.newPage({serviceWorkers:'block',viewport:{width:390,height:844}});
   await installLocalUuid(settingsPhone);
   await settingsPhone.addInitScript(()=>localStorage.setItem('va-tools.auth.token','preview-smoke-synthetic-token'));
