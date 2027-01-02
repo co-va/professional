@@ -9117,23 +9117,23 @@ try {
   console.log('PASS: Stock saves 100 g for two rows with different units, keeps tare/balances, and recovers a lost save response');
   await stockPhonePage.close();
   mobileSettingsFixture=true;workplaceModeFixture=true;
-  const settingsPhone=await browser.newPage({serviceWorkers:'block',viewport:{width:390,height:844}});
-  await installLocalUuid(settingsPhone);
-  await settingsPhone.addInitScript(()=>localStorage.setItem('va-tools.auth.token','preview-smoke-synthetic-token'));
-  await settingsPhone.route('**/*',routeFixture);
-  settingsPhone.on('pageerror',e=>errors.push(e.message));
-  await settingsPhone.goto(target,{waitUntil:'domcontentloaded'});
-  await settingsPhone.locator('[data-journal-view]').first().waitFor({state:'visible',timeout:20000});
+  const modePage=await browser.newPage({serviceWorkers:'block',viewport:{width:390,height:844}});
+  await installLocalUuid(modePage);
+  await modePage.addInitScript(()=>localStorage.setItem('va-tools.auth.token','preview-smoke-synthetic-token'));
+  await modePage.route('**/*',routeFixture);
+  modePage.on('pageerror',e=>errors.push(e.message));
+  await modePage.goto(target,{waitUntil:'domcontentloaded'});
+  await modePage.locator('[data-journal-view]').first().waitFor({state:'visible',timeout:20000});
   // Actual Profile -> Workplace editor; no production writes. Verify the
   // same saved mode, disclosure, dates and compact step on phone and Desktop.
   for(const viewport of [{width:390,height:844},{width:1280,height:900}]){
-    await settingsPhone.setViewportSize(viewport);
-    await settingsPhone.evaluate(()=>{location.hash='journal';});
-    await settingsPhone.locator('[data-journal-view]').first().waitFor({state:'visible'});
-    await settingsPhone.locator('[data-workspace-profile-photo]').click();
-    const card=settingsPhone.locator('.v2-profile-workplaces [data-workplace]').first();
+    await modePage.setViewportSize(viewport);
+    await modePage.evaluate(()=>{location.hash='journal';});
+    await modePage.locator('[data-journal-view]').first().waitFor({state:'visible'});
+    await modePage.locator('[data-workspace-profile-photo]').click();
+    const card=modePage.locator('.v2-profile-workplaces [data-workplace]').first();
     await card.click();
-    const editor=settingsPhone.getByRole('dialog',{name:'Рабочее пространство',exact:true});
+    const editor=modePage.getByRole('dialog',{name:'Рабочее пространство',exact:true});
     const mode=editor.locator('[data-workplace-booking-mode-trigger]');
     const picker=editor.locator('[data-workplace-booking-picker]');
     const dates=editor.locator('[data-workplace-preliminary-period]');
@@ -9154,7 +9154,7 @@ try {
     assert.equal(await editor.locator('[name=workplacePreliminaryFrom]').inputValue(),'2027-01-06');
     assert.equal(await editor.locator('[name=workplacePreliminaryTo]').inputValue(),'2027-01-15');
     await dates.locator('[data-date-picker-open]').first().click();
-    await settingsPhone.locator('[data-date-picker-calendar] [data-calendar-date="2027-01-07"]').click();
+    await modePage.locator('[data-date-picker-calendar] [data-calendar-date="2027-01-07"]').click();
     assert.equal(await editor.locator('[name=workplacePreliminaryFrom]').inputValue(),'2027-01-07');
     await picker.locator('[data-workplace-booking-mode-choice="online"]').click();
     assert.equal(await mode.locator('[data-workplace-booking-mode-label]').innerText(),'Онлайн-запись');
@@ -9170,7 +9170,14 @@ try {
     await editor.waitFor({state:'detached'});
   }
   console.log('PASS: workplace booking mode, collapsed period, date picker, independent permissions, compact step at 390px and 1280px');
-  workplaceModeFixture=false;await settingsPhone.setViewportSize({width:390,height:844});
+  await modePage.close();workplaceModeFixture=false;
+  const settingsPhone=await browser.newPage({serviceWorkers:'block',viewport:{width:390,height:844}});
+  await installLocalUuid(settingsPhone);
+  await settingsPhone.addInitScript(()=>localStorage.setItem('va-tools.auth.token','preview-smoke-synthetic-token'));
+  await settingsPhone.route('**/*',routeFixture);
+  settingsPhone.on('pageerror',e=>errors.push(e.message));
+  await settingsPhone.goto(target,{waitUntil:'domcontentloaded'});
+  await settingsPhone.locator('[data-journal-view]').first().waitFor({state:'visible',timeout:20000});
   await settingsPhone.evaluate(()=>{location.hash='settings';});
   const settingsH=settingsPhone.locator('[data-v2-settings-h]');
   const mobileCards=settingsH.locator('[data-settings-h-scroll] .settings-overview-card');
