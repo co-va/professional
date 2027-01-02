@@ -58,6 +58,21 @@ for(const mode of ['self','joint']){
   assert.equal(body.booker.email,known?'':'entered@example.invalid');assert.equal(body.participants.length,mode==='joint'?2:1);
  }
 }
+// A saved public invitation can outlive removal of one participant.
+// Reload the exact URL while a joint draft is still saved in history.
+actual=true;onlyActual=true;snapshot.mode='joint';snapshot.participants=[{id:'booker',name:'Тест',phone:'+79990000001',email:'fixture@example.invalid',procedureIds:['cut']},{id:'recipient-1',name:'Другой участник',phone:'',email:'',procedureIds:['color']}];
+await p.close();p=await ctx.newPage();log(p);
+await p.goto(base+'/booking.html?booking=t&workplace=w#preliminary=fixture');
+await p.locator('[data-booking-procedure="cut"]').waitFor();
+await p.locator('[data-booking-services-next]').click();
+await p.waitForFunction(()=>history.state?.covaBookingDraft?.participants?.length===2);
+snapshot.mode='other';snapshot.participants=snapshot.participants.slice(1);
+await p.reload();
+await p.locator('[data-booking-procedure="color"]').waitFor();
+await p.waitForFunction(()=>history.state?.covaBookingDraft?.participants?.length===1);
+assert.deepEqual(await p.evaluate(()=>history.state.covaBookingDraft.participants.map(p=>p.id)),['recipient-1']);
+assert.equal(await p.evaluate(()=>history.state.covaBookingDraft.mode),'other');
+console.log('PASS: stale joint invitation reload preserves only the participant still in the preliminary request');
 // Use the existing Journal card, segmented navigation and house popup.
 // The same unread facts must not change dimensions or acknowledge another space.
 for(let i=0;i<38;i++)ownerNotices.push({id:'other-'+i,type:'booking.preliminary-received',createdAt:'2026-12-30T12:00Z',metadata:{entityId:'other-prelim-'+i,workplaceKey:'other',date:'2027-01-06'}});
