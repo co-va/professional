@@ -4,7 +4,7 @@ const root=process.cwd();const server=http.createServer((req,res)=>{const u=new 
 let base;let browser;
 (async()=>{await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));base='http://127.0.0.1:'+server.address().port;browser=await chromium.launch({headless:true,args:['--no-sandbox']});
 const ctx=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
-let actual=false,onlyActual=false,savedEmailAvailable=false,submitted=[];let ownerRead=[];const ownerNotices=[{id:'owner-1',type:'booking.preliminary-received',createdAt:'2026-12-30T12:00Z',metadata:{entityId:'prelim-1',workplaceKey:'w',date:'2027-01-06'}},{id:'regular-1',type:'booking.created',createdAt:'2026-12-30T12:00Z',metadata:{recordIds:['r1']}}];
+let actual=false,onlyActual=false,savedEmailAvailable=false,submitted=[];let ownerRead=[];const ownerNotices=[{id:'owner-1',type:'booking.preliminary-received',createdAt:'2026-12-30T12:00Z',metadata:{entityId:'prelim-1',workplaceKey:'w',date:'2027-01-06'}},{id:'regular-1',type:'booking.created',createdAt:'2026-12-30T12:00Z',metadata:{recordIds:['r1'],workplaceKey:'other'}}];
 const workplace={key:'w',name:'Фея',city:'Анапа',address:'',timeZone:'Europe/Moscow',from:'10:00',to:'18:00'};
 const services=['Стрижка','Окраска'].map((name,i)=>({id:i?'color':'cut',name,duration:60,workplaces:[{workplaceId:'w',bookingPrice:{minimum:1000,display:'1 000 ₽'}}]}));
 const snapshot={workplaceKey:'w',date:'2027-01-06',periodFrom:'2027-01-05',periodTo:'2027-01-16',mode:'self',booker:{name:'Тест',phone:'+79990000001',email:'fixture@example.invalid'},participants:[{id:'booker',name:'Тест',phone:'+79990000001',email:'fixture@example.invalid',procedureIds:['cut']}]};
@@ -58,19 +58,47 @@ for(const mode of ['self','joint']){
   assert.equal(body.booker.email,known?'':'entered@example.invalid');assert.equal(body.participants.length,mode==='joint'?2:1);
  }
 }
-// The production unseen runtime reads the durable owner event, keeps it
-// unread on a normal list click, and removes only the opened request.
+// Use the existing Journal card, segmented navigation and house popup.
+// The same unread facts must not change dimensions or acknowledge another space.
+for(let i=0;i<38;i++)ownerNotices.push({id:'other-'+i,type:'booking.preliminary-received',createdAt:'2026-12-30T12:00Z',metadata:{entityId:'other-prelim-'+i,workplaceKey:'other',date:'2027-01-06'}});
+await p.addStyleTag({url:base+'/ui/lists/list-entry.css'});
+await p.addStyleTag({url:base+'/ui/selection/segment-control.css'});
 await p.evaluate(async()=>{
-  document.body.innerHTML='<main data-journal-context="professional"><div data-view-navigation><button data-view="list">Список</button></div><button data-v2-card-item="journal">Журнал</button><button data-preliminary-id="prelim-1">Предварительная запись</button></main>';
+  const {v2ListEntry}=await import('/ui/lists/list-entry.js');
+  const {viewNavigation}=await import('/ui/view-navigation/view-navigation.js');
+  const card=name=>v2ListEntry({overline:'Фея · Предварительная запись',fullWidthOverline:true,title:name,subtitle:'Стрижка',rightTop:'06.01.27',rightBottom:'60 мин',fillColor:'#ffffff',data:'data-preliminary-id="prelim-1"'});
+  document.body.innerHTML='<main class="v2-app v2-app--workspace" data-v2-app data-journal-context="professional"><div style="width:330px;margin:20px auto">'+viewNavigation({views:[{id:'day',label:'День'},{id:'month',label:'Месяц'},{id:'list',label:'Список'}],activeView:'list'})+'<button data-v2-card-item="journal">Журнал</button><button id="test-house">Домик</button>'+card('Алекс')+card('Таня')+'</div></main>';
+  window.__badgeGeometry=()=>[...document.querySelectorAll('[data-view-navigation] > button,[data-preliminary-id]')].map(node=>{const r=node.getBoundingClientRect();return [r.width,r.height];});
+  window.__beforeBadge=window.__badgeGeometry();
   await import('/core/notifications/service-unseen.js');
 });
 await p.locator('[data-service-unseen-list-badge]').waitFor();
-assert.match(await p.locator('[data-service-unseen-list-badge]').innerText(),/2/);
-await p.locator('[data-view="list"]').click({position:{x:4,y:4}});
-await p.waitForFunction(()=>document.querySelector('[data-service-unseen-list-badge]')?.textContent.includes('1'));
-assert.deepEqual(ownerRead,['regular-1']);
-await p.locator('[data-preliminary-id="prelim-1"]').click();
-await p.waitForFunction(()=>!document.querySelector('[data-service-unseen-list-badge]'));
-assert.deepEqual(ownerRead,['regular-1','owner-1']);
-console.log('PASS: owner notification unread badge and exact preliminary request acknowledgement');
+assert.equal(await p.locator('[data-service-unseen-list-badge]').innerText(),'40');
+assert.deepEqual(await p.evaluate(()=>window.__badgeGeometry()),await p.evaluate(()=>window.__beforeBadge),'Tabs and cards retain exact dimensions with unread badges');
+const placement=await p.evaluate(()=>{
+ const marker=document.querySelector('[data-service-unseen-list-badge]'),tab=marker.parentElement;
+ const b=marker.getBoundingClientRect(),t=tab.getBoundingClientRect();
+ const cards=[...document.querySelectorAll('[data-preliminary-id]')].map(row=>{
+   const content=row.querySelector('.list-entry__content'),m=row.querySelector('[data-service-unseen-kind="row"]'),r=content.getBoundingClientRect(),d=m.getBoundingClientRect();
+   return getComputedStyle(m).position==='absolute'&&r.right-d.right<20&&d.top-r.top<20&&m.textContent==='1';
+ });
+ return {floating:getComputedStyle(marker).position==='absolute'&&b.top<t.top&&b.right>=t.right,originalText:tab.firstChild.textContent.trim(),cards};
+});
+assert.equal(placement.floating,true);assert.equal(placement.originalText,'Список');assert.deepEqual(placement.cards,[true,true]);
+await p.evaluate(async()=>{
+  const {openJournalWorkplaceDropdown}=await import('/journal/workplace-control.js');
+  window.__testHouse=openJournalWorkplaceDropdown(document.querySelector('#test-house'),{workplaces:[{key:'w',name:'Фея'},{key:'other',name:'Бьюти-тория'},{key:'none',name:'Дом'}],mode:'columns',includeAggregate:false,selectedIds:new Set(['w'])});
+});
+await p.locator('[data-journal-workplace-choice="w"] [data-service-unseen-kind="workplace"]').waitFor();
+assert.equal(await p.locator('[data-journal-workplace-choice="w"] [data-service-unseen-kind="workplace"]').innerText(),'1');
+assert.equal(await p.locator('[data-journal-workplace-choice="other"] [data-service-unseen-kind="workplace"]').innerText(),'39');
+assert.equal(await p.locator('[data-journal-workplace-choice="none"] [data-service-unseen-kind="workplace"]').count(),0);
+await p.evaluate(()=>window.__testHouse?.v2Close?.());
+await p.locator('[data-view="list"]').click({position:{x:4,y:14}});
+assert.deepEqual(ownerRead,[],'Viewing the list in another workplace cannot mark unrelated records read');
+await p.locator('[data-preliminary-id="prelim-1"]').first().click();
+await p.waitForFunction(()=>document.querySelector('[data-service-unseen-list-badge]')?.textContent==='39');
+assert.deepEqual(ownerRead,['owner-1']);assert.equal(await p.locator('[data-preliminary-id] [data-service-unseen-kind="row"]').count(),0);
+assert.deepEqual(await p.evaluate(()=>window.__badgeGeometry()),await p.evaluate(()=>window.__beforeBadge),'Reading a notice does not change card or tab dimensions');
+console.log('PASS: owner notification floating count 40, exact workspace 1/39, unchanged three tabs and card sizes, exact acknowledgement');
 console.log('PASS: preliminary information before calendar, mixed and ordinary-only booking, January calendar click, preliminary no time, resume preselected service and actual confirmation; short confirmation, saved and missing Email, single and joint');await browser.close();server.close();})().catch(async e=>{console.error(e);await browser?.close();server.close();process.exitCode=1;});
