@@ -7289,6 +7289,51 @@ try {
   await choiceRecordA.waitFor({state:'visible'});
   console.log('PASS: shared Journal workplace selection and data in Day, Month and List, including a day off');
 
+  // Actual Journal List opens a standard Q with the existing red Delete action.
+  // Delete only the selected participant after explicit confirmation; cancel
+  // and a rejected API call keep both entries and the unrelated real record.
+  const preId='fixture-preliminary-delete';
+  const preParticipants=[{id:'booker',name:'Оформляющий',procedures:[{id:'haircut',name:'Стрижка',duration:60}]},{id:'recipient-1',name:'Другой участник',procedures:[{id:'haircut',name:'Стрижка',duration:60}]}];
+  let preRemaining=[...preParticipants],preAttempts=[],rejectPre=true;
+  const preListPattern='**/online-booking/owner/preliminary';
+  const preDeletePattern='**/online-booking/owner/preliminary/fixture-preliminary-delete/participants/*';
+  await page.route(preListPattern,route=>route.fulfill({json:{items:preRemaining.length?[{id:preId,date:'2026-01-05',workplaceId:'smoke-day-a',createdAt:'2026-01-05T08:00:00Z',participants:preRemaining}]:[]}}));
+  await page.route(preDeletePattern,route=>{
+    assert.equal(route.request().method(),'DELETE');
+    const who=decodeURIComponent(new URL(route.request().url()).pathname.split('/').at(-1));preAttempts.push(who);
+    if(rejectPre){rejectPre=false;return route.fulfill({status:409,json:{message:'Проверочная ошибка'}});}
+    preRemaining=preRemaining.filter(person=>person.id!==who);
+    return route.fulfill({json:{id:preId,participantId:who,remaining:preRemaining.length,deleted:!preRemaining.length}});
+  });
+  await journalView('Список').click();
+  const preOther=shell.locator('[data-journal-list-preliminary="'+preId+':recipient-1"]');
+  const preBooker=shell.locator('[data-journal-list-preliminary="'+preId+':booker"]');
+  await preOther.waitFor({state:'visible'});await preBooker.waitFor({state:'visible'});
+  await preOther.click();
+  const preDelete=shell.locator('[data-preliminary-delete]');
+  await preDelete.waitFor({state:'visible'});
+  assert.equal(await preDelete.evaluate(btn=>btn.classList.contains('ui-button--content-width')),true);
+  const preConfirm=shell.locator('[data-preliminary-delete-confirm]');
+  await preDelete.click();await preConfirm.waitFor({state:'visible'});
+  await preConfirm.evaluate(btn=>btn.closest('[data-v2-layer]')?.v2Close?.());
+  await preConfirm.waitFor({state:'detached'});
+  assert.deepEqual(preAttempts,[]);
+  await preDelete.click();await preConfirm.click();
+  await shell.locator('[data-preliminary-delete-error]').waitFor({state:'visible'});
+  assert.equal(preRemaining.length,2);
+  assert.deepEqual(preAttempts,['recipient-1']);
+  await preConfirm.click();
+  await preOther.waitFor({state:'detached'});await preBooker.waitFor({state:'visible'});
+  assert.deepEqual(preAttempts,['recipient-1','recipient-1']);
+  await preBooker.click();await preDelete.click();await preConfirm.click();
+  await preBooker.waitFor({state:'detached'});assert.deepEqual(preRemaining,[]);
+  assert.deepEqual(preAttempts,['recipient-1','recipient-1','booker']);
+  await assertListRecords(['smoke-journal-record-a']);
+  await page.unroute(preListPattern);await page.unroute(preDeletePattern);
+  await journalView('День').click();
+  await choiceRecordA.waitFor({state:'visible'});
+  console.log('PASS: actual Journal preliminary deletion, cancel, rejected save, exact participant, last participant and ordinary record preserved');
+
   // Use the real creation dialog against the synthetic route, then compare the
   // same saved event's Day and List entry points, including a document reload.
   await openActions();

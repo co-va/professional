@@ -1031,9 +1031,14 @@ export async function renderAccess(root, {
       if(saved.workplaceKey!==state.lockedWorkplaceKey)throw Error('Ссылка недействительна');
       state.preliminaryPeriod={from:saved.periodFrom,to:saved.periodTo};
       state.preliminary=false;
-      if(!restored){
+      const sameParticipants=restored&&state.mode===saved.mode
+        &&JSON.stringify(state.participants.map(p=>[p.id,p.name,p.phone,p.email]))===JSON.stringify(saved.participants.map(p=>[p.id,p.name,p.phone,p.email]));
+      if(!sameParticipants){
+        // A professional may have removed a participant after this tab saved
+        // a draft. Resume the current authoritative group, not stale people.
         state.workplaceKey=saved.workplaceKey;state.mode=saved.mode;state.booker=saved.booker;
         state.participants=saved.participants;state.participantSequence=state.participants.length+1;
+        state.date='';state.from='';state.to='';state.exited=false;
         state.current={kind:'services',index:0};state.resumeStep=cloneStep(state.current);state.history=[];
       }
       await prepareBooking(state);
