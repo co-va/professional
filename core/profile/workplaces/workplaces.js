@@ -39,10 +39,10 @@ export function workplaceForm(existing=null){
   }));
   // Mobile keeps Delete at the end of the form. Desktop moves the same action into its own bottom row.
   const deletion=existing
-    ? button('Удалить',{
-        variant:'critical',
+    ? `<div class="workplace-delete-row">${button('Удалить',{
+        variant:'critical',className:'ui-button--content-width',
         data:'data-delete-workplace-form',
-      })
+      })}</div>`
     : '';
   // Photo is edited by the single shared View editor; Q carries the stored values.
   const photoFields=`<input type="hidden" name="workplacePhoto" value="${escapeHtml(w.photo||'')}">
@@ -72,26 +72,34 @@ export function workplaceForm(existing=null){
     ${select({label:'Валюта',name:'workplaceCurrency',value:w.currency||defaults.currency||'',options:currencies})}
     ${colorField}
     <div class="workplace-booking-top">
+      ${bookingRules ? `<div class="workplace-booking-mode">
+        ${compactCheck({label:'',aria:'Включить запись',checked:w.visibleInPublicBooking!==false,data:'data-workplace-public-booking-visibility'})}
+        <button type="button" class="workplace-booking-mode__trigger" data-workplace-booking-mode-trigger aria-expanded="false">
+          <span data-workplace-booking-mode-label>${bookingRules.preliminaryEnabled?'Предварительная запись':'Онлайн-запись'}</span><span class="workplace-booking-mode__chevron" aria-hidden="true">⌄</span>
+        </button>
+      </div>
+      <input type="hidden" name="workplacePreliminaryEnabled" value="${bookingRules.preliminaryEnabled?'true':'false'}">
+      <section class="workplace-booking-picker" data-workplace-booking-picker hidden>
+        <div class="ui-selector__wheel" role="group" aria-label="Режим записи">
+          <button type="button" class="ui-selector__option${bookingRules.preliminaryEnabled?'':' is-current'}" data-workplace-booking-mode-choice="online" aria-pressed="${!bookingRules.preliminaryEnabled}">Онлайн-запись</button>
+          <button type="button" class="ui-selector__option${bookingRules.preliminaryEnabled?' is-current':''}" data-workplace-booking-mode-choice="preliminary" aria-pressed="${bookingRules.preliminaryEnabled}">Предварительная запись</button>
+        </div>
+        <div class="form-grid form-grid--two" data-workplace-preliminary-period ${bookingRules.preliminaryEnabled?'':'hidden'}>
+          ${datePicker({label:'С',name:'workplacePreliminaryFrom',value:bookingRules.preliminaryFrom,allowClear:true,anchored:true})}
+          ${datePicker({label:'По',name:'workplacePreliminaryTo',value:bookingRules.preliminaryTo,allowClear:true,anchored:true})}
+        </div>
+      </section>
+      <div class="workplace-booking-checks">
+        ${compactCheck({label:'Отмена записи',checked:bookingRules.allowClientCancellation,data:'data-workplace-booking-cancel'})}
+        ${compactCheck({label:'Перенос записи',checked:bookingRules.allowClientRescheduling,data:'data-workplace-booking-reschedule'})}
+      </div>
       <div class="workplace-booking-tools">
-        ${bookingRules ? `${compactButton({kind:'info',data:'data-workplace-booking-info',aria:'О шаге записи'})}
         <div class="workplace-booking-step">
           <span>Шаг</span>${select({name:'workplaceBookingSlotStep',value:String(bookingRules.preferredSlotStep),options:BOOKING_SLOT_STEPS.map(step=>({value:String(step),label:step+' мин'}))})}
-        </div>` : ''}
-      </div>
-      <div class="workplace-booking-checks${bookingRules?'':' workplace-booking-checks--single'}">
-        ${compactCheck({label:'Онлайн-запись',checked:w.visibleInPublicBooking!==false,data:'data-workplace-public-booking-visibility'})}
-        ${bookingRules ? `${compactCheck({label:'Отмена записи',checked:bookingRules.allowClientCancellation,data:'data-workplace-booking-cancel'})}
-        ${compactCheck({label:'Перенос записи',checked:bookingRules.allowClientRescheduling,data:'data-workplace-booking-reschedule'})}` : ''}
-      </div>
+        </div>
+        ${compactButton({kind:'info',data:'data-workplace-booking-info',aria:'О шаге записи'})}
+      </div>` : `<div class="workplace-booking-checks workplace-booking-checks--single">${compactCheck({label:'Онлайн-запись',checked:w.visibleInPublicBooking!==false,data:'data-workplace-public-booking-visibility'})}</div>`}
     </div>
-    ${bookingRules ? `<section class="form-grid" data-workplace-preliminary>
-      <input type="hidden" name="workplacePreliminaryEnabled" value="${bookingRules.preliminaryEnabled?'true':'false'}">
-      ${compactCheck({label:'Предварительная запись',checked:bookingRules.preliminaryEnabled,data:'data-workplace-preliminary-toggle'})}
-      <div class="form-grid form-grid--two" data-workplace-preliminary-period ${bookingRules.preliminaryEnabled?'':'hidden'}>
-        ${datePicker({label:'С',name:'workplacePreliminaryFrom',value:bookingRules.preliminaryFrom,allowClear:true})}
-        ${datePicker({label:'По',name:'workplacePreliminaryTo',value:bookingRules.preliminaryTo,allowClear:true})}
-      </div>
-    </section>` : ''}
     ${links({links:w.links||[],name:'workplace-links',label:'Ссылки',compact:true,addInHeader:true})}
     ${textareaField({label:'О рабочем пространстве',name:'workplaceAbout',value:w.about||'',placeholder:'Коротко о рабочем пространстве'})}
     <div class="form-error" data-workplace-error></div>
@@ -156,7 +164,7 @@ async function saveWorkplace(root,existing,onDone){
   const {valid,item,bookingRules}=collectWorkplaceForm(root,existing);
   const error=root.querySelector('[data-workplace-error]');
   if(!valid){if(error)error.textContent='Название, город и цвет обязательны.';return false}
-  if(bookingRules?.preliminaryEnabled){
+  if(item.visibleInPublicBooking && bookingRules?.preliminaryEnabled){
     const from=bookingRules.preliminaryFrom,to=bookingRules.preliminaryTo;
     if(!from||!to||from>to||(Date.parse(to)-Date.parse(from))/86400000>366){if(error)error.textContent='Укажите период предварительной записи (до 367 дней).';return false;}
   }
@@ -180,16 +188,42 @@ export function bindWorkplaceForm(root,existing=null,{onSaved=()=>{},onDeleted=(
   if(root.querySelector('[data-time-picker]'))initTimePickers(root);
   initLinks(root);
   initDatePickers(root);
-  form.querySelector('[data-workplace-preliminary-toggle]')?.addEventListener('change',event=>{
-    setWorkplaceDraft(root,'workplacePreliminaryEnabled',event.currentTarget.checked?'true':'false');
-    const period=form.querySelector('[data-workplace-preliminary-period]');if(period)period.hidden=!event.currentTarget.checked;
+  const visibility=form.querySelector('[data-workplace-public-booking-visibility]');
+  const trigger=form.querySelector('[data-workplace-booking-mode-trigger]');
+  const picker=form.querySelector('[data-workplace-booking-picker]');
+  const modeInput=form.querySelector('[name="workplacePreliminaryEnabled"]');
+  const period=form.querySelector('[data-workplace-preliminary-period]');
+  const choices=[...form.querySelectorAll('[data-workplace-booking-mode-choice]')];
+  const setPickerOpen=open=>{
+    if(!picker||!trigger)return;
+    picker.hidden=!open;trigger.setAttribute('aria-expanded',String(open));
+  };
+  const displayMode=()=>{
+    if(!modeInput)return;
+    const preliminary=modeInput.value==='true';
+    const label=form.querySelector('[data-workplace-booking-mode-label]');
+    if(label)label.textContent=preliminary?'Предварительная запись':'Онлайн-запись';
+    if(period)period.hidden=!preliminary;
+    for(const choice of choices){
+      const selected=(choice.dataset.workplaceBookingModeChoice==='preliminary')===preliminary;
+      choice.classList.toggle('is-current',selected);choice.setAttribute('aria-pressed',String(selected));
+    }
+  };
+  trigger?.addEventListener('click',()=>setPickerOpen(picker.hidden));
+  for(const choice of choices)choice.addEventListener('click',()=>{
+    const preliminary=choice.dataset.workplaceBookingModeChoice==='preliminary';
+    if(visibility)visibility.checked=true;
+    setWorkplaceDraft(root,'visibleInPublicBooking','true');
+    setWorkplaceDraft(root,'workplacePreliminaryEnabled',String(preliminary));
+    displayMode();setPickerOpen(preliminary);
   });
-
-  // The visible checkbox is part of the Q draft: one Save commits all workplace fields.
-  // Keep the existing hidden API field as the single form-data source.
-  form.querySelector('[data-workplace-public-booking-visibility]')?.addEventListener('change',(event)=>{
-    setWorkplaceDraft(root,'visibleInPublicBooking',event.currentTarget.checked?'true':'false');
+  // This is the only public-booking flag. The selected mode and dates are
+  // kept as draft preferences when it is off; visibility still controls access.
+  visibility?.addEventListener('change',event=>{
+    setWorkplaceDraft(root,'visibleInPublicBooking',String(event.currentTarget.checked));
+    setPickerOpen(event.currentTarget.checked && modeInput?.value==='true');
   });
+  displayMode();
 
   for(const [selector,name] of [['[data-workplace-booking-cancel]','workplaceAllowCancellation'],['[data-workplace-booking-reschedule]','workplaceAllowRescheduling']]){
     form.querySelector(selector)?.addEventListener('change',event=>setWorkplaceDraft(root,name,event.currentTarget.checked?'true':'false'));
@@ -203,26 +237,7 @@ export function bindWorkplaceForm(root,existing=null,{onSaved=()=>{},onDeleted=(
   const primaryActions=primary?.closest('.modal-actions');
   moveQFormSave(form,primary);
   if(isV2DesktopWorkspace(root.closest('[data-v2-app]'))){
-    // Reuse the two existing Q tool rows without moving the content baseline.
-    const toolbar=root.querySelector('[data-v2-q-header-content] > .desktop-q-toolbar');
-    const top=form.querySelector('.workplace-booking-top');
-    const tools=top?.querySelector('.workplace-booking-tools');
-    const checks=top?.querySelector('.workplace-booking-checks');
-    if(toolbar && top && checks){
-      toolbar.classList.add('workplace-booking-toolbar');
-      const slot=tools?.querySelector('[name="workplaceBookingSlotStep"]');
-      if(slot){
-        // A relocated selector still belongs to the original form.
-        slot.setAttribute('form',form.id);
-        tools.addEventListener('input',()=>form.dispatchEvent(new Event('input',{bubbles:true})));
-        tools.addEventListener('change',()=>form.dispatchEvent(new Event('change',{bubbles:true})));
-      }
-      if(tools?.children.length) toolbar.prepend(tools);
-      checks.setAttribute('data-desktop-q-secondary-tools','');
-      checks.setAttribute('data-v2-layer-gesture-ignore','');
-      toolbar.after(checks);
-      top.remove();
-    }
+    // Booking mode, period, permissions and step share one in-form order on phone and Desktop.
     const remove=root.querySelector('[data-delete-workplace-form]');
     const body=form.closest('[data-v2-q-body]');
     if(remove&&body){
@@ -233,7 +248,9 @@ export function bindWorkplaceForm(root,existing=null,{onSaved=()=>{},onDeleted=(
       footer.className='desktop-workplace-danger-footer';
       footer.setAttribute('data-workplace-desktop-footer','');
       remove.setAttribute('data-ui-keyboard-action','auxiliary');
+      const row=remove.closest('.workplace-delete-row');
       footer.append(remove);
+      row?.remove();
       body.after(footer);
     }
   }
